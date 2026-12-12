@@ -1,0 +1,137 @@
+/* PAINEL Master — Gerenciador de Impressões v1.0.1
+ * Complementa pm_etiquetas.css (mesmo escopo #pm-etiquetas-app);
+ * embutido na view com nonce idêntico ao arquivo externo. Bordas na
+ * cor dos botões do tema (--mapos-primary), PC + celular sem rolagem
+ * lateral, listas enxutas. */
+#pm-etiquetas-app .pm-imp-secao { min-width:0; }
+#pm-etiquetas-app .pm-imp-acoes-modelo { align-self:end; }
+#pm-etiquetas-app .pm-imp-modelo-grade { margin-top:16px; }
+#pm-etiquetas-app .pm-imp-codigo-texto { font-size:.8em; letter-spacing:.06em; }
+#pm-etiquetas-app .pm-imp-padrao-linha { display:grid; gap:10px; align-items:end;
+  grid-template-columns:minmax(min(220px,100%),1.2fr) minmax(min(200px,100%),1fr) minmax(min(150px,100%),.7fr) auto;
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:14px; padding:12px 14px;
+  margin:0 0 10px; background:var(--pm-card); min-width:0; }
+#pm-etiquetas-app .pm-imp-padrao-titulo { font-weight:700; overflow-wrap:anywhere; }
+#pm-etiquetas-app .pm-imp-padrao-titulo small { display:block; color:var(--pm-muted); font-weight:500; }
+#pm-etiquetas-app .pm-imp-icone-preview { display:inline-flex; align-items:center; justify-content:center;
+  width:42px; height:42px; border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px;
+  background:var(--pm-primary); color:var(--pm-on-primary); }
+#pm-etiquetas-app .pm-imp-icone-preview svg { width:22px; height:22px; }
+#pm-etiquetas-app .pm-imp-salvar-fixo { position:sticky; bottom:10px; background:var(--pm-card);
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:14px; padding:12px 14px; }
+#pm-etiquetas-app .pm-etq-btn-icone { width:44px; height:44px; padding:0; border-radius:12px; }
+#pm-etiquetas-app .pm-etq-btn-icone svg { width:22px; height:22px; }
+
+/* Reforço contra o reset da base (@layer shell, guia item 77/95/102):
+ * !important só nas propriedades críticas, escopado no wrapper. */
+@layer shell {
+  #pm-etiquetas-app .pm-imp-padrao-linha, #pm-etiquetas-app .pm-imp-salvar-fixo {
+    border:1px solid var(--mapos-border,#e5e7eb) !important; background:var(--pm-card) !important;
+    padding:12px 14px !important; border-radius:14px !important; }
+  #pm-etiquetas-app .pm-imp-padrao-linha { display:grid !important; gap:10px !important; margin:0 0 10px !important; }
+  #pm-etiquetas-app .pm-imp-icone-preview, #pm-etiquetas-app .pm-etq-btn-icone {
+    display:inline-flex !important; align-items:center !important; justify-content:center !important; }
+  #pm-etiquetas-app .pm-imp-salvar-fixo { display:flex !important; flex-wrap:wrap !important; gap:10px !important; }
+  #pm-etiquetas-app .pm-imp-secao[hidden] { display:none !important; }
+}
+@media (max-width:760px) {
+  #pm-etiquetas-app .pm-imp-padrao-linha { grid-template-columns:1fr 1fr; }
+  #pm-etiquetas-app .pm-imp-padrao-titulo { grid-column:1 / -1; }
+}
+
+/* Edição simples em passos (v2.0.4): ajustes finos recolhidos. */
+#pm-etiquetas-app .pm-imp-passo { margin:4px 0 0; font-size:15px; font-weight:600; }
+#pm-etiquetas-app .pm-imp-detalhes { border:1px solid var(--pm-border); border-radius:12px; padding:10px 14px; }
+#pm-etiquetas-app .pm-imp-detalhes summary { cursor:pointer; font-weight:600; font-size:14px; padding:4px 0; }
+#pm-etiquetas-app .pm-imp-detalhes .pm-etq-grid { margin-top:10px; }
+@media (min-width:900px) {
+  #pm-etiquetas-app .pm-imp-modelo-grade > div:last-child { position:sticky; top:12px; }
+}
+@layer shell {
+  #pm-etiquetas-app .pm-imp-passo { margin:4px 0 0 !important; font-size:15px !important; font-weight:600 !important; }
+  #pm-etiquetas-app .pm-imp-detalhes { border:1px solid var(--pm-border) !important; border-radius:12px !important; padding:10px 14px !important; margin:0 !important; }
+  #pm-etiquetas-app .pm-imp-detalhes summary { cursor:pointer !important; font-weight:600 !important; padding:4px 0 !important; margin:0 !important; }
+}
+
+/* Prévia do botão da OS (v2.0.4): 1 botão, só ícones, sem texto. */
+#pm-etiquetas-app .pm-imp-os-auto-previa { display:flex; flex-wrap:wrap; gap:10px;
+  align-items:center; min-width:0; }
+#pm-etiquetas-app .pm-imp-os-auto-btn { display:inline-flex; align-items:center;
+  justify-content:center; gap:2px; min-width:44px; height:44px; padding:0 8px;
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px;
+  background:var(--pm-card); color:var(--pm-text); }
+#pm-etiquetas-app .pm-imp-os-auto-btn svg { width:20px; height:20px; display:block; }
+@layer shell {
+  #pm-etiquetas-app .pm-imp-os-auto-previa { display:flex !important; flex-wrap:wrap !important;
+    gap:10px !important; align-items:center !important; }
+  #pm-etiquetas-app .pm-imp-os-auto-btn { display:inline-flex !important; align-items:center !important;
+    justify-content:center !important; gap:2px !important; padding:0 8px !important;
+    height:44px !important; border:1px solid var(--mapos-border,#e5e7eb) !important;
+    border-radius:12px !important; background:var(--pm-card) !important; color:var(--pm-text) !important; }
+}
+
+/* Editor visual da etiqueta (v2.1.0): palco na proporção real do
+ * modelo (o palco É a prévia), elementos arrastáveis com mouse/toque
+ * (Pointer Events) e alça de redimensionar. Seleção com borda neutra
+ * do tema (sem moldura laranja). Posições/fonte via CSSOM (CSP). */
+#pm-etiquetas-app .pm-imp-editor-coluna { display:grid; gap:10px; min-width:0; }
+#pm-etiquetas-app .pm-imp-editor-barra { display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0; }
+#pm-etiquetas-app .pm-imp-editor-barra select { flex:1 1 150px; width:auto; min-width:0; }
+#pm-etiquetas-app .pm-imp-editor-barra input[type="url"] { flex:1 1 160px; width:auto; min-width:0; }
+#pm-etiquetas-app .pm-imp-editor-barra .pm-etq-btn { flex:0 0 auto; }
+#pm-etiquetas-app .pm-imp-editor-palco-wrap { border:1px dashed var(--mapos-border,#e5e7eb);
+  border-radius:14px; padding:14px; background:var(--pm-subtle); min-width:0; overflow:hidden; }
+#pm-etiquetas-app .pm-imp-editor-palco { position:relative; margin:0 auto; background:#fff; color:#000;
+  border:1px solid #b9b3c9; border-radius:2mm; overflow:hidden; box-sizing:border-box;
+  line-height:1.15; touch-action:none; }
+#pm-etiquetas-app .pm-imp-el { position:absolute; box-sizing:border-box; overflow:hidden;
+  overflow-wrap:anywhere; cursor:move; user-select:none; -webkit-user-select:none;
+  touch-action:none; padding:0; margin:0; }
+#pm-etiquetas-app .pm-imp-el:focus-visible { outline:2px solid var(--pm-ring,#3B82F6); outline-offset:-2px; }
+#pm-etiquetas-app .pm-imp-el-selecionado { outline:2px solid var(--pm-ring,#3B82F6); outline-offset:-2px; }
+#pm-etiquetas-app .pm-imp-el .pm-imp-el-conteudo { display:block; width:100%; height:100%; }
+#pm-etiquetas-app .pm-imp-el-imagem img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+#pm-etiquetas-app .pm-imp-el-codigo .pm-imp-el-conteudo { display:flex; align-items:stretch; gap:2%; }
+#pm-etiquetas-app .pm-imp-el-codigo .pm-imp-cod-parte { flex:1 1 auto; min-width:0; display:flex;
+  flex-direction:column; align-items:center; }
+#pm-etiquetas-app .pm-imp-el-codigo .pm-imp-cod-qr { flex:0 1 auto; }
+#pm-etiquetas-app .pm-imp-el-codigo svg { width:100%; flex:1 1 auto; min-height:0; display:block; }
+#pm-etiquetas-app .pm-imp-el-codigo img { flex:1 1 auto; min-height:0; max-width:100%;
+  object-fit:contain; display:block; pointer-events:none; }
+#pm-etiquetas-app .pm-imp-el-codigo .pm-imp-codigo-texto { flex:0 0 auto; white-space:nowrap;
+  overflow:hidden; max-width:100%; }
+#pm-etiquetas-app .pm-imp-alca { position:absolute; right:0; bottom:0; width:22px; height:22px;
+  cursor:nwse-resize; touch-action:none; z-index:5;
+  background:linear-gradient(135deg, transparent 55%, var(--pm-ring,#3B82F6) 55%); }
+#pm-etiquetas-app .pm-imp-editor-selecionado { display:flex; flex-wrap:wrap; gap:6px;
+  align-items:center; border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px;
+  padding:8px 10px; background:var(--pm-card); min-width:0; }
+#pm-etiquetas-app .pm-imp-editor-selecionado[hidden] { display:none; }
+#pm-etiquetas-app .pm-imp-sel-nome { font-size:13px; font-weight:700; overflow-wrap:anywhere; }
+#pm-etiquetas-app .pm-imp-editor-selecionado input[type="text"] { flex:1 1 140px; width:auto; min-width:0; padding:8px 10px; }
+#pm-etiquetas-app .pm-imp-editor-selecionado .pm-etq-btn { min-width:40px; min-height:40px; padding:7px 9px; }
+#pm-etiquetas-app .pm-imp-editor-selecionado .pm-etq-btn.pm-imp-acao-ativa {
+  background:var(--pm-primary-tint); box-shadow:inset 0 -3px 0 var(--pm-primary); }
+@layer shell {
+  #pm-etiquetas-app .pm-imp-editor-coluna { display:grid !important; gap:10px !important; min-width:0 !important; }
+  #pm-etiquetas-app .pm-imp-editor-barra, #pm-etiquetas-app .pm-imp-editor-selecionado {
+    display:flex !important; flex-wrap:wrap !important; gap:8px !important; align-items:center !important; margin:0 !important; }
+  #pm-etiquetas-app .pm-imp-editor-selecionado { gap:6px !important; padding:8px 10px !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    background:var(--pm-card) !important; }
+  #pm-etiquetas-app .pm-imp-editor-selecionado[hidden] { display:none !important; }
+  #pm-etiquetas-app .pm-imp-editor-barra select, #pm-etiquetas-app .pm-imp-editor-barra input,
+  #pm-etiquetas-app .pm-imp-editor-selecionado input { width:auto !important; min-width:0 !important; }
+  #pm-etiquetas-app .pm-imp-editor-palco-wrap { margin:0 !important; padding:14px !important;
+    border:1px dashed var(--mapos-border,#e5e7eb) !important; border-radius:14px !important;
+    background:var(--pm-subtle) !important; overflow:hidden !important; }
+  #pm-etiquetas-app .pm-imp-editor-palco { position:relative !important; margin:0 auto !important;
+    background:#fff !important; color:#000 !important; border:1px solid #b9b3c9 !important;
+    overflow:hidden !important; }
+  #pm-etiquetas-app .pm-imp-el { position:absolute !important; margin:0 !important; padding:0 !important;
+    overflow:hidden !important; cursor:move !important; }
+  #pm-etiquetas-app .pm-imp-el-selecionado { outline:2px solid var(--pm-ring,#3B82F6) !important; outline-offset:-2px !important; }
+  #pm-etiquetas-app .pm-imp-alca { position:absolute !important; right:0 !important; bottom:0 !important;
+    width:22px !important; height:22px !important; margin:0 !important; padding:0 !important; }
+  #pm-etiquetas-app .pm-imp-sel-nome { font-size:13px !important; font-weight:700 !important; }
+}

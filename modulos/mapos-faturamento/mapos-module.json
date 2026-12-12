@@ -1,0 +1,614 @@
+{
+  "ajuda": {
+    "objetivo": "Faturar várias vendas, OS e pedidos de uma vez (total ou parcial) e controlar adiantamentos com restante parcelado em receitas e despesas.",
+    "secoes": [
+      {
+        "itens": [
+          "Escolha Vendas, OS ou Pedidos, filtre por busca, cliente (digite 2 letras), status e período. A lista mostra só faturáveis, 10 por vez (Mostrar mais).",
+          "Marque os registros (ou Selecionar visíveis); o total fica na barra fixa. Faturar selecionados abre a confirmação: forma, já recebido/vencimento e modo total ou parcial.",
+          "Resultado é item a item: já faturado nunca refatura e falha parcial não desfaz os demais — use Tentar de novo só os falhos."
+        ],
+        "titulo": "Faturar em lote"
+      },
+      {
+        "itens": [
+          "Na confirmação do lote, modo Parcial: adiantamento em % na forma escolhida e restante parcelado (cartão/boleto, parcelas e intervalo).",
+          "Na aba Parciais, registre um plano por venda/OS/pedido ou despesa: adiantamento (valor, forma, data) e restante em parcelas com vencimentos calculados. Nunca acima do total.",
+          "Status do plano: aberto, parcial (adiantamento pago), faturado (lançamentos cobrem o total) e quitado (tudo baixado). Programar restante e Baixar parcelas pendentes ficam no plano."
+        ],
+        "titulo": "Parcial: adiantamento + restante"
+      },
+      {
+        "itens": [
+          "Só financeiro (pmFaturamentoFinanceiro) ou administrador. Funcionário é cadastro simples do módulo (cargo, salário base, chave de pagamento), sem duplicar usuário da base.",
+          "Holerite: proventos e descontos por competência, líquido calculado, conta a pagar gerada sem duplicar e impressão/PDF no botão Imprimir. Mesmo funcionário e competência não gera dois holerites.",
+          "Terceirizado: pagamento com serviço, período, valor e observações completas na conta a pagar; histórico na mesma tela."
+        ],
+        "titulo": "Holerites e terceirizados"
+      },
+      {
+        "itens": [
+          "Extras → Financeiro (só administrador) reúne as configurações financeiras dos módulos, fora da central de configurações, sem perder os valores já salvos."
+        ],
+        "titulo": "Financeiro"
+      },
+      {
+        "itens": [
+          "O faturamento nativo da base é total e único (um lançamento por venda/OS); o parcial gera os lançamentos a receber/pagar pelo Painel e o módulo controla saldo e status — a venda/OS parcial não é marcada faturada na base até quitar pelo plano.",
+          "Crediário do Cliente como forma só aparece com o módulo Crediário instalado; o limite é validado antes de faturar."
+        ],
+        "titulo": "Limites"
+      },
+      {
+        "itens": [
+          "Parcela: Baixar (com/sem multa e juros), Prorrogar, Recibo e Estornar baixa; plano: Renegociar, Cobrar no WhatsApp, Anexar NF e Cancelar plano.",
+          "Cobrança de vencidos mostra multa/juros e promessa; o WhatsApp abre com a mensagem pronta (nada é enviado sozinho).",
+          "Histórico de lotes: Detalhe, Recibo e Desfazer lote. Exportar CSV/XLS nas telas de lote, parciais, holerites e terceirizados.",
+          "Permissões separadas: baixar, cobrar, estornar e exportar são liberações próprias."
+        ],
+        "titulo": "Cobrança, estorno e exportação"
+      }
+    ]
+  },
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "faturamento",
+      "purpose": "Tela de faturar em lote (via Painel: faturamento/config + listar)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/parciais",
+      "purpose": "Tela de faturas parciais (adiantamento + restante parcelado)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/financeiro",
+      "purpose": "Configurações financeiras dos módulos, só admin (via Painel: faturamento/financeiro_config)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/relatorios",
+      "purpose": "Relatórios (via Painel: faturamento/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/asset_js",
+      "purpose": "JS servido pela rota do controller (CSP script-src 'self'), arquivo como reserva"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_estado",
+      "purpose": "Renova CSRF após 403 sem JSON"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_listar",
+      "purpose": "Faturáveis por tipo/busca/cliente/status/período (via Painel: faturamento/listar)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_clientes",
+      "purpose": "Autocompletar cliente (via Painel: faturamento/clientes)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_faturar",
+      "purpose": "Fatura lote total/parcial, resultado item a item (via Painel: faturamento/faturar)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_historico",
+      "purpose": "Últimos lotes (via Painel: faturamento/historico)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_parciais",
+      "purpose": "Planos parciais com saldo/status (via Painel: faturamento/parciais)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_parcial_criar",
+      "purpose": "Nova fatura parcial receita/despesa (via Painel: faturamento/parcial_criar)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_parcial_restante",
+      "purpose": "Programar restante em parcelas (via Painel: faturamento/parcial_restante)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_parcial_baixar",
+      "purpose": "Baixar parcelas pendentes (via Painel: faturamento/parcial_baixar)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_financeiro_config",
+      "purpose": "Ler configurações financeiras dos módulos (via Painel: faturamento/financeiro_config)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_financeiro_config",
+      "purpose": "Salvar configurações financeiras, só admin, com auditoria"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_relatorios",
+      "purpose": "Relatórios com parciais/parcelas a vencer (via Painel: faturamento/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/holerites",
+      "purpose": "Holerites de funcionários, só financeiro/admin"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/terceirizados",
+      "purpose": "Pagamentos de terceirizados, só financeiro/admin"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_funcionarios",
+      "purpose": "Funcionários cadastrados (via Painel)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_funcionario_salvar",
+      "purpose": "Salvar funcionário"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_usuarios_vinculo",
+      "purpose": "Usuários da base e grupos p/ vincular funcionário/terceirizado (via Painel)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_funcionario_comissao",
+      "purpose": "Comissão do PDV do funcionário vinculado na competência (via Painel)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_holerites",
+      "purpose": "Holerites gerados"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_holerite_detalhe",
+      "purpose": "Detalhe do holerite p/ imprimir"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_holerite_gerar",
+      "purpose": "Gerar holerite c/ conta a pagar, idempotente"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_holerite_financeiro",
+      "purpose": "(Re)gerar lançamento do holerite"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_holerite_cancelar",
+      "purpose": "Cancelar holerite"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_terceirizados",
+      "purpose": "Terceirizados cadastrados"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_terceirizado_salvar",
+      "purpose": "Salvar terceirizado"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_terceirizado_pagar",
+      "purpose": "Pagar terceirizado c/ conta a pagar, idempotente"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_terceirizado_pagamentos",
+      "purpose": "Pagamentos de terceirizados"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_terceirizado_financeiro",
+      "purpose": "(Re)gerar lançamento do terceirizado"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_lote_detalhe",
+      "purpose": "Detalhe do lote agrupado por cliente"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_lote_desfazer",
+      "purpose": "Desfazer lote (estorno guiado)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_parcial_prorrogar",
+      "purpose": "Prorrogar parcela"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_parcial_renegociar",
+      "purpose": "Renegociar saldo do plano"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_parcial_cancelar",
+      "purpose": "Cancelar plano sem pagamento"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_parcial_estornar_baixa",
+      "purpose": "Estornar baixa de parcela"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_vencidos",
+      "purpose": "Fila de cobrança de vencidos c/ juros/multa"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_cobranca_registrar",
+      "purpose": "Registrar cobrança/promessa + link WhatsApp"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_cobrancas",
+      "purpose": "Histórico de cobranças"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_recibo",
+      "purpose": "Recibo imprimível (parcela/lote/holerite/terceirizado/vale)"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_exportar",
+      "purpose": "Exportar XLS/CSV"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_fornecedores",
+      "purpose": "Autocompletar fornecedor da despesa"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_anexo_salvar",
+      "purpose": "Anexar NF ao plano"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_anexo",
+      "purpose": "Baixar anexo do plano"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_holerite_gerar_todos",
+      "purpose": "Gerar holerites de todos da competência"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_recorrentes",
+      "purpose": "Proventos/descontos recorrentes"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_recorrente_salvar",
+      "purpose": "Salvar recorrente"
+    },
+    {
+      "method": "GET",
+      "path": "faturamento/ajax_vales",
+      "purpose": "Vales/adiantamentos"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_vale_registrar",
+      "purpose": "Registrar vale (desconta no holerite)"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_vale_cancelar",
+      "purpose": "Cancelar vale"
+    },
+    {
+      "method": "POST",
+      "path": "faturamento/ajax_terceirizado_cancelar",
+      "purpose": "Cancelar pagamento de terceirizado"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra as rotas do Faturamento no mapa de permissões: ver (pmFaturamento), faturar/parcial (pmFaturamentoFaturar), relatórios (pmFaturamentoRelatorios), holerites/terceirizados só financeiro (pmFaturamentoFinanceiro) e Financeiro só admin (cSistema). O Painel reconfere no banco da base.",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Faturamento' => ['index' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'parciais' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'asset_js' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_estado' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_config' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_listar' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_clientes' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_historico' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_parciais' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_faturar' => ['pmFaturamentoFaturar', 'cSistema'], 'ajax_parcial_criar' => ['pmFaturamentoFaturar', 'cSistema'], 'ajax_parcial_restante' => ['pmFaturamentoFaturar', 'cSistema'], 'ajax_parcial_baixar' => ['pmFaturamentoFaturar', 'cSistema'], 'relatorios' => ['pmFaturamentoRelatorios', 'cSistema'], 'ajax_relatorios' => ['pmFaturamentoRelatorios', 'cSistema'], 'financeiro' => ['cSistema'], 'ajax_financeiro_config' => ['cSistema'], 'holerites' => ['pmFaturamentoFinanceiro', 'cSistema'], 'terceirizados' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_funcionarios' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_funcionario_salvar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_usuarios_vinculo' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_funcionario_comissao' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_holerites' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_holerite_detalhe' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_holerite_gerar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_holerite_financeiro' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_holerite_cancelar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_terceirizados' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_terceirizado_salvar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_terceirizado_pagar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_terceirizado_pagamentos' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_terceirizado_financeiro' => ['pmFaturamentoFinanceiro', 'cSistema', 'ajax_lote_detalhe' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_lote_desfazer' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_parcial_prorrogar' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_parcial_renegociar' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_parcial_cancelar' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_parcial_estornar_baixa' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_vencidos' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_cobranca_registrar' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_cobrancas' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_recibo' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_exportar' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_fornecedores' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_anexo_salvar' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_anexo' => ['pmFaturamento', 'pmFaturamentoFaturar', 'pmFaturamentoRelatorios', 'cSistema'], 'ajax_holerite_gerar_todos' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_recorrentes' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_recorrente_salvar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_vales' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_vale_registrar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_vale_cancelar' => ['pmFaturamentoFinanceiro', 'cSistema'], 'ajax_terceirizado_cancelar' => ['pmFaturamentoFinanceiro', 'cSistema']]],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "defaultValue": "Pix",
+      "key": "forma_padrao",
+      "label": "Forma de pagamento padrão",
+      "options": [
+        {
+          "label": "Dinheiro",
+          "value": "Dinheiro"
+        },
+        {
+          "label": "Pix",
+          "value": "Pix"
+        },
+        {
+          "label": "Cartão de Crédito",
+          "value": "Cartão de Crédito"
+        },
+        {
+          "label": "Cartão de Débito",
+          "value": "Cartão de Débito"
+        },
+        {
+          "label": "Boleto",
+          "value": "Boleto"
+        },
+        {
+          "label": "Depósito",
+          "value": "Depósito"
+        },
+        {
+          "label": "Cheque",
+          "value": "Cheque"
+        }
+      ],
+      "section": "Financeiro",
+      "type": "select"
+    },
+    {
+      "defaultValue": 0,
+      "help": "0 = hoje.",
+      "key": "vencimento_dias",
+      "label": "Vencimento padrão (dias)",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "key": "recebido_padrao",
+      "label": "Já recebido por padrão",
+      "section": "Financeiro",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 1,
+      "help": "0 = só adiantamento, restante depois.",
+      "key": "parcelas_padrao",
+      "label": "Parcelas padrão do restante",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": 30,
+      "key": "intervalo_parcelas_dias",
+      "label": "Intervalo entre parcelas (dias)",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": 50,
+      "key": "limite_lote",
+      "label": "Limite de itens por lote",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "Desligado: lote só de um cliente.",
+      "key": "permitir_cliente_misto",
+      "label": "Permitir clientes diferentes no lote",
+      "section": "Operação",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Ligado: só na área central. Desligado/sem Relatórios: neste módulo.",
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "section": "Relatórios",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 1,
+      "help": "Aplicado na cobrança/baixa com acréscimo.",
+      "key": "juros_mes_pct",
+      "label": "Juros de atraso (% ao mês)",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": 2,
+      "help": "Uma vez, sobre a parcela vencida.",
+      "key": "multa_pct",
+      "label": "Multa de atraso (%)",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": "",
+      "help": "Aparece na mensagem de cobrança e no recibo.",
+      "key": "pix_chave",
+      "label": "Chave Pix p/ cobrança/recibo",
+      "section": "Financeiro",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Registrada no lote/plano e no lançamento.",
+      "key": "conta_destino_padrao",
+      "label": "Conta destino padrão",
+      "section": "Financeiro",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Registrada no lote/plano e no lançamento.",
+      "key": "categoria_padrao",
+      "label": "Categoria padrão",
+      "section": "Financeiro",
+      "type": "text"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Faturamento em lote de vendas, OS e pedidos e fatura de pagamento parcial (adiantamento + restante em cartão/boleto parcelado) para receitas e despesas: filtro por tipo/status/período, cliente com autocompletar, lista só de faturáveis, seleção com total, confirmação resumida, resultado item a item idempotente (já faturado nunca refatura, falha parcial retomável), crediário como forma quando instalado, planos parciais com saldo/status/histórico e baixa do restante, tela Financeiro com as configurações financeiras dos módulos (fora da central) holerites de funcionários, pagamentos de terceirizados e relatórios. Tudo via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "receipt",
+    "items": [
+      {
+        "icon": "receipt",
+        "key": "holerites",
+        "label": "Holerites",
+        "permission": "pmFaturamentoFinanceiro",
+        "route": "faturamento/holerites"
+      },
+      {
+        "icon": "wallet",
+        "key": "terceirizados",
+        "label": "Terceirizados",
+        "permission": "pmFaturamentoFinanceiro",
+        "route": "faturamento/terceirizados"
+      },
+      {
+        "icon": "wallet",
+        "key": "financeiro",
+        "label": "Financeiro",
+        "permission": "cSistema",
+        "route": "faturamento/financeiro"
+      }
+    ],
+    "label": "Faturamento",
+    "permission": "pmFaturamento",
+    "principalLabel": "Faturar em Lote",
+    "route": "faturamento"
+  },
+  "files": [
+    "application/controllers/Faturamento.php",
+    "application/views/faturamento/faturamento.php",
+    "assets/css/pm_faturamento.css",
+    "assets/js/pm_faturamento.js"
+  ],
+  "license": "MIT",
+  "maposRoute": "faturamento",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-faturamento",
+  "name": "Faturamento",
+  "panelSpecVersion": "2.0",
+  "permissions": [
+    {
+      "code": "pmFaturamento",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "vendedor"
+      ],
+      "description": "Ver vendas/OS/pedidos faturáveis, planos parciais e últimos lotes.",
+      "label": "Faturamento — ver"
+    },
+    {
+      "code": "pmFaturamentoFaturar",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ],
+      "description": "Faturar em lote (total ou parcial), registrar adiantamento/parcial, programar e baixar restante.",
+      "label": "Faturamento — faturar"
+    },
+    {
+      "code": "pmFaturamentoRelatorios",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Relatórios de lotes, parciais, adiantamentos e parcelas a vencer.",
+      "label": "Faturamento — relatórios"
+    },
+    {
+      "code": "pmFaturamentoFinanceiro",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Funcionários, holerites e pagamentos de terceirizados com lançamentos. Administrador da base também acessa.",
+      "label": "Faturamento — financeiro (holerite/terceirizados)"
+    },
+    {
+      "code": "pmFaturamentoBaixar",
+      "seedFrom": "pmFaturamentoFaturar",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ],
+      "description": "Baixar/prorrogar parcela uma a uma (separado de faturar).",
+      "label": "Faturamento — baixar parcela"
+    },
+    {
+      "code": "pmFaturamentoCobrar",
+      "seedFrom": "pmFaturamentoFaturar",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ],
+      "description": "Fila de vencidos, lembrete WhatsApp e promessa de pagamento.",
+      "label": "Faturamento — cobrança"
+    },
+    {
+      "code": "pmFaturamentoEstornar",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Desfazer lote, cancelar plano, estornar baixa/vale/terceirizado.",
+      "label": "Faturamento — estornar"
+    },
+    {
+      "code": "pmFaturamentoExportar",
+      "seedFrom": "pmFaturamentoRelatorios",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Exportar XLS/CSV de lotes, parciais, parcelas, holerites e terceirizados.",
+      "label": "Faturamento — exportar"
+    }
+  ],
+  "reports": [
+    {
+      "descricao": "Lotes por período/operador/tipo/forma, parciais, adiantamentos, parcelas a vencer, holerites e terceirizados.",
+      "fonte": "faturamento/relatorios",
+      "id": "faturamento",
+      "permissao": "pmFaturamentoRelatorios",
+      "rota": "faturamento/relatorios",
+      "titulo": "Faturamento em Lote e Parciais"
+    }
+  ],
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-faturamento",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1"
+}

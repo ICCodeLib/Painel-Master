@@ -1,0 +1,658 @@
+{
+  "slug": "mapos-etiquetas",
+  "name": "Gerenciador de Impressões",
+  "version": "1.0.1",
+  "moduleId": "pm.mod.mapos-etiquetas",
+  "panelSpecVersion": "2.0",
+  "schemaVersion": "2.0.1",
+  "author": "Edgar Meireles",
+  "license": "MIT",
+  "category": "Gestão Comercial",
+  "description": "Gerenciador de Impressões (evolui Etiquetas): menu Extras → Impressões (Imprimir avulso em lote p/ remarcação com pmEtiquetas; Gerenciador com pmEtiquetasAdmin) e também como subitem/aba em Extras → Config. do Painel, com etiquetas pré-definidas para os demais módulos — OS com QR (número destacado, cliente, descrição), produto, lote do balanço (lote + conferente), troca/devolução, pedido e equipamento (equipamento, ID, proprietário) — EAN ou código individual/ID sem EAN, modelos em lista suspensa, impressora padrão por tipo/situação (incl. PDV) com ícones configuráveis e botões só-ícone, perfis Argox 80 mm/genérica 58 mm/Epson T20X 80 mm (80 mm com 2/3 colunas, offset X/Y e prévia fiel), servidor de impressões Windows (ZIP com exemplo pelas configurações) e log de impressões sincronizado. Leitor de QR na busca; impressão discreta: ícone na linha de produtos e, dentro da OS, botões nativos intactos + 1 botão só-ícones de impressão automática configurável (sem bloco/barra nas listas), editor visual da etiqueta (arrastar/redimensionar cada campo, código, texto livre e imagem, alinhar/centralizar, fonte e negrito; o palco é a prévia fiel e a impressão segue as posições).",
+  "minPhpVersion": "8.2.0",
+  "minPanelVersion": "1.0.1",
+  "minMaposVersion": "4.40.0",
+  "maxMaposVersion": "6.9.9",
+  "maposRoute": "etiquetas",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "tags",
+    "label": "Impressões",
+    "permission": "pmEtiquetas",
+    "route": "etiquetas/avulso",
+    "principalLabel": "Imprimir avulso",
+    "items": [
+      {
+        "icon": "tags",
+        "key": "avulso",
+        "label": "Imprimir avulso",
+        "permission": "pmEtiquetas",
+        "route": "etiquetas/avulso"
+      },
+      {
+        "icon": "printer",
+        "key": "gerenciador",
+        "label": "Gerenciador de Impressões",
+        "permission": "pmEtiquetasAdmin",
+        "route": "etiquetas/gerenciador"
+      }
+    ]
+  },
+  "targetArea": "Extras → Impressões (avulso/Gerenciador) e Extras → Config. do Painel",
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console"
+  ],
+  "files": [
+    "application/controllers/Etiquetas.php",
+    "application/views/etiquetas/etiquetas_imprimir.php",
+    "application/views/etiquetas/etiquetas_leitor_qr.php",
+    "application/views/etiquetas/etiquetas_relatorios.php",
+    "assets/css/pm_etiquetas.css",
+    "assets/js/pm_etiquetas.js",
+    "assets/js/pm_etiquetas_contexto.js",
+    "application/views/etiquetas/etiquetas_gerenciador.php",
+    "assets/css/pm_impressoes.css",
+    "assets/js/pm_impressoes.js",
+    "assets/js/pm_impressao_local.js",
+    "assets/impressao/PM-Impressao.exe",
+    "application/views/etiquetas/etiquetas_avulso.php",
+    "assets/js/pm_etiquetas_avulso.js"
+  ],
+  "permissions": [
+    {
+      "code": "pmEtiquetas",
+      "label": "Impressões — imprimir etiquetas",
+      "description": "Imprimir etiquetas dos contextos (produtos, OS, inventário, pedidos) e ler QR, com os modelos salvos.",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "vendedor",
+        "tecnico"
+      ]
+    },
+    {
+      "code": "pmEtiquetasAdmin",
+      "label": "Gerenciador de Impressões — administração",
+      "description": "Editar modelos, impressoras/padrões e ver relatórios. Gerenciador no menu Extras → Impressões e como aba em Extras → Config. do Painel.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmEtiquetasLog",
+      "seedFrom": "pmEtiquetasAdmin",
+      "label": "Impressões — log e reimprimir",
+      "description": "Ver o log de impressões (status/fila por terminal) e reimprimir a partir dele.",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ]
+    }
+  ],
+  "configSchema": [
+    {
+      "key": "formato_padrao",
+      "label": "Imprimir em (padrão)",
+      "type": "select",
+      "defaultValue": "folha",
+      "section": "Modelos de etiquetas",
+      "help": "Trocável ao imprimir.",
+      "options": [
+        {
+          "value": "folha",
+          "label": "Folha A4"
+        },
+        {
+          "value": "rolo",
+          "label": "Rolo (uma por página)"
+        }
+      ]
+    },
+    {
+      "key": "copias_padrao",
+      "label": "Cópias de cada (padrão)",
+      "type": "number",
+      "defaultValue": 1,
+      "section": "Modelos de etiquetas",
+      "help": "1 a 200."
+    },
+    {
+      "key": "botoes_produtos",
+      "label": "Ícone de etiqueta na lista de produtos",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Quando usar"
+    },
+    {
+      "key": "situacao_produtos",
+      "label": "Situação padrão em Produtos",
+      "type": "select",
+      "defaultValue": "produto_preco",
+      "section": "Quando usar",
+      "help": "Trocável ao imprimir.",
+      "options": [
+        {
+          "value": "produto_preco",
+          "label": "Produto / preço"
+        },
+        {
+          "value": "codigo_barras",
+          "label": "Código de barras"
+        },
+        {
+          "value": "prateleira",
+          "label": "Prateleira"
+        }
+      ]
+    },
+    {
+      "key": "botoes_os",
+      "label": "Botão de impressão automática na OS",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Botão da OS",
+      "help": "1 botão só-ícones ao lado dos nativos."
+    },
+    {
+      "key": "os_automatica_termica",
+      "label": "Térmica (cupom)",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Botão da OS"
+    },
+    {
+      "key": "os_automatica_etiqueta_os",
+      "label": "Etiqueta da OS",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Botão da OS"
+    },
+    {
+      "key": "os_automatica_a4",
+      "label": "A4",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Botão da OS"
+    },
+    {
+      "key": "os_automatica_codigo_barras",
+      "label": "Etiqueta de código de barras",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Botão da OS"
+    },
+    {
+      "key": "os_automatica_envio_retirada",
+      "label": "Etiqueta de envio / retirada",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Botão da OS"
+    },
+    {
+      "key": "os_automatica_ordem",
+      "label": "Ordem das impressões",
+      "type": "text",
+      "defaultValue": "termica,etiqueta_os,a4",
+      "section": "Botão da OS",
+      "help": "termica, etiqueta_os, a4, codigo_barras, envio_retirada."
+    },
+    {
+      "key": "situacao_os",
+      "label": "Etiqueta padrão da OS",
+      "type": "select",
+      "defaultValue": "os_equipamento",
+      "section": "Quando usar",
+      "help": "Trocável ao imprimir.",
+      "options": [
+        {
+          "value": "os_equipamento",
+          "label": "OS / equipamento do cliente"
+        },
+        {
+          "value": "envio_retirada",
+          "label": "Envio / retirada"
+        }
+      ]
+    },
+    {
+      "key": "botoes_inventario",
+      "label": "Etiquetas no inventário",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Quando usar"
+    },
+    {
+      "key": "situacao_inventario",
+      "label": "Situação padrão no inventário",
+      "type": "select",
+      "defaultValue": "prateleira",
+      "section": "Quando usar",
+      "options": [
+        {
+          "value": "lote_balanco",
+          "label": "Lote do balanço"
+        },
+        {
+          "value": "prateleira",
+          "label": "Prateleira"
+        },
+        {
+          "value": "codigo_barras",
+          "label": "Código de barras"
+        },
+        {
+          "value": "produto_preco",
+          "label": "Produto / preço"
+        }
+      ]
+    },
+    {
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Relatórios",
+      "help": "Ligado: só na área central. Desligado/sem Relatórios: neste módulo."
+    },
+    {
+      "key": "impressora_padrao_tipo",
+      "label": "Impressora padrão (tipo)",
+      "type": "select",
+      "defaultValue": "todas",
+      "section": "Impressoras",
+      "help": "Filtra os botões só-ícone. Padrão por tipo: Gerenciador de Impressões.",
+      "options": [
+        {
+          "value": "todas",
+          "label": "Todas (mostrar todos os tipos)"
+        },
+        {
+          "value": "a4",
+          "label": "Folha A4"
+        },
+        {
+          "value": "termica",
+          "label": "Térmica (bobina)"
+        },
+        {
+          "value": "etiqueta",
+          "label": "Etiqueta (rolo)"
+        },
+        {
+          "value": "codigo_barras",
+          "label": "Código de barras"
+        }
+      ]
+    },
+    {
+      "key": "impressoras",
+      "label": "Impressoras selecionáveis (modal)",
+      "type": "textarea",
+      "defaultValue": "",
+      "section": "Impressoras",
+      "help": "Uma por linha: Nome|tipo (a4, termica, etiqueta, codigo_barras). Vazio = Gerenciador de Impressões."
+    },
+    {
+      "key": "botoes_qr_busca",
+      "label": "Botão QR na barra de pesquisa",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Quando usar"
+    },
+    {
+      "key": "servidor_ativo",
+      "label": "Servidor de impressões ativo",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Servidor de impressões"
+    },
+    {
+      "key": "log_retencao_dias",
+      "label": "Retenção do log (dias)",
+      "type": "number",
+      "defaultValue": 180,
+      "section": "Servidor de impressões",
+      "help": "7 a 3650 dias."
+    }
+  ],
+  "centralActions": [
+    {
+      "id": "abrir-gerenciador",
+      "label": "Abrir o Gerenciador de Impressões",
+      "section": "Gerenciador de Impressões",
+      "description": "Tela própria grande, subitem/aba dentro das configurações (sem grupo novo no menu Extras): editor visual das etiquetas (arrastar campos/código/texto/imagem), modelos pré-definidos, impressora padrão por tipo com ícones, perfis de impressora, servidor e log.",
+      "route": "etiquetas/gerenciador",
+      "method": "GET",
+      "primary": true,
+      "sectionFirst": true
+    },
+    {
+      "id": "baixar-servidor",
+      "label": "Baixar servidor de impressões (ZIP com exemplo)",
+      "section": "Servidor de impressões",
+      "description": "ZIP do servidor Windows com exemplo de etiqueta/comprovante e config de exemplo, sem credencial embutida. O token é gerado no Gerenciador (aba Servidor e log).",
+      "route": "etiquetas/servidor_zip",
+      "method": "GET"
+    },
+    {
+      "id": "modelo-padrao",
+      "label": "Tornar padrão",
+      "section": "Modelos de etiquetas",
+      "description": "Modelo usado ao imprimir da situação dele (produtos, OS, inventário).",
+      "route": "etiquetas/modelo_padrao",
+      "method": "POST",
+      "csrfTokenRoute": "etiquetas/ajax_estado",
+      "items": {
+        "fonte": "etiquetas/modelos",
+        "lista": "modelos",
+        "labelTemplate": "{nome} · {situacao}",
+        "params": {
+          "id": "id"
+        },
+        "emptyLabel": "Nenhum modelo ainda."
+      }
+    },
+    {
+      "id": "modelo-excluir",
+      "label": "Excluir modelo",
+      "section": "Modelos de etiquetas",
+      "description": "Excluir o último modelo de uma situação faz o modelo padrão dela voltar.",
+      "route": "etiquetas/modelo_excluir",
+      "method": "POST",
+      "csrfTokenRoute": "etiquetas/ajax_estado",
+      "confirm": "Excluir este modelo de etiqueta?",
+      "items": {
+        "fonte": "etiquetas/modelos",
+        "lista": "modelos",
+        "labelTemplate": "{nome} · {situacao}",
+        "params": {
+          "id": "id"
+        },
+        "emptyLabel": "Nenhum modelo ainda."
+      }
+    }
+  ],
+  "reports": [
+    {
+      "id": "etiquetas",
+      "titulo": "Impressões e Etiquetas",
+      "descricao": "Etiquetas e impressões por situação/tipo, modelo, impressora e origem (web/servidor Windows).",
+      "rota": "etiquetas/relatorios",
+      "fonte": "etiquetas/relatorios",
+      "permissao": "pmEtiquetasAdmin"
+    }
+  ],
+  "dbMigrations": [],
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "etiquetas",
+      "purpose": "Redireciona para o Gerenciador de Impressões (subitem/aba dentro de Extras → Config. do Painel; rota exige pmPainelConfiguracoes)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/imprimir",
+      "purpose": "Página de impressão reutilizável (folha/rolo): ?tipo=produto|os&ids=1,2&situacao=... ou POST payload com lote/quantidades"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/relatorios",
+      "purpose": "Relatórios de etiquetas impressas (via Painel: etiquetas/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/asset_js",
+      "purpose": "JS do editor da central servido pela rota do controller (CSP script-src 'self'); arquivo direto é reserva"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/asset_js_contexto",
+      "purpose": "JS dos contextos (produtos/OS) e da página de impressão, pela rota do controller"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/asset_css",
+      "purpose": "CSS servido pela rota do controller p/ telas nativas (contextos)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_config",
+      "purpose": "Ajax via Painel (config + modelos + catálogo p/ contextos)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_modelos",
+      "purpose": "Ajax via Painel (modelos + catálogo p/ editor da central)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_modelo_salvar",
+      "purpose": "Ajax via Painel (salvar modelo, só admin)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_modelo_excluir",
+      "purpose": "Ajax via Painel (excluir modelo, só admin)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_modelo_padrao",
+      "purpose": "Ajax via Painel (modelo padrão da situação, só admin)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_gerar",
+      "purpose": "Ajax via Painel (gerar lote de etiquetas resolvido)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_produtos",
+      "purpose": "Ajax via Painel (buscar produtos)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_os",
+      "purpose": "Ajax via Painel (buscar OS)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_relatorios",
+      "purpose": "Ajax via Painel (relatórios)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_codigo",
+      "purpose": "Desenho do código p/ prévia: barras SVG / QR PNG gerados na base sem CDN"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/modelo_salvar",
+      "purpose": "Ação da central: criar modelo (formulário clássico, só admin)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/modelo_excluir",
+      "purpose": "Ação da central: excluir modelo (só admin)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/modelo_padrao",
+      "purpose": "Ação da central: tornar modelo padrão (só admin)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_estado",
+      "purpose": "Ajax de estado (renovar CSRF)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/leitor_qr",
+      "purpose": "Leitor de QR em tela cheia (câmera liberada só nesta página): OS/pedido/lote"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_qr",
+      "purpose": "Resolve QR lido na busca p/ a rota do registro (via Painel: etiquetas/qr)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/gerenciador",
+      "purpose": "Tela própria grande do Gerenciador (subitem/aba dentro de Extras → Config. do Painel; só pmPainelConfiguracoes)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/asset_js_impressoes",
+      "purpose": "JS do Gerenciador pela rota do controller (CSP script-src self)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/asset_css_impressoes",
+      "purpose": "CSS do Gerenciador pela rota do controller"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_impressoes_estado",
+      "purpose": "Ajax via Painel (impressoes/estado: modelos, impressoras, padrões, servidor)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_impressora_salvar",
+      "purpose": "Ajax via Painel (salvar impressora/perfil, só admin)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_impressora_excluir",
+      "purpose": "Ajax via Painel (excluir impressora, só admin)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_padroes_salvar",
+      "purpose": "Ajax via Painel (impressora padrão + ícone por tipo, só admin)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/ajax_impressoes_log",
+      "purpose": "Ajax via Painel (log de impressões)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_servidor_token",
+      "purpose": "Ajax via Painel (gerar token do servidor Windows, só admin)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/servidor_zip",
+      "purpose": "Baixar ZIP do servidor de impressões com exemplo (sem credencial)"
+    },
+    {
+      "method": "GET",
+      "path": "etiquetas/asset_js_impressao_local",
+      "purpose": "JS do relay navegador → PM-Impressao.exe (impressão local sem confirmação + sincronização)"
+    },
+    {
+      "method": "POST",
+      "path": "etiquetas/ajax_impressao_local_sincronizar",
+      "purpose": "Relay do app Windows: registra o log pendente no Painel (impressoes/log/registrar, idempotente por uuid) e devolve uuids aceitos"
+    }
+  ],
+  "codePatches": [
+    {
+      "id": "patch_permissao_rota_v6",
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php",
+      "anchor": "$config['permissions_map'] = [",
+      "optional": true,
+      "description": "Registra as rotas do Gerenciador de Impressões no mapa de permissões do MapOS v6. Imprimir avulso/contextos/QR: pmEtiquetas; Gerenciador/modelos/relatórios: pmEtiquetasAdmin (ou pmPainelConfiguracoes); log/reimprimir: pmEtiquetasLog; servidor/token: pmPainelConfiguracoes; sempre com cSistema.",
+      "insertedSnippet": "    'Etiquetas' => ['index' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'asset_js' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'asset_js_contexto' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'asset_css' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'imprimir' => ['pmEtiquetas', 'cSistema'], 'leitor_qr' => ['pmEtiquetas', 'cSistema'], 'ajax_qr' => ['pmEtiquetas', 'cSistema'], 'relatorios' => ['pmEtiquetasAdmin', 'cSistema'], 'modelo_salvar' => ['pmEtiquetasAdmin', 'cSistema'], 'modelo_excluir' => ['pmEtiquetasAdmin', 'cSistema'], 'modelo_padrao' => ['pmEtiquetasAdmin', 'cSistema'],  'gerenciador' => ['pmEtiquetasAdmin', 'pmPainelConfiguracoes', 'cSistema'], 'avulso' => ['pmEtiquetas', 'cSistema'], 'asset_js_avulso' => ['pmEtiquetas', 'cSistema'], 'servidor_zip' => ['pmPainelConfiguracoes', 'cSistema'], 'asset_js_impressoes' => ['pmPainelConfiguracoes', 'cSistema'], 'asset_css_impressoes' => ['pmPainelConfiguracoes', 'cSistema'], 'ajax_impressoes_estado' => ['pmPainelConfiguracoes', 'cSistema'], 'ajax_impressora_salvar' => ['pmPainelConfiguracoes', 'cSistema'], 'ajax_impressora_excluir' => ['pmPainelConfiguracoes', 'cSistema'], 'ajax_padroes_salvar' => ['pmPainelConfiguracoes', 'cSistema'], 'ajax_impressoes_log' => ['pmEtiquetasLog', 'pmEtiquetasAdmin', 'pmPainelConfiguracoes', 'cSistema'], 'ajax_servidor_token' => ['pmPainelConfiguracoes', 'cSistema'], 'ajax_estado' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'ajax_config' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'ajax_modelos' => ['pmEtiquetasAdmin', 'cSistema'], 'ajax_modelo_salvar' => ['pmEtiquetasAdmin', 'cSistema'], 'ajax_modelo_excluir' => ['pmEtiquetasAdmin', 'cSistema'], 'ajax_modelo_padrao' => ['pmEtiquetasAdmin', 'cSistema'], 'ajax_gerar' => ['pmEtiquetas', 'cSistema'], 'ajax_produtos' => ['pmEtiquetas', 'cSistema'], 'ajax_os' => ['pmEtiquetas', 'cSistema'], 'ajax_relatorios' => ['pmEtiquetasAdmin', 'cSistema'], 'asset_js_impressao_local' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'ajax_impressao_local_sincronizar' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema'], 'ajax_codigo' => ['pmEtiquetas', 'pmEtiquetasAdmin', 'cSistema']],"
+    },
+    {
+      "id": "patch_etiquetas_lista_produtos",
+      "targetFile": "application/views/produtos/produtos.php",
+      "anchor": "<h1 class=\"font-display text-heading-xl text-text\">Produtos</h1>",
+      "optional": true,
+      "description": "Ícone discreto de etiqueta na linha da lista de produtos (modal produto+quantidade+impressora). Sem bloco/barra na lista; sem permissão ou desligado, nada aparece.",
+      "insertedSnippet": "<?php $__pmEtqBase = function_exists('base_url') ? rtrim((string) base_url(), '/') : ''; ?>\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars(site_url('etiquetas/asset_css'), ENT_QUOTES, 'UTF-8'); ?>\">\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars($__pmEtqBase . '/assets/css/pm_etiquetas.css?v=211', ENT_QUOTES, 'UTF-8'); ?>\">\n<div id=\"pm-etiquetas-contexto\" data-contexto=\"produtos\" data-csrf-name=\"<?php echo htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8'); ?>\" data-csrf-hash=\"<?php echo htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8'); ?>\" data-url-config=\"<?php echo htmlspecialchars(site_url('etiquetas/ajax_config'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-imprimir=\"<?php echo htmlspecialchars(site_url('etiquetas/imprimir'), ENT_QUOTES, 'UTF-8'); ?>\" hidden></div>\n<script src=\"<?php echo htmlspecialchars(site_url('etiquetas/asset_js_contexto'), ENT_QUOTES, 'UTF-8'); ?>\" defer></script>\n<script src=\"<?php echo htmlspecialchars($__pmEtqBase . '/assets/js/pm_etiquetas_contexto.js?v=211', ENT_QUOTES, 'UTF-8'); ?>\" defer></script>"
+    },
+    {
+      "id": "patch_etiquetas_lista_os",
+      "targetFile": "application/views/os/os.php",
+      "anchor": "<h1 class=\"font-display text-heading-xl text-text\">Ordens de serviço</h1>",
+      "optional": true,
+      "description": "Sem bloco de etiquetas na lista de OS: snippet só remove o bloco de versão anterior ao reimplantar. Impressão só dentro da OS.",
+      "insertedSnippet": "<!-- Gerenciador de Impressões: sem bloco na lista de OS; ícones só dentro da OS -->"
+    },
+    {
+      "id": "patch_etiquetas_ficha_os",
+      "targetFile": "application/views/os/visualizar.php",
+      "anchor": "<h1 class=\"font-display text-heading-xl text-text\"><?= e('OS #' . $idOs) ?></h1>",
+      "optional": true,
+      "description": "Botões nativos Imprimir/Cupom intactos + 1 botão só-ícones de impressão automática (tipos/ordem na central). Sem permissão, desligado ou nada escolhido, só os nativos.",
+      "insertedSnippet": "<?php $__pmEtqBase = function_exists('base_url') ? rtrim((string) base_url(), '/') : ''; ?>\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars(site_url('etiquetas/asset_css'), ENT_QUOTES, 'UTF-8'); ?>\">\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars($__pmEtqBase . '/assets/css/pm_etiquetas.css?v=211', ENT_QUOTES, 'UTF-8'); ?>\">\n<div id=\"pm-etiquetas-contexto\" data-contexto=\"os_ficha\" data-id=\"<?php echo (int)($idOs); ?>\" data-csrf-name=\"<?php echo htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8'); ?>\" data-csrf-hash=\"<?php echo htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8'); ?>\" data-url-config=\"<?php echo htmlspecialchars(site_url('etiquetas/ajax_config'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-imprimir=\"<?php echo htmlspecialchars(site_url('etiquetas/imprimir'), ENT_QUOTES, 'UTF-8'); ?>\" hidden></div>\n<script src=\"<?php echo htmlspecialchars(site_url('etiquetas/asset_js_contexto'), ENT_QUOTES, 'UTF-8'); ?>\" defer></script>\n<script src=\"<?php echo htmlspecialchars($__pmEtqBase . '/assets/js/pm_etiquetas_contexto.js?v=211', ENT_QUOTES, 'UTF-8'); ?>\" defer></script>"
+    },
+    {
+      "id": "patch_etiquetas_qr_busca",
+      "targetFile": "application/views/tema/rodape.php",
+      "anchor": "</body>",
+      "optional": true,
+      "description": "Botão QR ao lado da barra de pesquisa do sistema em todas as telas (OS abre na visualização; pedido/lote abrem no registro). O JS posiciona ao lado do form de busca visível e some sem permissão/configuração.",
+      "insertedSnippet": "<?php $__pmEtqBase = function_exists('base_url') ? rtrim((string) base_url(), '/') : ''; ?>\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars(site_url('etiquetas/asset_css'), ENT_QUOTES, 'UTF-8'); ?>\">\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars($__pmEtqBase . '/assets/css/pm_etiquetas.css?v=211', ENT_QUOTES, 'UTF-8'); ?>\">\n<div id=\"pm-etiquetas-qr-busca\" data-csrf-name=\"<?php echo htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8'); ?>\" data-csrf-hash=\"<?php echo htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8'); ?>\" data-url-config=\"<?php echo htmlspecialchars(site_url('etiquetas/ajax_config'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-qr=\"<?php echo htmlspecialchars(site_url('etiquetas/ajax_qr'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-estado=\"<?php echo htmlspecialchars(site_url('etiquetas/ajax_estado'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-leitor=\"<?php echo htmlspecialchars(site_url('etiquetas/leitor_qr'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-base=\"<?php echo htmlspecialchars(rtrim(site_url(), '/'), ENT_QUOTES, 'UTF-8'); ?>\" hidden></div>\n<script src=\"<?php echo htmlspecialchars(site_url('etiquetas/asset_js_contexto'), ENT_QUOTES, 'UTF-8'); ?>\"></script>\n<script src=\"<?php echo htmlspecialchars($__pmEtqBase . '/assets/js/pm_etiquetas_contexto.js?v=211', ENT_QUOTES, 'UTF-8'); ?>\"></script>\n"
+    }
+  ],
+  "ajuda": {
+    "objetivo": "Gerenciar etiquetas e impressões: modelos pré-definidos para os módulos, impressora padrão por tipo e servidor de impressões com log.",
+    "secoes": [
+      {
+        "titulo": "Onde fica cada coisa",
+        "itens": [
+          "Gerenciador de Impressões: Extras → Config. do Painel → Gerenciador de Impressões (subitem/aba dentro das configurações, sem grupo novo no menu; só quem tem acesso às configurações vê).",
+          "Ajustes rápidos (quando usar, formato/cópias, servidor ligado): Extras → Configurações do Painel → Gerenciador de Impressões.",
+          "Imprimir: botões só-ícone nas listas/ficha (produtos, OS) e pela rota reutilizável dos demais módulos (inventário, pedidos, trocas, equipamentos)."
+        ]
+      },
+      {
+        "titulo": "Editor visual da etiqueta",
+        "itens": [
+          "Arraste cada campo, o código, o texto ou a imagem com o mouse ou o dedo; a alça no canto redimensiona e as setas do teclado movem o elemento selecionado.",
+          "Na barra do elemento: alinhar esquerda/centro/direita, centralizar na etiqueta, fonte −/+, negrito, trazer para a frente e excluir.",
+          "Adicione campo da situação, texto livre ou imagem (arquivo do aparelho, reduzida no navegador, ou URL https). O palco é a prévia: a impressão sai nas mesmas posições."
+        ]
+      },
+      {
+        "titulo": "Etiquetas pré-definidas",
+        "itens": [
+          "OS com QR: número destacado, cliente e descrição — o QR abre a OS e importa no PDV.",
+          "Produto: EAN ou código individual do cadastro; sem código, usa o ID.",
+          "Lote do balanço: lote + conferente. Troca/devolução, pedido e equipamento (equipamento, ID, proprietário) também têm modelo padrão.",
+          "Modelo é escolhido em lista suspensa; o padrão (★) de cada situação é o usado ao imprimir."
+        ]
+      },
+      {
+        "titulo": "Impressora padrão e ícones",
+        "itens": [
+          "Cada tipo de impressão (etiquetas, PDV comprovante/Redução Z, documento A4, termo) tem impressora padrão e ícone próprios, em lista no Gerenciador.",
+          "Dentro da OS os botões originais Imprimir/Cupom ficam intactos e entra só 1 botão novo, sem texto, com os ícones das impressões automáticas escolhidas em Config. do Painel → Gerenciador de Impressões → Botão da OS (ex.: térmica + etiqueta da OS + A4 = 3 ícones, 3 impressões num clique, na ordem configurada). Nada escolhido = botão não aparece. Ícone e impressora de cada tipo ficam em Impressora padrão.",
+          "Perfis: Argox 80 mm, genérica 58 mm, Epson T20X 80 mm; 80 mm com 2/3 colunas e ajuste de posição X/Y, com prévia fiel."
+        ]
+      },
+      {
+        "titulo": "Servidor e log",
+        "itens": [
+          "Baixe o servidor de impressões (ZIP com exemplo) pelas configurações ou na aba Servidor e log; sem credencial embutida.",
+          "O log mostra impressões da web e as sincronizadas do servidor/app Windows, com último contato.",
+          "Gerar token novo revoga o anterior: atualize o servidor Windows."
+        ]
+      },
+      {
+        "titulo": "App Windows (imprimir sem confirmação)",
+        "itens": [
+          "Baixe o servidor de impressões (ZIP) nas configurações: leva o PM-Impressao.exe, que fica na bandeja do Windows (ao lado do relógio) e imprime etiqueta/documento direto do navegador, sem confirmação, na impressora configurada por situação neste terminal.",
+          "Cada terminal escolhe a própria impressora por situação (nome pode mudar no Windows: há busca por trecho), perfil (Argox 80 mm, genérica 58 mm, Epson T20X 80 mm), colunas 2/3 no 80 mm e ajustes de posicionamento, com botão de teste e limpeza de fila por impressora.",
+          "O log de impressão sincroniza com o módulo pelo navegador logado na base (sem chave no PC); a sincronização direta com token do servidor é opcional nas configurações locais do app."
+        ]
+      }
+    ]
+  }
+}

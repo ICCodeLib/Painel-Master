@@ -1,0 +1,317 @@
+{
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "inventario",
+      "purpose": "Lista resumida de balanços + novo balanço lista/livre (via Painel: inventario/listar)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/detalhe/{id}",
+      "purpose": "Contagem, divergências, aprovação e auditoria do balanço (via Painel: inventario/detalhe)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/relatorios",
+      "purpose": "Relatórios de inventário/auditoria, só admin (via Painel: inventario/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/ajax_listar",
+      "purpose": "Ajax via Painel (ajax_listar)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/ajax_detalhe",
+      "purpose": "Ajax via Painel (ajax_detalhe)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/ajax_produtos",
+      "purpose": "Ajax via Painel (ajax_produtos)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/ajax_relatorios",
+      "purpose": "Ajax via Painel (ajax_relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/ajax_estado",
+      "purpose": "Ajax via Painel (ajax_estado)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_criar",
+      "purpose": "Ajax via Painel (ajax_criar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_contar",
+      "purpose": "Ajax via Painel (ajax_contar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_item_remover",
+      "purpose": "Ajax via Painel (ajax_item_remover)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_fechar_contagem",
+      "purpose": "Ajax via Painel (ajax_fechar_contagem)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_reabrir",
+      "purpose": "Ajax via Painel (ajax_reabrir)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_aprovar",
+      "purpose": "Ajax via Painel (ajax_aprovar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_recusar",
+      "purpose": "Ajax via Painel (ajax_recusar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_cancelar",
+      "purpose": "Ajax via Painel (ajax_cancelar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_aplicar",
+      "purpose": "Ajax via Painel (ajax_aplicar)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/asset_js",
+      "purpose": "JS do modulo servido pela rota do controller (mesma origem, CSP script-src 'self'), sem depender de a hospedagem servir assets/ da base; view tambem carrega assets/js/pm_inventario.js como reserva com guarda anti-dupla execucao (padrao TV v2.1.1)"
+    },
+    {
+      "method": "GET",
+      "path": "inventario/ajax_exportar",
+      "purpose": "Exportar inventário csv/txt/edi/xls/pdf (via Painel: inventario/exportar, permissão pmInventarioExportar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_importar_previa",
+      "purpose": "Prévia de importação de contagem sem aplicar (via Painel: inventario/importar_previa, permissão pmInventarioImportar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_importar_aplicar",
+      "purpose": "Aplicar importação confirmada na contagem (via Painel: inventario/importar_aplicar)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_desfazer",
+      "purpose": "Desfazer última bipagem (via Painel)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_recontagem",
+      "purpose": "Recontar só divergentes (via Painel)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_equipamento_alerta",
+      "purpose": "Ação p/ equipamento não achado (via Painel)"
+    },
+    {
+      "method": "POST",
+      "path": "inventario/ajax_produto_cadastrar",
+      "purpose": "Cadastrar produto sem cadastro e contar (via Painel)"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra todas as rotas do modulo Inventario e Auditoria no mapa de permissoes do MapOS v6 (MY_Controller nega rota fora do mapa). Relatorios/aprovar/recusar/reabrir/aplicar exigem pmInventarioAdmin; exportar pmInventarioExportar; importar pmInventarioImportar; demais pmInventario (sempre com cSistema/admin).",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Inventario' => ['index' => ['pmInventario', 'cSistema'], 'asset_js' => ['pmInventario', 'pmInventarioAdmin', 'cSistema'], 'detalhe' => ['pmInventario', 'cSistema'], 'relatorios' => ['pmInventarioAdmin', 'cSistema'], 'ajax_estado' => ['pmInventario', 'cSistema'], 'ajax_listar' => ['pmInventario', 'cSistema'], 'ajax_detalhe' => ['pmInventario', 'cSistema'], 'ajax_produtos' => ['pmInventario', 'cSistema'], 'ajax_criar' => ['pmInventario', 'cSistema'], 'ajax_contar' => ['pmInventario', 'cSistema'], 'ajax_item_remover' => ['pmInventario', 'cSistema'], 'ajax_fechar_contagem' => ['pmInventario', 'cSistema'], 'ajax_reabrir' => ['pmInventarioAdmin', 'cSistema'], 'ajax_aprovar' => ['pmInventarioAdmin', 'cSistema'], 'ajax_recusar' => ['pmInventarioAdmin', 'cSistema'], 'ajax_cancelar' => ['pmInventario', 'cSistema'], 'ajax_aplicar' => ['pmInventarioAdmin', 'cSistema'], 'ajax_relatorios' => ['pmInventarioAdmin', 'cSistema'], 'ajax_exportar' => ['pmInventarioExportar', 'cSistema'], 'ajax_importar_previa' => ['pmInventarioImportar', 'cSistema'], 'ajax_importar_aplicar' => ['pmInventarioImportar', 'cSistema', 'ajax_desfazer' => ['pmInventario', 'pmInventarioAdmin', 'cSistema'], 'ajax_recontagem' => ['pmInventario', 'pmInventarioAdmin', 'cSistema'], 'ajax_equipamento_alerta' => ['pmInventario', 'pmInventarioAdmin', 'cSistema'], 'ajax_produto_cadastrar' => ['pmInventario', 'pmInventarioAdmin', 'cSistema']]],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "key": "limite_valor_segunda_aprovacao",
+      "label": "Limite p/ 2ª aprovação — valor (R$)",
+      "type": "number",
+      "defaultValue": 500,
+      "section": "Aprovação",
+      "help": "Acima deste valor (custo): 2ª aprovação. 0 = desligado."
+    },
+    {
+      "key": "limite_qtd_segunda_aprovacao",
+      "label": "Limite p/ 2ª aprovação — quantidade (un.)",
+      "type": "number",
+      "defaultValue": 50,
+      "section": "Aprovação",
+      "help": "Acima desta quantidade: 2ª aprovação. 0 = desligado."
+    },
+    {
+      "key": "exigir_contagem_completa",
+      "label": "Exigir contagem completa (modo lista)",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Contagem",
+      "help": "Desligado: não contados ficam fora do ajuste."
+    },
+    {
+      "key": "limite_lista",
+      "label": "Últimos balanços na lista",
+      "type": "number",
+      "defaultValue": 20,
+      "section": "Exibição"
+    },
+    {
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Relatórios",
+      "help": "Ligado: só na área central. Desligado/sem Relatórios: neste módulo."
+    },
+    {
+      "key": "contagem_cega",
+      "label": "Contagem cega",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Contagem",
+      "help": "Ligado: quem conta não vê estoque do sistema nem divergência (só admin vê). Vale p/ balanços novos."
+    }
+  ],
+  "reports": [
+    {
+      "id": "inventario",
+      "titulo": "Inventário e Auditoria",
+      "descricao": "Balanços por status/período, divergências faltando/sobrando (quantidade e valor custo/venda), produtos que mais divergem, pendentes de aprovação/ajuste e auditoria.",
+      "rota": "inventario/relatorios",
+      "fonte": "inventario/relatorios",
+      "permissao": "pmInventarioAdmin"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Contagem física de produtos (EAN/ID) e equipamentos (IMEI/nº de série/ID) em dois modos (lista fotografada ou livre bipando, digitando ou lendo com a câmera do celular), verificação de divergências faltando/sobrando com valor de custo e venda, ajuste somente após aprovação de administrador — e segunda aprovação de outro administrador acima do limite configurável — com auditoria completa. Exporta em CSV, XLS, PDF, TXT e EDI e importa contagem (CSV/TXT do coletor, EDI, XLS/XLSX) com prévia de divergências antes de aplicar. Tudo via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "barcode",
+    "label": "Inventário e Auditoria",
+    "route": "inventario",
+    "permission": "pmInventario"
+  },
+  "files": [
+    "application/controllers/Inventario.php",
+    "application/views/inventario/inventario.php",
+    "application/views/inventario/inventario_detalhe.php",
+    "application/views/inventario/inventario_relatorios.php",
+    "assets/css/pm_inventario.css",
+    "assets/js/pm_inventario.js"
+  ],
+  "license": "MIT",
+  "maposRoute": "inventario",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-inventario-auditoria",
+  "name": "Inventário e Auditoria",
+  "panelSpecVersion": "2.0",
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-inventario-auditoria",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1",
+  "permissions": [
+    {
+      "code": "pmInventario",
+      "label": "Inventário e Auditoria",
+      "description": "Criar balanço, contar produtos (EAN/ID ou lista), fechar a contagem e verificar divergências.",
+      "defaultProfiles": [
+        "admin",
+        "tecnico",
+        "vendedor"
+      ]
+    },
+    {
+      "code": "pmInventarioAdmin",
+      "label": "Inventário e Auditoria — administração",
+      "description": "Aprovar (1ª e 2ª), recusar, reabrir, aplicar o ajuste de estoque e ver relatórios.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmInventarioExportar",
+      "seedFrom": "pmInventario",
+      "label": "Inventário e Auditoria — exportar",
+      "description": "Exportar o inventário em CSV, XLS, PDF, TXT (coletor) e EDI.",
+      "defaultProfiles": [
+        "admin",
+        "tecnico",
+        "vendedor"
+      ]
+    },
+    {
+      "code": "pmInventarioImportar",
+      "seedFrom": "pmInventario",
+      "label": "Inventário e Auditoria — importar",
+      "description": "Importar contagem de arquivo (coletor/planilha/EDI) com prévia e confirmação.",
+      "defaultProfiles": [
+        "admin",
+        "tecnico"
+      ]
+    }
+  ],
+  "ajuda": {
+    "objetivo": "Contar o estoque físico, conferir as divergências e só ajustar o sistema com aprovação de administrador, com auditoria completa.",
+    "secoes": [
+      {
+        "titulo": "Contar",
+        "itens": [
+          "Escolha contar produtos, equipamentos ou os dois. Produto pelo EAN/ID; equipamento pelo IMEI, nº de série ou ID (bipar equipamento confere a presença).",
+          "Modo livre: bipe com leitor, leia com a câmera do celular (botão Ler com a câmera) ou digite — cada bipagem de produto soma; corrija na tabela se errar.",
+          "Modo lista: o balanço nasce com produtos/equipamentos fotografados; preencha/confira cada um para comparar. Balanço em aberto fica salvo: retome depois pela lista."
+        ]
+      },
+      {
+        "titulo": "Verificação e aprovação",
+        "itens": [
+          "Fechar a contagem mostra as divergências: faltando/sobrando em unidades e em valor de custo e de venda. O estoque ainda não muda.",
+          "Um administrador aprova; se a divergência passar do limite configurado (valor ou quantidade), outro administrador precisa dar a segunda aprovação.",
+          "Depois de aprovado, o administrador aplica o ajuste. Sem aprovação, aplicar é recusado. Recusa exige motivo e fica na auditoria."
+        ]
+      },
+      {
+        "titulo": "Limites",
+        "itens": [
+          "No modo lista, vendas/entradas durante a contagem aparecem como divergência: conte com a loja fechada ou feche a contagem logo.",
+          "O ajuste soma/subtrai a divergência do estoque atual (movimentos posteriores à fotografia são preservados) e nunca deixa o estoque negativo: item recusado fica pendente para aplicar de novo.",
+          "EAN repetido em mais de um produto: a tela pede para escolher qual foi contado."
+        ]
+      },
+      {
+        "titulo": "Exportar e importar",
+        "itens": [
+          "Exportar: CSV, XLS e PDF trazem o inventário completo; TXT e EDI trazem só os contados, no formato do coletor.",
+          "Importar (balanço em contagem): envie CSV, TXT, EDI ou XLS/XLSX; a prévia mostra o de/para e as divergências sem gravar nada — só grava ao confirmar. O estoque continua mudando só após fechar, aprovar e aplicar.",
+          "Formato do coletor (TXT): uma linha por item, identificador;quantidade — ex.: 7891234567890;3 (produto) ou IMEI;1 (equipamento). Linhas começando com # são comentário."
+        ]
+      }
+    ]
+  }
+}

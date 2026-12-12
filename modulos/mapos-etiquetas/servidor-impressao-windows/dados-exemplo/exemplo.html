@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemplo — Gerenciador de Impressões (Painel Master)</title>
+<style>body{font-family:system-ui,Arial,sans-serif;margin:24px;max-width:760px}
+button{padding:10px 16px;margin:4px 4px 4px 0;cursor:pointer}pre{background:#111;color:#eee;padding:12px;overflow:auto}</style>
+</head><body>
+<h1>Exemplo de impressão local</h1>
+<p>Com o <strong>PM-Impressao.exe</strong> aberto (ícone ao lado do relógio), os botões
+abaixo imprimem <strong>sem confirmação</strong> na impressora configurada para a situação
+neste terminal. Configure em <a href="http://127.0.0.1:17890/">http://127.0.0.1:17890/</a>.</p>
+<button id="etiqueta">Imprimir 2 etiquetas (produto/preço)</button>
+<button id="documento">Imprimir documento de teste</button>
+<button id="estado">Ver estado do terminal</button>
+<pre id="saida">…</pre>
+<script>
+'use strict';
+var BASE = 'http://127.0.0.1:17890';
+function mostrar(r) { document.getElementById('saida').textContent = JSON.stringify(r, null, 2); }
+function postar(rota, corpo) {
+  return fetch(BASE + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpo) }).then(function (r) { return r.json(); }).then(mostrar)
+    .catch(function (e) { mostrar({ ok: false, erro: 'Gerenciador não respondeu em ' + BASE + ': ' + e.message }); });
+}
+document.getElementById('etiqueta').addEventListener('click', function () {
+  postar('/api/imprimir', { situacao: 'produto_preco', tipo: 'etiqueta', origem: 'exemplo',
+    itens: [{ linhas: ['Produto de exemplo', 'R$ 19,90'],
+      codigo: { valor: '7890000000017', tipo: 'barras', formato: 'ean13', texto: '7890000000017' },
+      quantidade: 2 }] });
+});
+document.getElementById('documento').addEventListener('click', function () {
+  postar('/api/imprimir', { situacao: 'documento', tipo: 'documento', origem: 'exemplo',
+    linhas: [{ texto: 'Documento de exemplo', estilo: 'titulo' }, 'Linha comum', { estilo: 'separador' }] });
+});
+document.getElementById('estado').addEventListener('click', function () {
+  fetch(BASE + '/api/estado').then(function (r) { return r.json(); }).then(mostrar)
+    .catch(function (e) { mostrar({ ok: false, erro: e.message }); });
+});
+</script></body></html>

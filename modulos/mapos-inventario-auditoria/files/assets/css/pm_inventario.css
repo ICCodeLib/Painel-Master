@@ -1,0 +1,304 @@
+/* PAINEL Master — Módulo Inventário e Auditoria v1.0.1
+ * CSS embutido nas views com nonce CSP, lido DESTE arquivo (fonte
+ * única: embutido e externo idênticos) + link externo versionado por
+ * filemtime. Tema claro/escuro via variáveis --mapos-* da base com
+ * fallback; bordas dos cards na cor dos botões do tema
+ * (--mapos-primary). Escopo: #pm-inventario-app. PC + celular, sem
+ * rolagem lateral: grades com minmax(min(Npx,100%),1fr), abas com
+ * quebra de linha, tabelas rolam dentro do card.
+ */
+#pm-inventario-app {
+  --pm-primary:var(--mapos-primary,#F37338); --pm-primary-hover:var(--mapos-primary-hover,#f47e48);
+  --pm-on-primary:var(--mapos-on-primary,#1f1633); --pm-primary-tint:var(--mapos-primary-tint,#feeee7);
+  --pm-primary-strong:var(--mapos-primary-strong,#B34D1D);
+  --pm-card:var(--mapos-surface,#ffffff); --pm-subtle:var(--mapos-surface-subtle,#f6f5f9);
+  --pm-border:var(--mapos-border,#e5e7eb); --pm-text:var(--mapos-text,#1f1633);
+  --pm-muted:var(--mapos-muted,#5b5470); --pm-input-bg:var(--mapos-field,#ffffff);
+  --pm-input-border:var(--mapos-input,#8a849c); --pm-ring:var(--mapos-ring,#3B82F6);
+  --pm-danger-ink:var(--mapos-danger-ink,#b31818); --pm-danger-soft:var(--mapos-danger-soft,#f8d2d2);
+  --pm-success-ink:var(--mapos-success-ink,#136234); --pm-success-soft:var(--mapos-success-soft,#c9ecd5);
+  --pm-warning-ink:var(--mapos-warning-ink,#8a5207); --pm-warning-soft:var(--mapos-warning-soft,#f6e3bf);
+  --pm-info-ink:var(--mapos-info-ink,#0a5a86); --pm-info-soft:var(--mapos-info-soft,#cde4f6);
+  --pm-neutral-ink:var(--mapos-neutral-ink,#4b4560); --pm-neutral-soft:var(--mapos-neutral-soft,#e4ddec);
+  font-family:Rubik,-apple-system,system-ui,'Segoe UI',Helvetica,Arial,sans-serif;
+  color:var(--pm-text); max-width:1400px; margin:0 auto; padding:8px 4px 40px; box-sizing:border-box;
+}
+html.dark #pm-inventario-app, body.dark #pm-inventario-app, body.dark-mode #pm-inventario-app {
+  --pm-card:var(--mapos-surface,#150f23); --pm-subtle:var(--mapos-surface-subtle,#1b1430);
+  --pm-border:var(--mapos-border,#362d59); --pm-text:var(--mapos-text,#ffffff);
+  --pm-muted:var(--mapos-muted,rgba(255,255,255,.72)); --pm-input-bg:var(--mapos-field,#1f1633);
+  --pm-input-border:var(--mapos-input,#756d8a);
+  --pm-primary-tint:var(--mapos-primary-tint,#391f26); --pm-primary-strong:var(--mapos-primary-strong,#F37338);
+}
+#pm-inventario-app *, #pm-inventario-app *::before, #pm-inventario-app *::after { box-sizing:border-box; }
+#pm-inventario-app .pm-inv-header { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:center; margin:8px 0 14px; }
+#pm-inventario-app .pm-inv-title { font-size:28px; font-weight:700; line-height:1.15; margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#pm-inventario-app .pm-inv-selo { font-size:11px; font-weight:700; background:var(--pm-primary-tint); color:var(--pm-primary-strong);
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:9999px; padding:2px 9px; }
+#pm-inventario-app .pm-inv-tabs { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; }
+#pm-inventario-app .pm-inv-tab { padding:9px 16px; border:1px solid var(--mapos-border,#e5e7eb); border-radius:9999px;
+  color:var(--pm-muted); font-size:15px; font-weight:500; text-decoration:none; background:var(--pm-card); }
+#pm-inventario-app .pm-inv-tab:hover { background:var(--pm-subtle); color:var(--pm-text); }
+#pm-inventario-app .pm-inv-tab.active { background:var(--pm-primary-tint); color:var(--pm-text); font-weight:700;
+  box-shadow:inset 0 -3px 0 var(--pm-primary); }
+#pm-inventario-app .pm-inv-card { background:var(--pm-card); border:1px solid var(--mapos-border,#e5e7eb); border-radius:16px;
+  padding:18px; margin:0 0 16px; box-shadow:0 3px 14px rgba(31,22,51,.07); min-width:0; }
+#pm-inventario-app .pm-inv-card h3 { font-size:19px; font-weight:700; margin:0 0 12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#pm-inventario-app .pm-inv-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+#pm-inventario-app .pm-inv-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:11px 16px;
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px; background:var(--pm-card); color:var(--pm-text);
+  font:inherit; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; line-height:1.15; }
+#pm-inventario-app .pm-inv-btn:hover { background:var(--pm-subtle); }
+#pm-inventario-app .pm-inv-btn:disabled { opacity:.45; cursor:not-allowed; }
+#pm-inventario-app .pm-inv-btn-primary { background:var(--pm-primary); color:var(--pm-on-primary); font-weight:800; }
+#pm-inventario-app .pm-inv-btn-primary:hover { background:var(--pm-primary-hover); }
+#pm-inventario-app .pm-inv-btn-sm { padding:7px 12px; font-size:13px; }
+#pm-inventario-app .pm-inv-badge { display:inline-flex; align-items:center; font-size:11px; font-weight:700;
+  text-transform:uppercase; border-radius:9999px; padding:3px 10px; background:var(--pm-neutral-soft); color:var(--pm-neutral-ink); white-space:nowrap; }
+#pm-inventario-app .pm-inv-badge-ok { background:var(--pm-success-soft); color:var(--pm-success-ink); }
+#pm-inventario-app .pm-inv-badge-warn { background:var(--pm-warning-soft); color:var(--pm-warning-ink); }
+#pm-inventario-app .pm-inv-badge-err { background:var(--pm-danger-soft); color:var(--pm-danger-ink); }
+#pm-inventario-app .pm-inv-badge-info { background:var(--pm-info-soft); color:var(--pm-info-ink); }
+#pm-inventario-app .pm-inv-muted { color:var(--pm-muted); font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+#pm-inventario-app .pm-inv-alert { border-radius:12px; padding:13px 15px; margin:0 0 14px; font-size:15px; font-weight:600; overflow-wrap:anywhere; }
+#pm-inventario-app .pm-inv-alert-ok { background:var(--pm-success-soft); color:var(--pm-success-ink); }
+#pm-inventario-app .pm-inv-alert-warn { background:var(--pm-warning-soft); color:var(--pm-warning-ink); }
+#pm-inventario-app .pm-inv-alert-err { background:var(--pm-danger-soft); color:var(--pm-danger-ink); }
+#pm-inventario-app label { display:block; font-size:14px; font-weight:600; margin:0 0 6px; }
+#pm-inventario-app input, #pm-inventario-app select, #pm-inventario-app textarea { width:100%; padding:11px 13px;
+  border:1px solid var(--pm-input-border); border-radius:10px; background:var(--pm-input-bg); color:var(--pm-text);
+  font:inherit; font-size:16px; min-width:0; }
+#pm-inventario-app textarea { min-height:110px; resize:vertical; font-size:14px; }
+#pm-inventario-app input:focus, #pm-inventario-app select:focus, #pm-inventario-app textarea:focus {
+  outline:3px solid var(--pm-ring); outline-offset:0; border-color:var(--pm-ring); }
+#pm-inventario-app .pm-inv-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:14px; align-items:start; }
+#pm-inventario-app .pm-inv-grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:14px; align-items:start; }
+#pm-inventario-app .pm-inv-form { display:grid; gap:14px; }
+#pm-inventario-app .pm-inv-check { display:flex; gap:10px; align-items:center; font-weight:500; }
+#pm-inventario-app .pm-inv-check input { width:20px; height:20px; accent-color:var(--pm-primary); flex:0 0 auto; }
+#pm-inventario-app .pm-inv-busca-wrap { position:relative; min-width:0; }
+#pm-inventario-app .pm-inv-resultados { border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px; margin-top:6px;
+  overflow:hidden; background:var(--pm-card); max-height:280px; overflow-y:auto; }
+#pm-inventario-app .pm-inv-resultado { display:block; width:100%; text-align:left; padding:11px 13px; border:0;
+  border-bottom:1px solid var(--pm-border); background:transparent; color:var(--pm-text); font:inherit; cursor:pointer; overflow-wrap:anywhere; }
+#pm-inventario-app .pm-inv-resultado:last-child { border-bottom:0; }
+#pm-inventario-app .pm-inv-resultado:hover, #pm-inventario-app .pm-inv-resultado.pm-inv-selecionado { background:var(--pm-primary-tint); }
+#pm-inventario-app .pm-inv-resultado small { display:block; color:var(--pm-muted); margin-top:2px; }
+#pm-inventario-app .pm-inv-selecionado-box { border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px; padding:11px 13px;
+  background:var(--pm-primary-tint); display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; overflow-wrap:anywhere; }
+#pm-inventario-app .pm-inv-tabela-wrap { overflow-x:auto; border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px; }
+#pm-inventario-app table.pm-inv-tabela { width:100%; border-collapse:collapse; font-size:14px; }
+#pm-inventario-app .pm-inv-tabela th, #pm-inventario-app .pm-inv-tabela td { padding:10px 12px; text-align:left;
+  border-bottom:1px solid var(--pm-border); vertical-align:top; overflow-wrap:anywhere; min-width:0; }
+#pm-inventario-app .pm-inv-tabela th { background:var(--pm-subtle); font-weight:700; white-space:nowrap; }
+#pm-inventario-app .pm-inv-tabela tr:last-child td { border-bottom:0; }
+#pm-inventario-app .pm-inv-num { text-align:right; white-space:nowrap; }
+#pm-inventario-app .pm-inv-item { border:1px solid var(--mapos-border,#e5e7eb); border-radius:14px; padding:14px; margin:0 0 12px; background:var(--pm-card); min-width:0; }
+#pm-inventario-app .pm-inv-item h4 { margin:0 0 8px; font-size:16px; line-height:1.35; overflow-wrap:anywhere; }
+#pm-inventario-app .pm-inv-chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+#pm-inventario-app .pm-inv-chip { border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px; padding:8px 12px; background:var(--pm-subtle); font-size:14px; }
+#pm-inventario-app .pm-inv-chip strong { display:block; font-size:17px; }
+#pm-inventario-app .pm-inv-vazio { border:1px dashed var(--mapos-border,#e5e7eb); border-radius:14px; padding:22px; text-align:center; color:var(--pm-muted); }
+#pm-inventario-app .pm-inv-modal-overlay { position:fixed; inset:0; background:rgba(10,6,24,.55); z-index:1200;
+  display:flex; align-items:flex-start; justify-content:center; padding:18px 12px; overflow-y:auto; }
+#pm-inventario-app .pm-inv-modal { background:var(--pm-card); color:var(--pm-text); border:1px solid var(--mapos-border,#e5e7eb);
+  border-radius:16px; padding:20px; width:min(640px,100%); max-height:calc(100dvh - 36px); overflow-y:auto; }
+#pm-inventario-app .pm-inv-modal h3 { margin:0 0 14px; font-size:19px; }
+#pm-inventario-app .pm-info-rodape { margin-top:18px; text-align:right; font-size:11px; opacity:.6; overflow-wrap:anywhere; }
+#pm-inventario-app [hidden] { display:none !important; }
+
+/* Reforço contra o reset agressivo da base (@layer shell, item 77/95
+ * do guia): !important só nas propriedades críticas, escopado no
+ * wrapper; linha flex continua flex (nada de display:block em linha
+ * de chips/abas), abas quebram de linha sem rolagem lateral. */
+@layer shell {
+  #pm-inventario-app .pm-inv-card, #pm-inventario-app .pm-inv-item, #pm-inventario-app .pm-inv-modal {
+    border:1px solid var(--mapos-border,#e5e7eb) !important; background:var(--pm-card) !important;
+    padding:18px !important; border-radius:16px !important; }
+  #pm-inventario-app .pm-inv-item { padding:14px !important; border-radius:14px !important; }
+  #pm-inventario-app input, #pm-inventario-app select, #pm-inventario-app textarea {
+    display:block !important; width:100% !important; padding:11px 13px !important;
+    border:1px solid var(--pm-input-border) !important; border-radius:10px !important;
+    background:var(--pm-input-bg) !important; color:var(--pm-text) !important;
+    appearance:auto !important; }
+  #pm-inventario-app .pm-inv-check input { width:20px !important; padding:0 !important; }
+  #pm-inventario-app button.pm-inv-btn, #pm-inventario-app a.pm-inv-btn {
+    display:inline-flex !important; padding:11px 16px !important; border-radius:12px !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; appearance:none !important; }
+  #pm-inventario-app button.pm-inv-btn-sm { padding:7px 12px !important; }
+  #pm-inventario-app label { display:block !important; margin:0 0 6px !important; }
+  #pm-inventario-app .pm-inv-check { display:flex !important; }
+  #pm-inventario-app .pm-inv-tabs, #pm-inventario-app .pm-inv-chips, #pm-inventario-app .pm-inv-actions {
+    display:flex !important; flex-wrap:wrap !important; gap:8px !important; overflow-x:visible !important; }
+  #pm-inventario-app .pm-inv-grid { display:grid !important; gap:14px !important; }
+  #pm-inventario-app .pm-inv-title { font-size:28px !important; margin:0 !important; }
+  #pm-inventario-app h3 { margin:0 0 12px !important; }
+  #pm-inventario-app .pm-info-rodape { display:block !important; margin:18px 0 0 !important; padding:0 !important; }
+  #pm-inventario-app [hidden] { display:none !important; }
+  @media (max-width:720px) {
+    #pm-inventario-app .pm-inv-title { font-size:23px !important; }
+    #pm-inventario-app .pm-inv-card { padding:14px !important; }
+    #pm-inventario-app .pm-inv-actions .pm-inv-btn { flex:1 1 auto !important; }
+    #pm-inventario-app .pm-inv-tabela th, #pm-inventario-app .pm-inv-tabela td { padding:8px !important; }
+  }
+}
+
+/* v1.0.1: reforco COMPLETO anti-reset (item 77/102 do guia). A v1.0.1
+ * reforcava so card/campo/botao: abas, selos, alertas, chips, tabela,
+ * cabecalho e botao primario perdiam padding/margem/borda/fundo para o
+ * reset @layer shell da base (layout desmontado igual ao da TV). */
+@layer shell {
+  #pm-inventario-app { min-width:0 !important; overflow-x:clip !important; }
+  #pm-inventario-app .pm-inv-header { display:flex !important; flex-wrap:wrap !important; gap:12px !important;
+    justify-content:space-between !important; align-items:center !important; margin:8px 0 14px !important; }
+    #pm-inventario-app .pm-inv-selo { display:inline-flex !important; padding:2px 9px !important; margin:0 !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:9999px !important;
+    background:var(--pm-primary-tint) !important; color:var(--pm-primary-strong) !important;
+    font-size:11px !important; font-weight:700 !important; }
+  #pm-inventario-app .pm-inv-tabs { margin:0 0 16px !important; padding:0 !important; }
+  #pm-inventario-app .pm-inv-tab { display:inline-flex !important; align-items:center !important; margin:0 !important;
+    padding:9px 16px !important; min-height:42px !important; border:1px solid var(--mapos-border,#e5e7eb) !important;
+    border-radius:9999px !important; background:var(--pm-card) !important; color:var(--pm-muted) !important;
+    font-size:15px !important; font-weight:500 !important; text-decoration:none !important; cursor:pointer !important; }
+  #pm-inventario-app .pm-inv-tab.active { background:var(--pm-primary-tint) !important; color:var(--pm-text) !important;
+    font-weight:700 !important; box-shadow:inset 0 -3px 0 var(--pm-primary) !important; }
+  #pm-inventario-app button.pm-inv-btn, #pm-inventario-app a.pm-inv-btn { background:var(--pm-card) !important;
+    color:var(--pm-text) !important; font-size:14px !important; font-weight:600 !important; margin:0 !important; }
+  #pm-inventario-app button.pm-inv-btn-primary, #pm-inventario-app a.pm-inv-btn-primary {
+    background:var(--pm-primary) !important; color:var(--pm-on-primary) !important; font-weight:800 !important; }
+  #pm-inventario-app .pm-inv-badge { display:inline-flex !important; align-items:center !important; margin:0 !important;
+    padding:3px 10px !important; border-radius:9999px !important; background:var(--pm-neutral-soft) !important;
+    color:var(--pm-neutral-ink) !important; font-size:11px !important; font-weight:700 !important; white-space:nowrap !important; }
+  #pm-inventario-app .pm-inv-badge-ok { background:var(--pm-success-soft) !important; color:var(--pm-success-ink) !important; }
+  #pm-inventario-app .pm-inv-badge-warn { background:var(--pm-warning-soft) !important; color:var(--pm-warning-ink) !important; }
+  #pm-inventario-app .pm-inv-badge-err { background:var(--pm-danger-soft) !important; color:var(--pm-danger-ink) !important; }
+  #pm-inventario-app .pm-inv-badge-info { background:var(--pm-info-soft) !important; color:var(--pm-info-ink) !important; }
+  #pm-inventario-app .pm-inv-muted { font-size:14px !important; line-height:1.5 !important; color:var(--pm-muted) !important; }
+  #pm-inventario-app .pm-inv-alert { display:block !important; padding:13px 15px !important; margin:0 0 14px !important;
+    border-radius:12px !important; font-size:15px !important; font-weight:600 !important; }
+  #pm-inventario-app .pm-inv-alert-ok { background:var(--pm-success-soft) !important; color:var(--pm-success-ink) !important; }
+  #pm-inventario-app .pm-inv-alert-warn { background:var(--pm-warning-soft) !important; color:var(--pm-warning-ink) !important; }
+  #pm-inventario-app .pm-inv-alert-err { background:var(--pm-danger-soft) !important; color:var(--pm-danger-ink) !important; }
+  #pm-inventario-app .pm-inv-grid-2 { display:grid !important; gap:14px !important; min-width:0 !important; }
+  #pm-inventario-app .pm-inv-form { display:grid !important; gap:14px !important; min-width:0 !important; }
+  #pm-inventario-app .pm-inv-busca-wrap { position:relative !important; min-width:0 !important; }
+  #pm-inventario-app .pm-inv-resultados { border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    margin:6px 0 0 !important; padding:0 !important; background:var(--pm-card) !important; }
+  #pm-inventario-app button.pm-inv-resultado { display:block !important; width:100% !important; margin:0 !important;
+    padding:11px 13px !important; border:0 !important; border-bottom:1px solid var(--pm-border) !important;
+    background:transparent !important; color:var(--pm-text) !important; text-align:left !important; cursor:pointer !important; }
+  #pm-inventario-app .pm-inv-selecionado-box { display:flex !important; flex-wrap:wrap !important; gap:8px !important;
+    align-items:center !important; justify-content:space-between !important; margin:0 !important;
+    padding:11px 13px !important; border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    background:var(--pm-primary-tint) !important; }
+  #pm-inventario-app .pm-inv-tabela-wrap { overflow-x:auto !important; border:1px solid var(--mapos-border,#e5e7eb) !important;
+    border-radius:12px !important; margin:0 !important; }
+  #pm-inventario-app table.pm-inv-tabela { width:100% !important; border-collapse:collapse !important; margin:0 !important; }
+  #pm-inventario-app .pm-inv-tabela th, #pm-inventario-app .pm-inv-tabela td { padding:10px 12px !important; margin:0 !important;
+    border-bottom:1px solid var(--pm-border) !important; text-align:left !important; font-size:14px !important; }
+  #pm-inventario-app .pm-inv-tabela th { background:var(--pm-subtle) !important; font-weight:700 !important; }
+  #pm-inventario-app .pm-inv-num { text-align:right !important; white-space:nowrap !important; }
+  #pm-inventario-app .pm-inv-chip { margin:0 !important; padding:8px 12px !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    background:var(--pm-subtle) !important; font-size:14px !important; }
+  #pm-inventario-app .pm-inv-vazio { margin:0 !important; padding:22px !important;
+    border:1px dashed var(--mapos-border,#e5e7eb) !important; border-radius:14px !important;
+    text-align:center !important; color:var(--pm-muted) !important; }
+  #pm-inventario-app .pm-inv-modal-overlay { position:fixed !important; inset:0 !important; z-index:1200 !important;
+    display:flex !important; align-items:flex-start !important; justify-content:center !important;
+    margin:0 !important; padding:18px 12px !important; background:rgba(10,6,24,.55) !important; overflow-y:auto !important; }
+  #pm-inventario-app .pm-inv-item h4 { margin:0 0 8px !important; font-size:16px !important; }
+
+  #pm-inventario-app .pm-inv-js-alerta { display:block !important; padding:14px 16px !important; margin:0 0 16px !important;
+    border:1.5px solid var(--pm-danger-ink,#b31818) !important; border-radius:12px !important;
+    background:var(--pm-danger-soft,#f8d2d2) !important; color:var(--pm-danger-ink,#b31818) !important;
+    font-size:15px !important; font-weight:600 !important; line-height:1.5 !important;
+    opacity:0; visibility:hidden; animation:pm-inv-js-alerta 0s linear 5s forwards !important; }
+  #pm-inventario-app .pm-inv-js-alerta[hidden] { display:none !important; }
+  @keyframes pm-inv-js-alerta { to { opacity:1; visibility:visible; } }
+  #pm-inventario-app .pm-ajuda-btn { display:inline-flex !important; align-items:center !important; justify-content:center !important;
+    width:34px !important; height:34px !important; min-height:34px !important; margin:0 0 0 8px !important;
+    padding:0 !important; border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:999px !important;
+    background:var(--pm-card,#fff) !important; color:var(--pm-text,inherit) !important; font:inherit !important;
+    font-weight:700 !important; cursor:pointer !important; vertical-align:middle !important; }
+
+  @media (max-width:720px) {
+    #pm-inventario-app .pm-inv-tab { flex:1 1 auto !important; justify-content:center !important; }
+    #pm-inventario-app .pm-inv-tabela th, #pm-inventario-app .pm-inv-tabela td { padding:8px !important; }
+  }
+}
+
+/* Inventário v1.0.1: classes próprias (contagem, divergência, auditoria)
+ * + reforço @layer shell de TODAS elas (guia item 102). */
+#pm-inventario-app .pm-inv-contar { display:grid; grid-template-columns:1fr; gap:12px; }
+#pm-inventario-app .pm-inv-bip { font-size:20px; }
+#pm-inventario-app .pm-inv-qtd-input { width:110px; text-align:center; font-size:17px; font-weight:700; }
+#pm-inventario-app .pm-inv-div-falta { color:var(--pm-danger-ink); font-weight:800; white-space:nowrap; }
+#pm-inventario-app .pm-inv-div-sobra { color:var(--pm-warning-ink); font-weight:800; white-space:nowrap; }
+#pm-inventario-app .pm-inv-div-ok { color:var(--pm-success-ink); font-weight:700; white-space:nowrap; }
+#pm-inventario-app .pm-inv-nao-contado { color:var(--pm-muted); font-style:italic; }
+#pm-inventario-app .pm-inv-historico { display:grid; gap:8px; }
+#pm-inventario-app .pm-inv-hist-item { border:1px solid var(--pm-border); border-radius:12px; padding:10px 12px; background:var(--pm-subtle); overflow-wrap:anywhere; }
+#pm-inventario-app .pm-inv-hist-item small { display:block; color:var(--pm-muted); margin-top:2px; }
+#pm-inventario-app .pm-inv-ultimo { border:1px solid var(--mapos-border,#e5e7eb); border-radius:14px; padding:14px; background:var(--pm-primary-tint); overflow-wrap:anywhere; }
+#pm-inventario-app .pm-inv-ultimo strong { font-size:18px; }
+@layer shell {
+  #pm-inventario-app .pm-inv-contar { display:grid !important; gap:12px !important; min-width:0 !important; }
+  #pm-inventario-app input.pm-inv-bip { font-size:20px !important; padding:14px !important; }
+  #pm-inventario-app input.pm-inv-qtd-input { width:110px !important; text-align:center !important;
+    font-size:17px !important; font-weight:700 !important; padding:8px !important; }
+  #pm-inventario-app .pm-inv-div-falta { color:var(--pm-danger-ink) !important; font-weight:800 !important; }
+  #pm-inventario-app .pm-inv-div-sobra { color:var(--pm-warning-ink) !important; font-weight:800 !important; }
+  #pm-inventario-app .pm-inv-div-ok { color:var(--pm-success-ink) !important; font-weight:700 !important; }
+  #pm-inventario-app .pm-inv-nao-contado { color:var(--pm-muted) !important; }
+  #pm-inventario-app .pm-inv-historico { display:grid !important; gap:8px !important; }
+  #pm-inventario-app .pm-inv-hist-item { margin:0 !important; padding:10px 12px !important;
+    border:1px solid var(--pm-border) !important; border-radius:12px !important; background:var(--pm-subtle) !important; }
+  #pm-inventario-app .pm-inv-hist-item small { display:block !important; margin:2px 0 0 !important; color:var(--pm-muted) !important; }
+  #pm-inventario-app .pm-inv-ultimo { margin:0 0 12px !important; padding:14px !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:14px !important; background:var(--pm-primary-tint) !important; }
+}
+
+/* Lista enxuta transversal: resumido primeiro, detalhe ao abrir;
+ * celular primeiro, sem largura horizontal sobrando. */
+@media screen {
+@layer shell {
+  [data-pm-enxuta-oculto="1"] { display:none !important; }
+  .pm-enxuta-mais { display:block !important; width:100% !important; min-height:44px !important;
+    margin:10px 0 !important; padding:10px 14px !important; border-radius:10px !important;
+    border:1px solid var(--mapos-border, #cbd5e1) !important; cursor:pointer !important;
+    background:var(--mapos-surface, transparent) !important; color:inherit !important; font:inherit !important; }
+  .pm-enxuta-mais[hidden] { display:none !important; }
+  #pm-inventario-app { max-width:100% !important; overflow-x:clip !important; }
+  #pm-inventario-app table { max-width:100% !important; }
+  #pm-inventario-app td, #pm-inventario-app th { overflow-wrap:anywhere !important; }
+  @media (max-width:640px) {
+    #pm-inventario-app table { font-size:13px !important; }
+    #pm-inventario-app td, #pm-inventario-app th { padding:6px 6px !important; }
+    #pm-inventario-app h2 { font-size:22px !important; }
+  }
+}
+}
+@media print {
+  [data-pm-enxuta-oculto="1"] { display:revert !important; }
+  .pm-enxuta-mais { display:none !important; }
+}
+
+/* v1.0.1: leitor pela câmera, arquivo (exportar/importar), conferência
+ * de equipamento. Sem moldura: borda neutra do tema. */
+#pm-inventario-app .pm-inv-camera-video { width:100%; max-height:320px; object-fit:cover;
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:14px; background:#000; }
+#pm-inventario-app select.pm-inv-qtd-input { width:auto; min-width:150px; }
+#pm-inventario-app input[type="file"] { padding:9px 13px; }
+@layer shell {
+  #pm-inventario-app video.pm-inv-camera-video { display:block !important; width:100% !important;
+    max-height:320px !important; margin:0 !important; padding:0 !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:14px !important; }
+  #pm-inventario-app video.pm-inv-camera-video[hidden] { display:none !important; }
+  #pm-inventario-app select.pm-inv-qtd-input { width:auto !important; min-width:150px !important;
+    padding:8px !important; font-size:15px !important; }
+  #pm-inventario-app input[type="file"] { padding:9px 13px !important; }
+  @media (max-width:720px) {
+    #pm-inventario-app .pm-inv-camera-video { max-height:260px !important; }
+  }
+}

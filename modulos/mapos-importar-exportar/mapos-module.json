@@ -1,0 +1,246 @@
+{
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "importar_exportar",
+      "purpose": "Aba Exportar: buscar/selecionar várias OS/vendas/pedidos e gerar .edg unitário ou em lote (via Painel: transferir/buscar, transferir/exportar)"
+    },
+    {
+      "method": "GET",
+      "path": "importar_exportar/relatorios",
+      "purpose": "Relatórios de exportações/importações/recusas por período, tipo e origem/destino (via Painel: transferir/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "importar_exportar/ajax_buscar",
+      "purpose": "Busca OS/venda/pedido por número/código/cliente e status para selecionar e exportar (via Painel: transferir/buscar)"
+    },
+    {
+      "method": "POST",
+      "path": "importar_exportar/ajax_exportar",
+      "purpose": "Gera o pacote .edg de um objeto ou lote de OS/vendas/pedidos e devolve para download (via Painel: transferir/exportar)"
+    },
+    {
+      "method": "POST",
+      "path": "importar_exportar/ajax_previa",
+      "purpose": "Valida o .edg enviado e devolve a prévia por objeto com de/para consolidado (idêntico sem de/para), sem gravar nada (via Painel: transferir/previa)"
+    },
+    {
+      "method": "POST",
+      "path": "importar_exportar/ajax_importar",
+      "purpose": "Importa o .edg após a confirmação do de/para: número novo por objeto, histórico, resultado por objeto, idempotente/idêntico sem duplicar (via Painel: transferir/importar)"
+    },
+    {
+      "method": "GET",
+      "path": "importar_exportar/exportar",
+      "purpose": "Aba Exportar (tela separada): seleção múltipla de OS/vendas/pedidos, lote .edg e apagar após exportar"
+    },
+    {
+      "method": "GET",
+      "path": "importar_exportar/importar",
+      "purpose": "Aba Importar (tela separada): enviar .edg, prévia por objeto e de/para consolidado (idêntico sem de/para)"
+    },
+    {
+      "method": "POST",
+      "path": "importar_exportar/ajax_excluir",
+      "purpose": "Apagar após exportar: só admin, confirmação forte (EXCLUIR + ciência + modal), só objeto exportado neste pacote (via Painel: transferir/excluir_apos_exportar)"
+    },
+    {
+      "method": "GET",
+      "path": "importar_exportar/ajax_historico",
+      "purpose": "Últimos pacotes exportados/importados nesta base (via Painel: transferir/historico)"
+    },
+    {
+      "method": "GET",
+      "path": "importar_exportar/ajax_relatorios",
+      "purpose": "Relatórios do período via Painel (transferir/relatorios)"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Rotas de Importar/Exportar no mapa de permissões: qualquer permissão do módulo abre a tela; o Painel confere exportar/importar/apagar por ação.",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Importar_exportar' => ['index' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'asset_js' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'exportar' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'importar' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'relatorios' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_buscar' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_exportar' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_excluir' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_previa' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_importar' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_desfazer' => ['pmImportarExportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_pacote_baixar' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'cSistema'], 'ajax_historico' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema'], 'ajax_relatorios' => ['pmImportarExportar', 'pmImportarExportarExportar', 'pmImportarExportarImportar', 'pmImportarExportarApagar', 'cSistema']],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "defaultValue": 25,
+      "help": "Muitos anexos podem exigir limite maior.",
+      "key": "tamanho_maximo_mb",
+      "label": "Tamanho máximo do pacote .edg (MB)",
+      "section": "Pacote .edg",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "Desligado: só registro no histórico.",
+      "key": "importar_anexos",
+      "label": "Levar anexos da OS no pacote",
+      "section": "Pacote .edg",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Desligado: importa sem fatura.",
+      "key": "importar_financeiro",
+      "label": "Refaturar o financeiro no destino",
+      "section": "Importação",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "original",
+      "help": "",
+      "key": "status_importado",
+      "label": "Status ao importar",
+      "options": [
+        {
+          "label": "Manter o status original (quando existir no destino)",
+          "value": "original"
+        },
+        {
+          "label": "Sempre entrar aberto",
+          "value": "aberto"
+        }
+      ],
+      "section": "Importação",
+      "type": "select"
+    },
+    {
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Relatórios",
+      "help": "Ligado: só na área central de relatórios."
+    },
+    {
+      "key": "validade_padrao_dias",
+      "label": "Validade padrão do pacote (dias)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 3650,
+      "description": "0 = sem expiração. A tela pode mudar por exportação; pacote vencido é recusado na importação."
+    },
+    {
+      "key": "dias_historico_pacote",
+      "label": "Guardar cópia do pacote no Painel (dias)",
+      "type": "number",
+      "default": 90,
+      "min": 0,
+      "max": 3650,
+      "description": "Cópia p/ rebaixar do histórico (como gerada/recebida; senha nunca guardada). 0 = não guardar."
+    }
+  ],
+  "reports": [
+    {
+      "id": "importar-exportar",
+      "titulo": "Importar / Exportar",
+      "descricao": "Exportações, importações e recusas.",
+      "rota": "importar_exportar/relatorios",
+      "fonte": "transferir/relatorios",
+      "permissao": "pmImportarExportar"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "OS, vendas e pedidos entre bases em pacote .edg, via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "refresh-cw",
+    "label": "Importar / Exportar",
+    "route": "importar_exportar",
+    "permission": "pmImportarExportar|pmImportarExportarExportar|pmImportarExportarImportar"
+  },
+  "files": [
+    "application/controllers/Importar_exportar.php",
+    "application/views/importar_exportar/importar_exportar.php",
+    "application/views/importar_exportar/importar_exportar_relatorios.php",
+    "assets/css/pm_importar_exportar.css",
+    "assets/js/pm_importar_exportar.js"
+  ],
+  "license": "MIT",
+  "maposRoute": "importar_exportar",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-importar-exportar",
+  "name": "Importar / Exportar",
+  "panelSpecVersion": "2.0",
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-importar-exportar",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1",
+  "permissions": [
+    {
+      "code": "pmImportarExportar",
+      "label": "Importar / Exportar — tudo",
+      "description": "Exportar, importar e apagar/desfazer .edg. Só admin.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmImportarExportarExportar",
+      "seedFrom": "pmImportarExportar",
+      "label": "Importar / Exportar — exportar",
+      "description": "Buscar e gerar pacote .edg (com senha/validade).",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmImportarExportarImportar",
+      "seedFrom": "pmImportarExportar",
+      "label": "Importar / Exportar — importar",
+      "description": "Prévia/de/para e importar pacote .edg.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmImportarExportarApagar",
+      "seedFrom": "pmImportarExportar",
+      "label": "Importar / Exportar — apagar/desfazer",
+      "description": "Apagar após exportar e desfazer importação (confirmação forte).",
+      "defaultProfiles": [
+        "admin"
+      ]
+    }
+  ],
+  "ajuda": {
+    "objetivo": "Exportar/importar OS, vendas e pedidos entre bases em arquivo .edg, com prévia e de/para.",
+    "secoes": [
+      {
+        "titulo": "Telas/ações",
+        "itens": [
+          "Exportar selecionados; importar com prévia, vínculo de cliente/produtos e resultado por objeto.",
+          "Número novo no destino, histórico nas observações; leva anexos/laudo/equipamentos/financeiro.",
+          "Apagar após exportar só com confirmação forte, admin e auditoria.",
+          "Seleção pode misturar OS, vendas e pedidos (troque o tipo; a seleção fica guardada) num lote .edg só; a prévia não grava nada e objeto idêntico entra sem de/para, sem duplicar."
+        ]
+      },
+      {
+        "titulo": "Limites",
+        "itens": [
+          "Módulo precisa existir nos dois lados; sem ele, nada é importado."
+        ]
+      }
+    ]
+  }
+}
