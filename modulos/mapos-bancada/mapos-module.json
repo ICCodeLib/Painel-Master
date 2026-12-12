@@ -1,0 +1,238 @@
+{
+  "schemaVersion": "2.0.1",
+  "panelSpecVersion": "2.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "moduleId": "pm.mod.mapos-bancada",
+  "slug": "mapos-bancada",
+  "name": "Bancada do Técnico",
+  "version": "1.0.1",
+  "description": "OS do técnico, laudo, anotações, câmera/anexos e pedido.",
+  "category": "Assistência Técnica",
+  "author": "Edgar Meireles",
+  "license": "MIT",
+  "minMaposVersion": "4.40.0",
+  "maxMaposVersion": "6.9.9",
+  "maposRoute": "/index.php/bancada",
+  "targetArea": "Menu Extras",
+  "extraMenu": {
+    "group": "Extras",
+    "label": "Bancada",
+    "route": "bancada",
+    "icon": "wrench",
+    "permission": "pmBancadaRelatorios"
+  },
+  "configSchema": [
+    {
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Relatórios",
+      "help": "Ligado: só na área central de relatórios."
+    }
+  ],
+  "reports": [
+    {
+      "id": "bancada-tecnico",
+      "titulo": "Bancada do técnico",
+      "descricao": "OS, laudos e tempos da bancada no período.",
+      "rota": "bancada/relatorios",
+      "fonte": "bancada/relatorios",
+      "permissao": "pmBancada"
+    }
+  ],
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "/index.php/bancada",
+      "purpose": "OS do técnico e importação"
+    },
+    {
+      "method": "GET",
+      "path": "/index.php/bancada/tela_cheia",
+      "purpose": "Bancada em tela cheia standalone (sem menus da base), câmera grande, OS, cronômetro e laudo"
+    },
+    {
+      "method": "POST",
+      "path": "/index.php/bancada/gravar_chunk",
+      "purpose": "Pacote de vídeo/foto"
+    },
+    {
+      "method": "POST",
+      "path": "/index.php/bancada/finalizar_anexo",
+      "purpose": "Finaliza anexo na OS via Painel"
+    },
+    {
+      "method": "GET",
+      "path": "bancada/relatorios",
+      "purpose": "Relatorios OS por tecnico/status, laudos, tempo de bancada, importadas (via Painel: bancada/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "/index.php/bancada/anexo/{os}/{anexo}",
+      "purpose": "Arquivo de anexo da OS (miniatura/visualização/download) via Painel, sessão+pmBancada"
+    },
+    {
+      "method": "POST",
+      "path": "bancada/cronometro",
+      "purpose": "Cronômetro gravado: sessões por OS/técnico"
+    },
+    {
+      "method": "POST",
+      "path": "bancada/finalizar",
+      "purpose": "Finalizar serviço: checklist de saída + status da OS"
+    },
+    {
+      "method": "POST",
+      "path": "bancada/fila",
+      "purpose": "Prioridade/prazo da OS na fila"
+    },
+    {
+      "method": "POST",
+      "path": "bancada/transferir",
+      "purpose": "Transferir/devolver OS"
+    },
+    {
+      "method": "GET",
+      "path": "bancada/laudo_historico",
+      "purpose": "Versões do laudo (autosave/manual)"
+    },
+    {
+      "method": "POST",
+      "path": "bancada/anexo_meta",
+      "purpose": "Legenda e antes/durante/depois do anexo"
+    },
+    {
+      "method": "POST",
+      "path": "bancada/anexo_excluir",
+      "purpose": "Excluir anexo da OS via Painel"
+    },
+    {
+      "method": "GET",
+      "path": "bancada/exportar",
+      "purpose": "Exportar sessões CSV/XLS"
+    }
+  ],
+  "dbMigrations": [
+    {
+      "id": "001_app_bancada",
+      "driver": "mysqli",
+      "tableName": "app_bancada_os_importadas",
+      "description": "OS importadas por técnico (o Core também garante via ensurePedidosBancadaSchema)",
+      "upSql": "CREATE TABLE IF NOT EXISTS `app_bancada_os_importadas` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `os_id` INT NOT NULL, `usuarios_id` INT NOT NULL, `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (`id`), UNIQUE KEY `uq_bancada_os_usuario` (`os_id`,`usuarios_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+      "downSql": "DROP TABLE IF EXISTS `app_bancada_os_importadas`;"
+    }
+  ],
+  "codePatches": [
+    {
+      "id": "patch_permissao_rota_v6",
+      "patchType": "php_config",
+      "optional": true,
+      "targetFile": "application/config/permissions_map.php",
+      "anchor": "$config['permissions_map'] = [",
+      "insertedSnippet": "    'Bancada' => ['index' => ['pmBancada', 'cSistema'], 'asset_js' => ['pmBancada', 'cSistema'], 'os' => ['pmBancada', 'cSistema'], 'tela_cheia' => ['pmBancada', 'cSistema'], 'importar_os' => ['pmBancada', 'cSistema'], 'salvar_laudo' => ['pmBancadaLaudo', 'cSistema'], 'anotar' => ['pmBancadaLaudo', 'cSistema'], 'fazer_pedido' => ['pmBancadaPedido', 'cSistema'], 'ajax_produtos' => ['pmBancadaPedido', 'cSistema'], 'gravar_chunk' => ['pmBancada', 'cSistema'], 'finalizar_anexo' => ['pmBancada', 'cSistema'], 'cancelar_upload' => ['pmBancada', 'cSistema'], 'anexo' => ['pmBancada', 'cSistema'], 'ajax_relatorios' => ['pmBancadaRelatorios', 'cSistema'], 'relatorios' => ['pmBancadaRelatorios', 'cSistema'], 'ajax_cronometro' => ['pmBancada', 'cSistema'], 'finalizar_servico' => ['pmBancadaFinalizar', 'cSistema'], 'fila_os' => ['pmBancadaFila', 'cSistema'], 'transferir_os' => ['pmBancadaFila', 'cSistema'], 'ajax_laudo_historico' => ['pmBancadaLaudo', 'cSistema'], 'anexo_meta' => ['pmBancadaLaudo', 'cSistema'], 'anexo_excluir' => ['pmBancadaFinalizar', 'cSistema'], 'exportar' => ['pmBancadaRelatorios', 'cSistema'], 'imprimir_laudo' => ['pmBancada', 'cSistema']],",
+      "description": "Registra as rotas do modulo no mapa de permissoes do MapOS v6. Rotas exigem a permissão do módulo (ou cSistema/admin)."
+    }
+  ],
+  "files": [
+    "application/controllers/Bancada.php",
+    "application/views/bancada/bancada.php",
+    "application/views/bancada/bancada_tela_cheia.php",
+    "application/views/bancada/bancada_anexos.php",
+    "assets/css/pm_bancada.css",
+    "assets/js/pm_bancada.js",
+    "application/views/bancada/bancada_relatorios.php"
+  ],
+  "requiresModules": [
+    "mapos-pedidos-trocas"
+  ],
+  "permissions": [
+    {
+      "code": "pmBancada",
+      "label": "Bancada — ver/atender",
+      "description": "OS do técnico, laudo, anotações, câmera/anexos e pedido.",
+      "defaultProfiles": [
+        "admin",
+        "tecnico"
+      ]
+    },
+    {
+      "code": "pmBancadaLaudo",
+      "seedFrom": "pmBancada",
+      "label": "Bancada — laudo/anotações",
+      "description": "Salvar laudo (autosave/histórico), anotar e legenda de anexo.",
+      "defaultProfiles": [
+        "admin",
+        "tecnico"
+      ]
+    },
+    {
+      "code": "pmBancadaPedido",
+      "seedFrom": "pmBancada",
+      "label": "Bancada — pedido da OS",
+      "description": "Criar pedido a partir da OS (vários itens, busca de produto).",
+      "defaultProfiles": [
+        "admin",
+        "tecnico"
+      ]
+    },
+    {
+      "code": "pmBancadaFinalizar",
+      "seedFrom": "pmBancada",
+      "label": "Bancada — finalizar/excluir anexo",
+      "description": "Finalizar serviço (checklist/status) e excluir anexo.",
+      "defaultProfiles": [
+        "admin",
+        "tecnico"
+      ]
+    },
+    {
+      "code": "pmBancadaFila",
+      "seedFrom": "pmBancada",
+      "label": "Bancada — fila/transferir",
+      "description": "Prioridade/prazo da fila, transferir e devolver OS.",
+      "defaultProfiles": [
+        "admin",
+        "tecnico"
+      ]
+    },
+    {
+      "code": "pmBancadaRelatorios",
+      "seedFrom": "pmBancada",
+      "label": "Bancada — relatórios/exportar",
+      "description": "Ver e exportar relatórios/sessões da bancada.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    }
+  ],
+  "ajuda": {
+    "objetivo": "Tela do técnico: OS da bancada, laudo, anotações, anexos foto/vídeo e pedido de peças.",
+    "secoes": [
+      {
+        "titulo": "Telas/ações",
+        "itens": [
+          "Buscar/importar OS pelo número, laudo com itens pré-definidos salvo na OS.",
+          "Câmera do dispositivo (foto/vídeo curto) e anexos dentro da base.",
+          "Tela cheia operacional sem botão de ajuda, para não atrapalhar o trabalho."
+        ]
+      },
+      {
+        "titulo": "Limites",
+        "itens": [
+          "Câmera exige HTTPS e permissão do navegador/aparelho.",
+          "Anexos têm limite de tamanho/duração configurado."
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,752 @@
+{
+  "ajuda": {
+    "objetivo": "Organizar entregas e retiradas do dia: criar, marcar Entregar ou Retirar, agrupar em viagens, atribuir ao entregador (próprio ou Uber/99), acompanhar no kanban, comprovar e acertar os valores no fim do dia.",
+    "secoes": [
+      {
+        "itens": [
+          "Colunas: Aguardando, Atribuída, A caminho, Entregue, Não entregue e Cancelada. Arraste o card ou use os botões do card — os dois caminhos fazem a mesma coisa.",
+          "Atribuir escolhe o entregador; Saiu p/ entrega marca a caminho; Entregue/Retirado pede quem recebeu/retirou, o código (se exigido), foto e o recebimento (forma, valor e troco); Não entregue e Cancelar pedem o motivo."
+        ],
+        "titulo": "Kanban do dia"
+      },
+      {
+        "itens": [
+          "Entregar ou Retirar no topo do formulário. Origem venda, OS, pedido, compra ou PDV: informe o número (ou a referência do PDV) e o Painel completa cliente e valor a receber. Avulsa: busque o cliente cadastrado ou preencha na mão. Retirada pede só cliente, valor, prazo e observações (sem endereço, taxa nem entregador); confirme com o botão Retirado.",
+          "A taxa sai do bairro, da faixa de distância ou do padrão (Configurações do Painel), com prévia no formulário; dá para digitar outra taxa (0 = sem taxa). Valor a receber é o que o entregador cobra na porta (0 = já pago)."
+        ],
+        "titulo": "Nova entrega"
+      },
+      {
+        "itens": [
+          "Aba Viagens: crie a viagem e vincule entregas abertas de entrega/OS/pedido/compra na mesma saída; atribua o entregador, remova entregas e conclua ou cancele. O selo da viagem aparece no card e na lista.",
+          "Entregador externo (Uber, 99, iFood ou outro): cadastre em Entregadores com a plataforma, quem pediu (loja ou cliente) e o código da corrida; o selo aparece no card e ao atribuir."
+        ],
+        "titulo": "Viagens e entregador externo"
+      },
+      {
+        "itens": [
+          "Rota do dia: paradas do entregador na ordem de entrega (↑ ↓ ordena e salva), com botão para abrir cada parada e a rota completa no Google Maps, Waze ou Apple Maps (Waze abre a primeira parada).",
+          "Botão WhatsApp abre a conversa com a mensagem pronta configurada (saiu/entregue/código); nada é enviado automaticamente. Acerto soma o dinheiro recebido que está com o entregador (Pix/cartão/crediário vão direto para a loja); fechar (administrador) informa o valor entregue ao caixa e registra a diferença."
+        ],
+        "titulo": "Rota, WhatsApp e acerto"
+      },
+      {
+        "itens": [
+          "Cadastro de entregador, fechamento de acerto e relatórios são do administrador de Entregas (pmEntregasAdmin); a operação do dia é de quem tem pmEntregas.",
+          "A foto do comprovante é reduzida no aparelho antes de enviar; sem internet na hora, confirme sem foto se a configuração permitir."
+        ],
+        "titulo": "Limites"
+      },
+      {
+        "itens": [
+          "Na OS, na venda e no pedido/troca, o botão só-ícone de moto gera a entrega ou retirada já com cliente, endereço, itens e valor a receber. Retirada e entrega podem ser vinculadas à origem depois.",
+          "Aba Pagamentos (administrador): tabela de valores por modalidade/bairro/distância/urgência (substitui a taxa, nunca soma), entregues a pagar/pagos por entregador e período e geração do pagamento com conta a pagar e observações completas, sem duplicar."
+        ],
+        "titulo": "Botão moto e pagamento"
+      },
+      {
+        "itens": [
+          "Em Entregadores → Acesso ao app, defina login e senha e passe o endereço /entregador. O entregador instala o aplicativo e vê só a fila dele: rota no Maps/Waze/Apple, aceitar, iniciar, concluir com código/foto, valores a receber/pagos, perfil e histórico.",
+          "Revogar sessão derruba o acesso na hora; trocar a senha também."
+        ],
+        "titulo": "App do entregador"
+      },
+      {
+        "itens": [
+          "Com entrega a caminho, o app do entregador pede a localização e envia a posição de tempos em tempos; a aba Mapa ao vivo mostra quem está em rota, há quanto tempo atualizou e alerta se atrasar ou perder o sinal.",
+          "Toque num entregador p/ ver as entregas ativas e a rota do dia. O desenho é esquemático (sem ruas); Abrir no Maps mostra o ponto de verdade. Dá p/ desligar ou mudar os tempos em Configurações do Painel (Rastreamento)."
+        ],
+        "titulo": "Mapa ao vivo"
+      }
+    ]
+  },
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "entregas",
+      "purpose": "Tela unica: quadro Kanban do dia no topo (setinha embaixo oculta/expande, sem aba Kanban) e abas Entregas, Viagens, Entregadores, Rota do dia, Acerto e Relatorios (estado montado no controller de entregas/config + entregas/entregadores)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_estado",
+      "purpose": "Renova CSRF apos 403 sem JSON"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_quadro",
+      "purpose": "Kanban do dia, 6 colunas por status (via Painel: entregas/kanban)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_listar",
+      "purpose": "Lista enxuta de entregas, limite crescente, filtros modalidade/viagem_id (via Painel: entregas/listar)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_detalhe",
+      "purpose": "Detalhe da entrega com historico (via Painel: entregas/detalhe)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_comprovante",
+      "purpose": "Comprovante com foto (via Painel: entregas/comprovante)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_entregadores",
+      "purpose": "Entregadores cadastrados (via Painel: entregas/entregadores)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_rota",
+      "purpose": "Rota do dia do entregador com paradas e links (via Painel: entregas/rota)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_acerto",
+      "purpose": "Previa do acerto + acertos fechados do dia (via Painel: entregas/acerto)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_relatorios",
+      "purpose": "Relatorios de entregas, admin (via Painel: entregas/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_clientes",
+      "purpose": "Busca de clientes p/ nova entrega (via Painel: entregas/clientes)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_taxa",
+      "purpose": "Previa da taxa por bairro/distancia (via Painel: entregas/taxa/simular)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_whatsapp",
+      "purpose": "Link wa.me com mensagem pronta saiu/entregue/codigo (via Painel: entregas/whatsapp)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_criar",
+      "purpose": "Nova entrega/retirada de venda/OS/pedido/compra/PDV/avulsa, com modalidade e viagem_id opcionais (via Painel: entregas/criar)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_editar",
+      "purpose": "Editar entrega/retirada, com modalidade (via Painel: entregas/atualizar)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_atribuir",
+      "purpose": "Atribuir/trocar/desatribuir entregador (via Painel: entregas/atribuir)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_status",
+      "purpose": "Mudar status: a caminho/nao entregue/cancelada/aguardando (via Painel: entregas/status)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_confirmar",
+      "purpose": "Confirmar entrega c/ codigo, foto e recebimento (via Painel: entregas/confirmar)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_cancelar",
+      "purpose": "Cancelar entrega com motivo (via Painel: entregas/status status=cancelada)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_regerar_codigo",
+      "purpose": "Regerar codigo de confirmacao, admin (via Painel: entregas/regerar_codigo)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_entregador_salvar",
+      "purpose": "Criar/atualizar entregador, admin (via Painel: entregas/entregadores/criar|atualizar)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_entregador_disponibilidade",
+      "purpose": "Disponibilidade do entregador (via Painel: entregas/entregadores/disponibilidade)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_entregador_excluir",
+      "purpose": "Excluir entregador sem historico, admin (via Painel: entregas/entregadores/excluir)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_rota_ordenar",
+      "purpose": "Ordenar paradas da rota (via Painel: entregas/rota/ordenar)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_acerto_fechar",
+      "purpose": "Fechar acerto do dia c/ valor entregue, admin (via Painel: entregas/acerto/fechar)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_acerto_financeiro",
+      "purpose": "(Re)gerar lancamentos do acerto, admin (via Painel: entregas/acerto/financeiro_gerar)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_viagens",
+      "purpose": "Viagens com entregas vinculadas (via Painel: entregas/viagens)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_viagem_criar",
+      "purpose": "Nova viagem com entregas vinculadas (via Painel: entregas/viagens/criar)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_viagem_vincular",
+      "purpose": "Vincular/remover entregas da viagem (via Painel: entregas/viagens/vincular)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_viagem_atribuir",
+      "purpose": "Atribuir entregador a viagem (via Painel: entregas/viagens/atribuir)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_viagem_status",
+      "purpose": "Concluir/cancelar/reabrir viagem (via Painel: entregas/viagens/status)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/asset_js",
+      "purpose": "JS do modulo servido pela rota do controller (mesma origem, CSP script-src 'self'), sem depender de a hospedagem servir assets/ da base; view tambem carrega assets/js/pm_entregas.js como reserva com guarda anti-dupla execucao (padrao TV v2.1.1)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_origem",
+      "purpose": "Pré-preenchimento do botão moto (via Painel: entregas/origem)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_vincular_origem",
+      "purpose": "Vincular origem depois (via Painel: entregas/vincular_origem)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_pagamento_tabela",
+      "purpose": "Tabela de valores do entregador, admin (via Painel: entregas/pagamento/tabela)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_pagamento_tabela_salvar",
+      "purpose": "Salvar regra da tabela, admin"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_pagamento_tabela_excluir",
+      "purpose": "Excluir regra da tabela, admin"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_pagamento_listar",
+      "purpose": "Entregues a pagar/pagos por entregador/período, admin"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_pagamento_gerar",
+      "purpose": "Gerar pagamento c/ conta a pagar, admin, idempotente"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_pagamento_financeiro",
+      "purpose": "(Re)gerar lançamento do pagamento, admin"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_pagamentos",
+      "purpose": "Pagamentos gerados, admin"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_acesso_status",
+      "purpose": "Status do acesso do entregador ao app, admin"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_acesso_definir",
+      "purpose": "Definir login/senha do entregador, admin"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_acesso_revogar",
+      "purpose": "Revogar sessão do entregador, admin"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/asset_css",
+      "purpose": "CSS do módulo p/ contexto moto"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/asset_js_contexto",
+      "purpose": "JS do botão moto (OS/venda/pedido)"
+    },
+    {
+      "method": "GET",
+      "path": "entregador",
+      "purpose": "App instalável do entregador (PWA, login próprio, só os dados dele)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_nova_tentativa",
+      "purpose": "Nova tentativa sem perder histórico (via Painel)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_geocodificar",
+      "purpose": "Geocodificação gratuita + distância/taxa (via Painel)"
+    },
+    {
+      "method": "POST",
+      "path": "entregas/ajax_rastreio_gerar",
+      "purpose": "Link de rastreio do cliente (via Painel)"
+    },
+    {
+      "method": "GET",
+      "path": "entregas/ajax_exportar",
+      "purpose": "Exportar entregas/acerto CSV/XLS (via Painel)"
+    },
+    {
+      "path": "entregas/ajax_mapa",
+      "purpose": "Mapa ao vivo: entregadores em rota e ultima posicao (via Painel)"
+    },
+    {
+      "path": "entregas/ajax_rota_historico",
+      "purpose": "Historico da rota do dia do entregador (via Painel)"
+    },
+    {
+      "path": "entregador_app/ajax_posicao",
+      "purpose": "App do entregador envia posicao GPS com entrega a caminho; 409 sem entrega ativa (via Painel)"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra todas as rotas do módulo Entregas e Delivery no mapa de permissões do MapOS v6 (MY_Controller nega rota fora do mapa). Operação (inclui viagens, botão moto e vínculo de origem): pmEntregas (admin também entra); cadastro de entregador, acesso ao app, regerar código, fechar acerto, financeiro, tabela/pagamento dos entregadores e relatórios: pmEntregasAdmin (sempre com cSistema/admin). O app do entregador (/entregador, controller Entregador_app) fica fora do mapa, com login próprio validado no Painel. O Painel reconfere as mesmas permissões no banco da base.",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Entregas' => ['index' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'asset_js' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_estado' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_quadro' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_listar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_detalhe' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_comprovante' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_entregadores' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_rota' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_acerto' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_clientes' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_taxa' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_whatsapp' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_criar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_editar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_atribuir' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_status' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_confirmar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_cancelar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_entregador_disponibilidade' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_rota_ordenar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_viagens' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_viagem_criar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_viagem_vincular' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_viagem_atribuir' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_viagem_status' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_relatorios' => ['pmEntregasAdmin', 'cSistema'], 'ajax_regerar_codigo' => ['pmEntregasAdmin', 'cSistema'], 'ajax_entregador_salvar' => ['pmEntregasAdmin', 'cSistema'], 'ajax_entregador_excluir' => ['pmEntregasAdmin', 'cSistema'], 'ajax_acerto_fechar' => ['pmEntregasAdmin', 'cSistema'], 'ajax_acerto_financeiro' => ['pmEntregasAdmin', 'cSistema'], 'asset_css' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'asset_js_contexto' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_origem' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_vincular_origem' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_pagamento_tabela' => ['pmEntregasAdmin', 'cSistema'], 'ajax_pagamento_tabela_salvar' => ['pmEntregasAdmin', 'cSistema'], 'ajax_pagamento_tabela_excluir' => ['pmEntregasAdmin', 'cSistema'], 'ajax_pagamento_listar' => ['pmEntregasAdmin', 'cSistema'], 'ajax_pagamento_gerar' => ['pmEntregasAdmin', 'cSistema'], 'ajax_pagamento_financeiro' => ['pmEntregasAdmin', 'cSistema'], 'ajax_pagamentos' => ['pmEntregasAdmin', 'cSistema'], 'ajax_acesso_status' => ['pmEntregasAdmin', 'cSistema'], 'ajax_acesso_definir' => ['pmEntregasAdmin', 'cSistema'], 'ajax_acesso_revogar' => ['pmEntregasAdmin', 'cSistema'], 'ajax_nova_tentativa' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_geocodificar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_rastreio_gerar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_exportar' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_mapa' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema'], 'ajax_rota_historico' => ['pmEntregas', 'pmEntregasAdmin', 'cSistema']],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    },
+    {
+      "anchor": "<h1 class=\"font-display text-heading-xl text-text\"><?= e('OS #' . $idOs) ?></h1>",
+      "description": "Botão só-ícone de moto ao lado do título da OS: gera entrega/retirada pré-preenchida (cliente, endereço, itens, valor). Botões originais intactos, sem bloco na lista.",
+      "id": "patch_moto_os",
+      "insertedSnippet": "<?php $__pmEntBase = function_exists('base_url') ? rtrim((string) base_url(), '/') : ''; ?>\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars(site_url('entregas/asset_css'), ENT_QUOTES, 'UTF-8'); ?>\">\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars($__pmEntBase . '/assets/css/pm_entregas.css?v=120', ENT_QUOTES, 'UTF-8'); ?>\">\n<div id=\"pm-entregas-contexto\" data-contexto=\"os_ficha\" data-id=\"<?php echo (int)($idOs); ?>\" data-csrf-name=\"<?php echo htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8'); ?>\" data-csrf-hash=\"<?php echo htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8'); ?>\" data-url-estado=\"<?php echo htmlspecialchars(site_url('entregas/ajax_estado'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-origem=\"<?php echo htmlspecialchars(site_url('entregas/ajax_origem'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-entregadores=\"<?php echo htmlspecialchars(site_url('entregas/ajax_entregadores'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-criar=\"<?php echo htmlspecialchars(site_url('entregas/ajax_criar'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-modulo=\"<?php echo htmlspecialchars(site_url('entregas'), ENT_QUOTES, 'UTF-8'); ?>\" hidden></div>\n<script src=\"<?php echo htmlspecialchars(site_url('entregas/asset_js_contexto'), ENT_QUOTES, 'UTF-8'); ?>\" defer></script>\n<script src=\"<?php echo htmlspecialchars($__pmEntBase . '/assets/js/pm_entregas_contexto.js?v=120', ENT_QUOTES, 'UTF-8'); ?>\" defer></script>",
+      "optional": true,
+      "targetFile": "application/views/os/visualizar.php"
+    },
+    {
+      "anchor": "<h1 class=\"font-display text-heading-xl text-text\"><?= e('Venda #' . $idVenda) ?></h1>",
+      "description": "Botão só-ícone de moto ao lado do título da venda: gera entrega/retirada pré-preenchida. Botões originais intactos, sem bloco na lista.",
+      "id": "patch_moto_venda",
+      "insertedSnippet": "<?php $__pmEntBase = function_exists('base_url') ? rtrim((string) base_url(), '/') : ''; ?>\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars(site_url('entregas/asset_css'), ENT_QUOTES, 'UTF-8'); ?>\">\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars($__pmEntBase . '/assets/css/pm_entregas.css?v=120', ENT_QUOTES, 'UTF-8'); ?>\">\n<div id=\"pm-entregas-contexto\" data-contexto=\"venda_ficha\" data-id=\"<?php echo (int)($idVenda); ?>\" data-csrf-name=\"<?php echo htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8'); ?>\" data-csrf-hash=\"<?php echo htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8'); ?>\" data-url-estado=\"<?php echo htmlspecialchars(site_url('entregas/ajax_estado'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-origem=\"<?php echo htmlspecialchars(site_url('entregas/ajax_origem'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-entregadores=\"<?php echo htmlspecialchars(site_url('entregas/ajax_entregadores'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-criar=\"<?php echo htmlspecialchars(site_url('entregas/ajax_criar'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-modulo=\"<?php echo htmlspecialchars(site_url('entregas'), ENT_QUOTES, 'UTF-8'); ?>\" hidden></div>\n<script src=\"<?php echo htmlspecialchars(site_url('entregas/asset_js_contexto'), ENT_QUOTES, 'UTF-8'); ?>\" defer></script>\n<script src=\"<?php echo htmlspecialchars($__pmEntBase . '/assets/js/pm_entregas_contexto.js?v=120', ENT_QUOTES, 'UTF-8'); ?>\" defer></script>",
+      "optional": true,
+      "targetFile": "application/views/vendas/visualizar.php"
+    },
+    {
+      "anchor": "<div class=\"pm-ped-header\">",
+      "description": "Botão só-ícone de moto no detalhe do pedido/troca: gera entrega/retirada pré-preenchida (origem pedido ou troca). Sem editar o módulo Pedidos.",
+      "id": "patch_moto_pedido",
+      "insertedSnippet": "<?php $__pmEntBase = function_exists('base_url') ? rtrim((string) base_url(), '/') : ''; ?>\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars(site_url('entregas/asset_css'), ENT_QUOTES, 'UTF-8'); ?>\">\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars($__pmEntBase . '/assets/css/pm_entregas.css?v=120', ENT_QUOTES, 'UTF-8'); ?>\">\n<div id=\"pm-entregas-contexto\" data-contexto=\"pedidos\" data-id=\"<?php echo (int)(0); ?>\" data-csrf-name=\"<?php echo htmlspecialchars($this->security->get_csrf_token_name(), ENT_QUOTES, 'UTF-8'); ?>\" data-csrf-hash=\"<?php echo htmlspecialchars($this->security->get_csrf_hash(), ENT_QUOTES, 'UTF-8'); ?>\" data-url-estado=\"<?php echo htmlspecialchars(site_url('entregas/ajax_estado'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-origem=\"<?php echo htmlspecialchars(site_url('entregas/ajax_origem'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-entregadores=\"<?php echo htmlspecialchars(site_url('entregas/ajax_entregadores'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-criar=\"<?php echo htmlspecialchars(site_url('entregas/ajax_criar'), ENT_QUOTES, 'UTF-8'); ?>\" data-url-modulo=\"<?php echo htmlspecialchars(site_url('entregas'), ENT_QUOTES, 'UTF-8'); ?>\" hidden></div>\n<script src=\"<?php echo htmlspecialchars(site_url('entregas/asset_js_contexto'), ENT_QUOTES, 'UTF-8'); ?>\" defer></script>\n<script src=\"<?php echo htmlspecialchars($__pmEntBase . '/assets/js/pm_entregas_contexto.js?v=120', ENT_QUOTES, 'UTF-8'); ?>\" defer></script>",
+      "optional": true,
+      "targetFile": "application/views/pedidos/pedidos.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "defaultValue": 4,
+      "help": "4 a 6.",
+      "key": "codigo_confirmacao_digitos",
+      "label": "Dígitos do código de confirmação",
+      "section": "Comprovante",
+      "type": "number"
+    },
+    {
+      "defaultValue": false,
+      "help": "Desligado: opcional (se informado, confere).",
+      "key": "exigir_codigo_confirmacao",
+      "label": "Exigir código de confirmação",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": false,
+      "key": "exigir_assinatura",
+      "label": "Exigir nome de quem recebeu",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": false,
+      "key": "exigir_foto",
+      "label": "Exigir foto do comprovante",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 800,
+      "key": "foto_max_kb",
+      "label": "Tamanho máximo da foto (KB)",
+      "section": "Comprovante",
+      "type": "number"
+    },
+    {
+      "defaultValue": 0,
+      "help": "Sem taxa do bairro/distância. 0 = sem taxa.",
+      "key": "taxa_padrao",
+      "label": "Taxa de entrega padrão (R$)",
+      "section": "Taxas",
+      "type": "number"
+    },
+    {
+      "defaultValue": "",
+      "help": "Uma por linha: Bairro=valor (ex.: Centro=7,50). Vence distância e padrão.",
+      "key": "taxas_por_bairro",
+      "label": "Taxas por bairro",
+      "section": "Taxas",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "",
+      "help": "Uma por linha: teto_km=valor (ex.: 3=5,00) ou faixa (0-5=8,00). Sem taxa do bairro.",
+      "key": "taxas_por_distancia",
+      "label": "Taxas por distância",
+      "section": "Taxas",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": 0,
+      "help": "0 = desligado.",
+      "key": "taxa_gratis_acima",
+      "label": "Taxa grátis acima de (R$)",
+      "section": "Taxas",
+      "type": "number"
+    },
+    {
+      "defaultValue": 60,
+      "key": "prazo_padrao_minutos",
+      "label": "Prazo padrão (minutos)",
+      "section": "Operação",
+      "type": "number"
+    },
+    {
+      "defaultValue": 50,
+      "key": "limite_lista",
+      "label": "Limite da lista",
+      "section": "Operação",
+      "type": "number"
+    },
+    {
+      "defaultValue": "",
+      "key": "endereco_loja",
+      "label": "Endereço da loja (origem da rota)",
+      "section": "Operação",
+      "type": "text"
+    },
+    {
+      "defaultValue": "google",
+      "help": "Se o entregador não tiver preferência.",
+      "key": "app_navegacao_padrao",
+      "label": "Aplicativo de navegação padrão",
+      "options": [
+        {
+          "label": "Google Maps",
+          "value": "google"
+        },
+        {
+          "label": "Waze",
+          "value": "waze"
+        },
+        {
+          "label": "Apple Maps",
+          "value": "apple"
+        },
+        {
+          "label": "Outro",
+          "value": "outro"
+        }
+      ],
+      "section": "Operação",
+      "type": "select"
+    },
+    {
+      "defaultValue": "Olá, {cliente}! Seu pedido {entrega} saiu para entrega com {entregador}. Previsão: {previsao}. Código de confirmação: {codigo}.",
+      "help": "Marcadores: {cliente}, {entrega}, {codigo}, {entregador}, {previsao}, {valor}, {endereco}. Só gera o link; envio manual.",
+      "key": "whatsapp_template_saiu",
+      "label": "WhatsApp — saiu para entrega",
+      "section": "WhatsApp",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "Olá, {cliente}! Seu pedido {entrega} está pronto para retirada. Código de confirmação: {codigo}.",
+      "help": "Marcadores: {cliente}, {entrega}, {codigo}, {entregador}, {previsao}, {valor}, {endereco}. Só gera o link; envio manual.",
+      "key": "whatsapp_template_retirada",
+      "label": "WhatsApp — pronto para retirada",
+      "section": "WhatsApp",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "Olá, {cliente}! Seu pedido {entrega} foi entregue. Obrigado pela preferência!",
+      "help": "Marcadores: {cliente}, {entrega}, {codigo}, {entregador}, {previsao}, {valor}, {endereco}.",
+      "key": "whatsapp_template_entregue",
+      "label": "WhatsApp — entregue",
+      "section": "WhatsApp",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "Olá, {cliente}! O código de confirmação da sua entrega {entrega} é {codigo}. Informe ao entregador ao receber.",
+      "help": "Marcadores: {cliente}, {entrega}, {codigo}, {entregador}, {previsao}, {valor}, {endereco}.",
+      "key": "whatsapp_template_codigo",
+      "label": "WhatsApp — código de confirmação",
+      "section": "WhatsApp",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": true,
+      "help": "Taxas viram receita; diferença negativa, conta a receber. Desligue se a taxa já está no total faturado (não duplicar).",
+      "key": "gerar_lancamento_acerto",
+      "label": "Gerar lançamentos no fechamento do acerto",
+      "section": "Financeiro",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "Dinheiro",
+      "key": "forma_lancamento_taxa",
+      "label": "Forma do lançamento das taxas",
+      "options": [
+        {
+          "label": "Dinheiro",
+          "value": "Dinheiro"
+        },
+        {
+          "label": "Pix",
+          "value": "Pix"
+        },
+        {
+          "label": "Boleto",
+          "value": "Boleto"
+        },
+        {
+          "label": "Cartão de Crédito",
+          "value": "Cartão de Crédito"
+        },
+        {
+          "label": "Cartão de Débito",
+          "value": "Cartão de Débito"
+        },
+        {
+          "label": "Cheque",
+          "value": "Cheque"
+        },
+        {
+          "label": "Depósito",
+          "value": "Depósito"
+        },
+        {
+          "label": "Transferência DOC",
+          "value": "Transferência DOC"
+        },
+        {
+          "label": "Transferência TED",
+          "value": "Transferência TED"
+        },
+        {
+          "label": "Promissória",
+          "value": "Promissória"
+        }
+      ],
+      "section": "Financeiro",
+      "type": "select"
+    },
+    {
+      "defaultValue": 7,
+      "key": "diferenca_vencimento_dias",
+      "label": "Vencimento da diferença (dias)",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": false,
+      "help": "Ligado: lança o uso no cliente. Não ligue se já faturado (não duplicar).",
+      "key": "crediario_registrar_uso",
+      "label": "Registrar uso no Crediário do Cliente",
+      "section": "Financeiro",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Ligado: só na área central. Desligado/sem Relatórios: neste módulo.",
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "section": "Relatórios",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "Pix",
+      "key": "pagamento_forma_padrao",
+      "label": "Forma padrão do pagamento ao entregador",
+      "options": [
+        {
+          "label": "Dinheiro",
+          "value": "Dinheiro"
+        },
+        {
+          "label": "Pix",
+          "value": "Pix"
+        },
+        {
+          "label": "Boleto",
+          "value": "Boleto"
+        },
+        {
+          "label": "Cartão de Crédito",
+          "value": "Cartão de Crédito"
+        },
+        {
+          "label": "Cartão de Débito",
+          "value": "Cartão de Débito"
+        },
+        {
+          "label": "Depósito",
+          "value": "Depósito"
+        },
+        {
+          "label": "Cheque",
+          "value": "Cheque"
+        }
+      ],
+      "section": "Financeiro",
+      "type": "select"
+    },
+    {
+      "defaultValue": 0,
+      "help": "0 = hoje.",
+      "key": "pagamento_vencimento_dias",
+      "label": "Vencimento do pagamento ao entregador (dias)",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": 30,
+      "key": "app_token_dias",
+      "label": "Validade da sessão do app do entregador (dias)",
+      "section": "Operação",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "Ligado: app do entregador envia a posição só com entrega a caminho e a aba Mapa ao vivo mostra.",
+      "key": "rastreio_tempo_real",
+      "label": "Rastreamento em tempo real",
+      "section": "Rastreamento",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 20,
+      "help": "De quanto em quanto tempo o app envia a posição (segundos). Menor gasta mais bateria.",
+      "key": "rastreio_intervalo_seg",
+      "label": "Intervalo da posição (segundos)",
+      "section": "Rastreamento",
+      "type": "number"
+    },
+    {
+      "defaultValue": 120,
+      "help": "Sem posição há mais que isso, o Mapa ao vivo marca atrasado/sem sinal (segundos).",
+      "key": "rastreio_alerta_seg",
+      "label": "Alerta sem sinal após (segundos)",
+      "section": "Rastreamento",
+      "type": "number"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Gestão de entregas, retiradas e delivery: kanban do dia (aguardando, atribuída, a caminho, entregue, não entregue, cancelada) com arrastar opcional e botões de status, marcar Entregar ou Retirar, nova entrega/retirada a partir de venda, OS, pedido, compra, PDV ou avulsa, viagens vinculando entrega/OS/pedido/compra na mesma saída, taxa por bairro/faixa de distância/padrão (grátis acima de um valor), entregadores próprios e externos (Uber/99/iFood/outro, pedido pela loja ou pelo cliente, código da corrida) com veículo, disponibilidade e aplicativo de navegação preferido, rota do dia com paradas ordenáveis e abertura no Google Maps/Waze/Apple Maps, comprovante com código de confirmação, quem recebeu/retirou, foto e recebimento (dinheiro/Pix/cartão/crediário, com troco), WhatsApp com mensagem pronta (inclusive pronto para retirada), acerto por entregador/dia com o caixa e relatórios. Tudo via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "truck",
+    "label": "Entregas e Delivery",
+    "permission": "pmEntregas",
+    "route": "entregas"
+  },
+  "files": [
+    "application/controllers/Entregas.php",
+    "application/controllers/Entregador.php",
+    "application/views/entregas/entregas.php",
+    "assets/css/pm_entregas.css",
+    "assets/js/pm_entregas.js",
+    "application/controllers/Entregador_app.php",
+    "application/views/entregas/entregador_app.php",
+    "assets/css/pm_entregador_app.css",
+    "assets/js/pm_entregador_app.js",
+    "assets/js/pm_entregas_contexto.js",
+    "entregador/index.php",
+    "entregador/.htaccess",
+    "entregador/manifest.webmanifest",
+    "entregador/sw.js"
+  ],
+  "license": "MIT",
+  "maposRoute": "entregas",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-entregas",
+  "name": "Entregas e Delivery",
+  "panelSpecVersion": "2.0",
+  "permissions": [
+    {
+      "code": "pmEntregas",
+      "defaultProfiles": [
+        "admin",
+        "vendedor",
+        "caixa",
+        "tecnico"
+      ],
+      "description": "Kanban, criar/atribuir entregas e retiradas, viagens, status, comprovante, rota do dia, WhatsApp e prévia do acerto.",
+      "label": "Entregas e Delivery — operação"
+    },
+    {
+      "code": "pmEntregasAdmin",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Cadastrar entregadores e acesso ao app, regerar código de confirmação, fechar acerto, gerar financeiro, tabela/pagamento dos entregadores e ver relatórios.",
+      "label": "Entregas e Delivery — administração"
+    }
+  ],
+  "reports": [
+    {
+      "descricao": "Por entregador, tempo médio, não entregues, valores a acertar e pagamentos dos entregadores",
+      "fonte": "entregas/relatorios",
+      "id": "entregas",
+      "permissao": "pmEntregasAdmin",
+      "rota": "entregas",
+      "titulo": "Entregas e Delivery"
+    }
+  ],
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-entregas",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1"
+}

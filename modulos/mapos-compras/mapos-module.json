@@ -1,0 +1,452 @@
+{
+  "ajuda": {
+    "objetivo": "Comprar do fornecedor com entrada no estoque e conta a pagar, e devolver com crédito ou conta a receber.",
+    "secoes": [
+      {
+        "itens": [
+          "Envie o XML, cole o XML em texto (NF-e, NFC-e, CT-e ou genérico), cole o texto do comprovante/foto (OCR) ou lance manual.",
+          "Na prévia, vincule o fornecedor e CADA item a um produto existente ou cadastre novo; confira quantidades e valores editáveis.",
+          "Confirmar dá entrada no estoque, abate crédito do fornecedor se marcado e gera a conta a pagar (parcelas/vencimento)."
+        ],
+        "titulo": "Nova compra"
+      },
+      {
+        "itens": [
+          "Crie a troca/devolução (nasce aberta), depois confirme: baixa o estoque e gera crédito, abatimento na próxima compra ou conta a receber.",
+          "Reimportar a mesma NF-e não duplica estoque nem conta a pagar."
+        ],
+        "titulo": "Devolução ao fornecedor"
+      },
+      {
+        "itens": [
+          "Só com a chave de acesso não baixa o XML da SEFAZ (exige certificado/manifesto): envie ou cole o XML.",
+          "Estoque da base é inteiro: quantidade fracionada da nota é arredondada na entrada, com aviso.",
+          "Foto sem OCR nativo no navegador: cole o texto reconhecido; a prévia continua editável."
+        ],
+        "titulo": "Limites"
+      },
+      {
+        "itens": [
+          "Salvar rascunho guarda a prévia p/ retomar depois; foto/XML anexados vão junto ao confirmar. O XML da NF-e fica guardado na compra.",
+          "Quantidade recebida é a conferência: o estoque entra pelo recebido, mesmo se a nota disser outro número.",
+          "Item serializado: informe os seriais/IMEIs (um por linha) p/ gerar o Equipamento de cada unidade.",
+          "Estornar compra no detalhe desfaz estoque, contas e crédito com motivo; se faltar algo, a tela lista a pendência p/ repetir.",
+          "Permissões separadas: lançar, confirmar, estornar e exportar são liberações próprias."
+        ],
+        "titulo": "Rascunho, conferência e estorno"
+      }
+    ]
+  },
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "compras",
+      "purpose": "Últimas compras (resumo) + nova compra XML/texto/manual (via Painel: compras/listar)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/detalhe/{id}",
+      "purpose": "Detalhe completo: itens, estoque, conta a pagar, histórico (via Painel: compras/detalhe)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/devolucoes",
+      "purpose": "Troca/devolução ao fornecedor (via Painel: compras/devolucoes/*)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/relatorios",
+      "purpose": "Relatórios compras/devoluções/financeiro (via Painel: compras/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_listar",
+      "purpose": "Ajax via Painel (ajax_listar)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_detalhe",
+      "purpose": "Ajax via Painel (ajax_detalhe)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_fornecedores",
+      "purpose": "Ajax via Painel (ajax_fornecedores)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_produtos",
+      "purpose": "Ajax via Painel (ajax_produtos)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_financeiro",
+      "purpose": "Ajax via Painel (ajax_financeiro)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_creditos",
+      "purpose": "Ajax via Painel (ajax_creditos)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_devolucoes_listar",
+      "purpose": "Ajax via Painel (ajax_devolucoes_listar)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_devolucoes_detalhe",
+      "purpose": "Ajax via Painel (ajax_devolucoes_detalhe)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_relatorios",
+      "purpose": "Ajax via Painel (ajax_relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_estado",
+      "purpose": "Ajax via Painel (ajax_estado)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_nfe_previa",
+      "purpose": "Ajax via Painel (ajax_nfe_previa)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_texto_previa",
+      "purpose": "Ajax via Painel (ajax_texto_previa)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_confirmar",
+      "purpose": "Ajax via Painel (ajax_confirmar)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_manual",
+      "purpose": "Ajax via Painel (ajax_manual)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_aplicar_estoque",
+      "purpose": "Ajax via Painel (ajax_aplicar_estoque)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_financeiro_gerar",
+      "purpose": "Ajax via Painel (ajax_financeiro_gerar)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_fornecedor_cadastrar",
+      "purpose": "Ajax via Painel (ajax_fornecedor_cadastrar)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_produto_cadastrar",
+      "purpose": "Ajax via Painel (ajax_produto_cadastrar)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_devolucoes_criar",
+      "purpose": "Ajax via Painel (ajax_devolucoes_criar)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_devolucoes_confirmar",
+      "purpose": "Ajax via Painel (ajax_devolucoes_confirmar)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_devolucoes_cancelar",
+      "purpose": "Ajax via Painel (ajax_devolucoes_cancelar)"
+    },
+    {
+      "method": "GET",
+      "path": "compras/asset_js",
+      "purpose": "JS do modulo servido pela rota do controller (mesma origem, CSP script-src 'self'), sem depender de a hospedagem servir assets/ da base; view tambem carrega assets/js/pm_compras.js como reserva com guarda anti-dupla execucao (v1.0.3, padrao TV v2.1.1)"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_rascunho_salvar",
+      "purpose": "Salvar rascunho retomável da prévia"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_rascunhos",
+      "purpose": "Rascunhos abertos"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_rascunho",
+      "purpose": "Retomar rascunho"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_rascunho_descartar",
+      "purpose": "Descartar rascunho"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_anexo_salvar",
+      "purpose": "Anexar XML/foto/PDF"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_anexos",
+      "purpose": "Anexos da compra"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_anexo",
+      "purpose": "Baixar anexo"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_conferencia",
+      "purpose": "Conferência recebido × nota"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_gerar_equipamentos",
+      "purpose": "Gerar equipamentos de itens serializados"
+    },
+    {
+      "method": "POST",
+      "path": "compras/ajax_estornar",
+      "purpose": "Estorno guiado de compra confirmada"
+    },
+    {
+      "method": "GET",
+      "path": "compras/ajax_exportar",
+      "purpose": "Exportar XLS/CSV"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra todas as rotas do modulo Compras no mapa de permissoes do MapOS v6 (MY_Controller nega rota fora do mapa). Relatorios/financeiro exigem pmComprasAdmin; demais pmCompras (sempre com cSistema/admin).",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Compras' => ['index' => ['pmCompras', 'cSistema'], 'asset_js' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'detalhe' => ['pmCompras', 'cSistema'], 'devolucoes' => ['pmCompras', 'cSistema'], 'relatorios' => ['pmComprasAdmin', 'cSistema'], 'ajax_estado' => ['pmCompras', 'cSistema'], 'ajax_listar' => ['pmCompras', 'cSistema'], 'ajax_detalhe' => ['pmCompras', 'cSistema'], 'ajax_nfe_previa' => ['pmCompras', 'cSistema'], 'ajax_texto_previa' => ['pmCompras', 'cSistema'], 'ajax_confirmar' => ['pmCompras', 'cSistema'], 'ajax_manual' => ['pmCompras', 'cSistema'], 'ajax_aplicar_estoque' => ['pmCompras', 'cSistema'], 'ajax_financeiro_gerar' => ['pmCompras', 'cSistema'], 'ajax_financeiro' => ['pmComprasAdmin', 'cSistema'], 'ajax_creditos' => ['pmCompras', 'cSistema'], 'ajax_fornecedores' => ['pmCompras', 'cSistema'], 'ajax_produtos' => ['pmCompras', 'cSistema'], 'ajax_fornecedor_cadastrar' => ['pmCompras', 'cSistema'], 'ajax_produto_cadastrar' => ['pmCompras', 'cSistema'], 'ajax_devolucoes_listar' => ['pmCompras', 'cSistema'], 'ajax_devolucoes_detalhe' => ['pmCompras', 'cSistema'], 'ajax_devolucoes_criar' => ['pmCompras', 'cSistema'], 'ajax_devolucoes_confirmar' => ['pmCompras', 'cSistema'], 'ajax_devolucoes_cancelar' => ['pmCompras', 'cSistema'], 'ajax_relatorios' => ['pmComprasAdmin', 'cSistema', 'ajax_rascunho_salvar' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_rascunhos' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_rascunho' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_rascunho_descartar' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_anexo_salvar' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_anexos' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_anexo' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_conferencia' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_gerar_equipamentos' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_estornar' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_exportar' => ['pmCompras', 'pmComprasAdmin', 'cSistema'], 'ajax_config' => ['pmCompras', 'pmComprasAdmin', 'cSistema']]],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "defaultValue": true,
+      "help": "Desligado: só pelo botão no detalhe.",
+      "key": "gerar_conta_pagar",
+      "label": "Gerar conta a pagar ao confirmar",
+      "section": "Financeiro",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 1,
+      "help": "1 a 12.",
+      "key": "parcelas_padrao",
+      "label": "Parcelas padrão",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": 30,
+      "help": "Quando a tela não informa data.",
+      "key": "vencimento_dias",
+      "label": "Vencimento padrão (dias)",
+      "section": "Financeiro",
+      "type": "number"
+    },
+    {
+      "defaultValue": "Boleto",
+      "help": "",
+      "key": "forma_pagamento_padrao",
+      "label": "Forma de pagamento padrão",
+      "options": [
+        {
+          "label": "Boleto",
+          "value": "Boleto"
+        },
+        {
+          "label": "Pix",
+          "value": "Pix"
+        },
+        {
+          "label": "Dinheiro",
+          "value": "Dinheiro"
+        },
+        {
+          "label": "Cartão de Crédito",
+          "value": "Cartão de Crédito"
+        },
+        {
+          "label": "Cartão de Débito",
+          "value": "Cartão de Débito"
+        },
+        {
+          "label": "Transferência TED",
+          "value": "Transferência TED"
+        },
+        {
+          "label": "Promissória",
+          "value": "Promissória"
+        }
+      ],
+      "section": "Financeiro",
+      "type": "select"
+    },
+    {
+      "defaultValue": true,
+      "help": "Atualiza o preço de compra do produto vinculado.",
+      "key": "atualizar_custo",
+      "label": "Atualizar custo do produto vinculado",
+      "section": "Estoque e produtos",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 0,
+      "help": "Preço de venda = custo + margem (0 = custo).",
+      "key": "margem_venda_pct",
+      "label": "Margem de venda do produto novo (%)",
+      "section": "Estoque e produtos",
+      "type": "number"
+    },
+    {
+      "defaultValue": false,
+      "help": "Sem fornecedor vinculado, a compra é recusada.",
+      "key": "exigir_fornecedor",
+      "label": "Exigir fornecedor vinculado",
+      "section": "Estoque e produtos",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 20,
+      "help": "Registros na lista inicial.",
+      "key": "limite_lista",
+      "label": "Últimas compras na lista",
+      "section": "Exibição",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "Ligado: só na área central de relatórios.",
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "section": "Relatórios",
+      "type": "boolean"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Compras: XML/comprovante/manual, estoque, conta a pagar e devolução ao fornecedor, via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "shopping-cart",
+    "label": "Compras",
+    "permission": "pmCompras",
+    "route": "compras"
+  },
+  "files": [
+    "application/controllers/Compras.php",
+    "application/views/compras/compras.php",
+    "application/views/compras/compras_detalhe.php",
+    "application/views/compras/compras_devolucoes.php",
+    "application/views/compras/compras_relatorios.php",
+    "assets/css/pm_compras.css",
+    "assets/js/pm_compras.js"
+  ],
+  "license": "MIT",
+  "maposRoute": "compras",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-compras",
+  "name": "Compras",
+  "panelSpecVersion": "2.0",
+  "permissions": [
+    {
+      "code": "pmCompras",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "vendedor"
+      ],
+      "description": "Ver compras, devoluções e detalhe.",
+      "label": "Compras — ver"
+    },
+    {
+      "code": "pmComprasAdmin",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Relatórios e financeiro de compras/devoluções.",
+      "label": "Compras — administração"
+    },
+    {
+      "code": "pmComprasLancar",
+      "seedFrom": "pmCompras",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "vendedor"
+      ],
+      "description": "Prévia XML/texto, rascunho, anexos e cadastro rápido (sem confirmar).",
+      "label": "Compras — lançar"
+    },
+    {
+      "code": "pmComprasConfirmar",
+      "seedFrom": "pmCompras",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ],
+      "description": "Confirmar compra/devolução (estoque + financeiro), conferência e equipamentos serializados.",
+      "label": "Compras — confirmar"
+    },
+    {
+      "code": "pmComprasEstornar",
+      "seedFrom": "pmComprasAdmin",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Estorno guiado de compra confirmada.",
+      "label": "Compras — estornar"
+    },
+    {
+      "code": "pmComprasExportar",
+      "seedFrom": "pmComprasAdmin",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Exportar XLS/CSV de compras, itens, devoluções e financeiro.",
+      "label": "Compras — exportar"
+    }
+  ],
+  "reports": [
+    {
+      "descricao": "Compras, devoluções e contas por fornecedor.",
+      "fonte": "compras/relatorios",
+      "id": "compras",
+      "permissao": "pmComprasAdmin",
+      "rota": "compras/relatorios",
+      "titulo": "Compras e Devoluções"
+    }
+  ],
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-compras",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1"
+}
