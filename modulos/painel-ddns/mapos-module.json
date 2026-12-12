@@ -1,0 +1,83 @@
+{
+  "ajuda": {
+    "objetivo": "Cada lugar (loja, filial, casa) com domínio próprio apontando para o IP atual, mesmo quando o IP muda.",
+    "secoes": [
+      {
+        "titulo": "Criar um lugar",
+        "itens": [
+          "No Painel, menu DDNS: nome do lugar, domínio e Criar.",
+          "A chave fica no card do lugar, pronta para copiar (só administrador vê).",
+          "Um lugar para cada endereço. Cada um tem a sua chave."
+        ]
+      },
+      {
+        "titulo": "No roteador TP-Link ER605",
+        "itens": [
+          "Em Custom DDNS, cole a URL modelo que a tela do lugar mostra.",
+          "Usuário é o domínio. Senha é a chave do lugar.",
+          "Salve e confira na tela do Painel: IP atual e última atualização."
+        ]
+      },
+      {
+        "titulo": "Se não atualizar",
+        "itens": [
+          "Confira se o lugar está ativo e se a chave é a dele.",
+          "Use o botão Testar na tela do lugar para gravar um IP de teste.",
+          "Trocar a chave invalida a antiga na hora. Atualize o roteador depois."
+        ]
+      },
+      {
+        "titulo": "Alerta e configurações",
+        "itens": [
+          "Lugar sem atualizar há mais que o limite (padrão 24h) aparece com alerta.",
+          "Em Configurações: TTL padrão, horas do alerta e destino padrão de lugar novo."
+        ]
+      }
+    ]
+  },
+  "apiScopes": [
+    "read:status"
+  ],
+  "author": "Edgar Meireles",
+  "category": "Expansão do Painel",
+  "configSchema": [],
+  "description": "DDNS de vários lugares no próprio Painel: domínio, chave própria, IP atual, última atualização e histórico curto por lugar. Endpoint para TP-Link ER605 (Custom DDNS) e genérico, por HTTPS.",
+  "license": "MIT",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.expansao.painel-ddns",
+  "name": "DDNS",
+  "painelScreens": [
+    {
+      "file": "screens/main.html",
+      "icon": "bx-globe",
+      "id": "main",
+      "title": "DDNS"
+    }
+  ],
+  "permissions": {
+    "panelRole": "admin"
+  },
+  "requiredCapabilities": [
+    "painel_expansions"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "painel-ddns",
+  "target": "painel",
+  "tutorial": [
+    {
+      "tela": "ddns",
+      "passos": [
+        {
+          "alvo": "[data-pm-tour='ddns-novo']",
+          "texto": "Crie um lugar para cada loja ou filial."
+        },
+        {
+          "alvo": "[data-pm-tour='ddns-lista']",
+          "texto": "Aqui ficam IP atual, última atualização e a URL para o roteador."
+        }
+      ]
+    }
+  ],
+  "version": "1.0.1"
+}

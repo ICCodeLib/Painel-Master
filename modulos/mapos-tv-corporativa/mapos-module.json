@@ -1,0 +1,917 @@
+{
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "tv_corporativa",
+      "purpose": "Admin básico em abas separadas: Campanhas, Mensagem rápida, Avisos do PDV, Dispositivos (associação QR/código 6 dígitos + ver o que a TV exibe), Grupos, Playlists, Mídia (biblioteca/imagem padrão), Layout (editor arrasta-e-solta no modelo principal+lateral+rodapé, prévia em tempo real) e Relatórios"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/tela",
+      "purpose": "Tela de exibicao fullscreen sem menus para TV/navegador (aceita ?dispositivo_id=N p/ receber a comunicacao daquele dispositivo; sem ele so todas as TVs): playlist rotacionando + relogio + polling 5s + chamada do caixa/mensagem do administrador em tela cheia com som/voz ligados por padrao e botao Ativar som e voz (via Painel: tv/terminal com comunicacao, tv/exibicao, comunicacao/acao incl. exibida)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/relatorios",
+      "purpose": "Relatorios de exibicao por item/playlist/campanha/dispositivo/origem/dia + acessos/IP/localizacao + mensagens e chamadas com entregas/confirmacoes (via Painel: tv/relatorios, comunicacao/historico)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_estado",
+      "purpose": "Playlists + itens + config (via Painel: tv/estado)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_playlist_salvar",
+      "purpose": "Cria/atualiza playlist com fundo, destino e agenda (via Painel: tv/playlist/salvar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_playlist_excluir",
+      "purpose": "Exclui playlist e itens, mantém histórico (via Painel: tv/playlist/excluir)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_item_salvar",
+      "purpose": "Cria/atualiza item imagem|video|texto|relogio|promocao (via Painel: tv/item/salvar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_item_excluir",
+      "purpose": "Exclui item (via Painel: tv/item/excluir)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_upload",
+      "purpose": "Upload de mídia em base64; Painel grava em uploads/pm-tv da base (via Painel: tv/midia/upload)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_terminal",
+      "purpose": "Playlist resolvida por caixa/terminal (via Painel: tv/terminal; mesmo contrato do PDV)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_exibicao",
+      "purpose": "Registra exibição de item (via Painel: tv/exibicao, origem tv)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_relatorios",
+      "purpose": "Dados dos relatórios de exibição (via Painel: tv/relatorios)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_exibir",
+      "purpose": "Página pública só-TV (controller público Tv_exibir, exceção declarada, fora do permissions_map): vínculo por PIN/código/QR e exibição da campanha/playlist do dispositivo, sem sessão da base"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_vincular",
+      "purpose": "Vínculo do dispositivo (via Painel: tv/vincular público, sem chave de módulo; PIN com bloqueio ou código/QR de uso único)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_exibir",
+      "purpose": "Conteudo resolvido do dispositivo: campanha vigente vinculada vence playlist + comunicacao (chamada do caixa/mensagem do administrador) (via Painel: tv/exibir publico, token de sessao)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_heartbeat",
+      "purpose": "Presenca do dispositivo a cada 5s: online/IP/localizacao + comunicacao pendente (via Painel: tv/heartbeat publico)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_registrar",
+      "purpose": "Registro de exibição do dispositivo (via Painel: tv/exibir/registrar público)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_associacao_iniciar",
+      "purpose": "Associacao simples da TV sem cadastro: codigo de 6 digitos + QR de auto-associacao (qr_url abre o admin com ?associar=TOKEN) + token_associacao, expira em 10 min (via Painel: tv/associacao/iniciar, chave do modulo server-side)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_associacao_status",
+      "purpose": "Polling da tela pública com token_associacao guardado (+codigo) até o admin associar; devolve token do dispositivo (via Painel: tv/associacao/status)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_qr_associacao",
+      "purpose": "PNG do QR de AUTO-ASSOCIAÇÃO da tela pública (qr_token do ajax_associacao_iniciar; abre o admin com ?associar=TOKEN) — exibido na TV com o código de 6 dígitos grande embaixo e a URL básica visível"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_qr_publico",
+      "purpose": "PNG só da URL básica da TV (legado/compatibilidade; a tela pública v2.0.0 exibe o QR de auto-associação, não este)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_dispositivo_associar_codigo",
+      "purpose": "Inserir manual: nome + grupo (vazio = grupo padrao) + tipo tv|pdv + codigo de 6 digitos da TV; mesmo aparelho reaproveita o cadastro pelo identificador, sem duplicar (via Painel: tv/dispositivo/associar_codigo)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_associacao_inserir",
+      "purpose": "Alias do Inserir manual (via Painel: tv/dispositivo/associar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_associacao_qr",
+      "purpose": "Auto-associacao pelo QR da TV (?associar=TOKEN): nome/grupo/tipo opcionais com padroes (via Painel: tv/dispositivo/associar_qr)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_campanha_salvar",
+      "purpose": "Cria/atualiza campanha: vigência, prioridade, agenda, fundo e destino; layout/widgets editáveis na aba Layout (via Painel: tv/campanha/salvar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_campanha_excluir",
+      "purpose": "Exclui campanha e itens, mantém histórico (via Painel: tv/campanha/excluir)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_campanha_item_salvar",
+      "purpose": "Cria/atualiza item de campanha imagem|video|texto|relogio|promocao (via Painel: tv/campanha/item/salvar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_campanha_item_excluir",
+      "purpose": "Exclui item de campanha (via Painel: tv/campanha/item/excluir)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_grupo_salvar",
+      "purpose": "Cria/atualiza grupo de dispositivos com tipo tv|pdv (via Painel: tv/grupo/salvar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_grupo_excluir",
+      "purpose": "Exclui grupo; dispositivos ficam sem grupo (via Painel: tv/grupo/excluir)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_dispositivo_salvar",
+      "purpose": "Cadastra/edita dispositivo: nome, local, tipo tv|pdv, grupo, playlist/campanha vinculada (via Painel: tv/dispositivo/salvar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_dispositivo_excluir",
+      "purpose": "Exclui dispositivo e invalida a sessão (via Painel: tv/dispositivo/excluir)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_dispositivo_pin",
+      "purpose": "Gera/define/remove PIN numérico do dispositivo; PIN só volta uma vez (via Painel: tv/dispositivo/pin)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_dispositivo_vinculo",
+      "purpose": "Gera código/QR de vínculo de uso único (30 min) + URL pública (via Painel: tv/dispositivo/vinculo)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_dispositivo_revogar",
+      "purpose": "Revoga sessão/vínculo do dispositivo (via Painel: tv/dispositivo/revogar)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_qr",
+      "purpose": "QR Code PNG da URL de vínculo gerado na base (mpdf/qrcode já presente; sem serviço externo)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_previa",
+      "purpose": "Previa fiel de campanha/dispositivo/grupo/layout com blocos do layout, mesma resolucao da exibicao, sem registrar exibicao (via Painel: tv/previa)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_biblioteca",
+      "purpose": "Biblioteca de mídia: uploads + imagens do editor (via Painel: tv/midia/biblioteca)"
+    },
+    {
+      "method": "GET",
+      "path": "tv",
+      "purpose": "URL amigável pública só-TV (/tv e /tv/<codigo>; sem rewrite /index.php/tv): pede PIN/código/QR de vínculo, herda Tv_exibir, fora do permissions_map"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_layout_salvar",
+      "purpose": "Cria/atualiza layout de exibicao com blocos arrastaveis principal|barra|texto|logo|relogio|clima|preco (via Painel: tv/layout/salvar) [aba Layout do admin]"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_layout_excluir",
+      "purpose": "Exclui layout e desvincula de dispositivos/grupos/campanhas (via Painel: tv/layout/excluir) [aba Layout do admin]"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_layout_aplicar",
+      "purpose": "Aplica/remove layout em campanha/grupo/dispositivo, prioridade dispositivo > grupo > campanha > geral (via Painel: tv/layout/aplicar) [aba Layout do admin]"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_clima",
+      "purpose": "Clima via servidor do Painel (via Painel: tv/clima, Open-Meteo com cache) [aba Layout do admin]"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_destinos",
+      "purpose": "Destinos da mensagem do administrador: grupos (tipo tv|pdv), dispositivos, caixas e terminais (via Painel: comunicacao/destinos; permissao pmTvMensagens)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_mensagem_enviar",
+      "purpose": "Mensagem do administrador p/ todos|grupo_tv|grupo_pdv|grupo|dispositivo|caixa|terminal, com som/duracao/expiracao opcionais (via Painel: comunicacao/mensagem, exige usuario_admin; permissao pmTvMensagens)"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_mensagens_historico",
+      "purpose": "Historico consultavel de mensagens/chamadas: hora, destino, exibida, confirmada/recusada/fechada por quem e quando (via Painel: comunicacao/historico; permissao pmTvMensagens)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_comunicacao_acao",
+      "purpose": "Acao na tela logada: confirmar/recusar/fechar chamada ou mensagem (via Painel: comunicacao/acao, contexto tv, usuario da sessao)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_exibir/ajax_acao",
+      "purpose": "Acao na pagina publica so-TV: confirmar/recusar/fechar chamada ou mensagem; controller repassa a comunicacao/acao server-side com a chave do modulo gravada + token da sessao do dispositivo (chave nunca vai ao navegador)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_midia_url",
+      "purpose": "Adiciona URL externa à biblioteca de mídia reutilizável (via Painel: tv/midia/url)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_midia_padrao",
+      "purpose": "Define/limpa a imagem padrão exibida sem mídia (via Painel: tv/midia/padrao; mesma chave imagem_padrao_url da central)"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_midia_excluir",
+      "purpose": "Excluir mídia da biblioteca (trava se em uso; confirmar exclui mesmo assim) via Painel tv/midia/excluir"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_midia_renomear",
+      "purpose": "Renomear mídia da biblioteca via Painel tv/midia/renomear"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_midia_conferir",
+      "purpose": "Conferir mídia quebrada (uma ou a biblioteca) via Painel tv/midia/conferir"
+    },
+    {
+      "method": "POST",
+      "path": "tv_corporativa/ajax_midia_limpar_orfas",
+      "purpose": "Limpar mídias órfãs sem uso via Painel tv/midia/limpar_orfas"
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/ajax_relatorios_exportar",
+      "purpose": "Exportar relatórios da TV em CSV/XLS via Painel tv/relatorios?formato="
+    },
+    {
+      "method": "GET",
+      "path": "tv_corporativa/asset_js",
+      "purpose": "JS do modulo servido pela rota do controller (mesma origem, CSP script-src 'self'), sem depender de a hospedagem servir assets/ da base; view tambem carrega assets/js/pm_tv_corporativa.js como reserva com guarda anti-dupla execucao (v2.1.2). Pagina publica usa tv_exibir/asset_js (fora do permissions_map, como o restante do controller publico)"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra as rotas admin/exibicao logada do modulo TV Corporativa no mapa de permissoes do MapOS v6 (MY_Controller nega rota fora do mapa). Admin/playlists/campanhas/grupos/dispositivos/PIN/QR/upload/relatorios: pmTvAdmin (so admin); mensagens do administrador e historico de chamadas (ajax_destinos/ajax_mensagem_enviar/ajax_mensagens_historico): pmTvMensagens; tela logada, ajax_terminal/ajax_exibicao e ajax_comunicacao_acao (confirmar chamada): pmTvExibir. A pagina publica so-TV (Tv_exibir, CI_Controller, excecao declarada padrao Site publico) fica FORA do mapa de proposito: sem sessao da base, autenticacao do dispositivo (PIN/codigo/QR + token) validada no Painel; ajax_acao repassa a comunicacao/acao server-side com a chave do modulo gravada, sem expor a chave ao navegador.",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Tv_corporativa' => ['index' => ['pmTvAdmin', 'cSistema'], 'relatorios' => ['pmTvAdmin', 'cSistema'], 'ajax_estado' => ['pmTvAdmin', 'cSistema'], 'ajax_playlist_salvar' => ['pmTvAdmin', 'cSistema'], 'ajax_playlist_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_item_salvar' => ['pmTvAdmin', 'cSistema'], 'ajax_item_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_upload' => ['pmTvAdmin', 'cSistema'], 'ajax_relatorios' => ['pmTvAdmin', 'cSistema'], 'ajax_campanha_salvar' => ['pmTvAdmin', 'cSistema'], 'ajax_campanha_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_campanha_item_salvar' => ['pmTvAdmin', 'cSistema'], 'ajax_campanha_item_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_grupo_salvar' => ['pmTvAdmin', 'cSistema'], 'ajax_grupo_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_dispositivo_salvar' => ['pmTvAdmin', 'cSistema'], 'ajax_dispositivo_associar_codigo' => ['pmTvAdmin', 'cSistema'], 'ajax_associacao_inserir' => ['pmTvAdmin', 'cSistema'], 'ajax_associacao_qr' => ['pmTvAdmin', 'cSistema'], 'ajax_dispositivo_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_dispositivo_pin' => ['pmTvAdmin', 'cSistema'], 'ajax_dispositivo_vinculo' => ['pmTvAdmin', 'cSistema'], 'ajax_dispositivo_revogar' => ['pmTvAdmin', 'cSistema'], 'ajax_qr' => ['pmTvAdmin', 'cSistema'], 'ajax_previa' => ['pmTvAdmin', 'cSistema'], 'ajax_biblioteca' => ['pmTvAdmin', 'cSistema'], 'ajax_midia_url' => ['pmTvAdmin', 'cSistema'], 'ajax_midia_padrao' => ['pmTvAdmin', 'cSistema'], 'ajax_midia_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_midia_renomear' => ['pmTvAdmin', 'cSistema'], 'ajax_midia_conferir' => ['pmTvAdmin', 'cSistema'], 'ajax_midia_limpar_orfas' => ['pmTvAdmin', 'cSistema'], 'ajax_relatorios_exportar' => ['pmTvAdmin', 'cSistema'], 'ajax_layout_salvar' => ['pmTvAdmin', 'cSistema'], 'ajax_layout_excluir' => ['pmTvAdmin', 'cSistema'], 'ajax_layout_aplicar' => ['pmTvAdmin', 'cSistema'], 'ajax_clima' => ['pmTvAdmin', 'cSistema'], 'ajax_destinos' => ['pmTvMensagens', 'cSistema'], 'ajax_mensagem_enviar' => ['pmTvMensagens', 'cSistema'], 'ajax_mensagens_historico' => ['pmTvMensagens', 'cSistema'], 'ajax_comunicacao_acao' => ['pmTvExibir', 'cSistema'], 'tela' => ['pmTvExibir', 'cSistema'], 'ajax_terminal' => ['pmTvExibir', 'cSistema'], 'ajax_exibicao' => ['pmTvExibir', 'cSistema'], 'asset_js' => ['pmTvAdmin', 'pmTvMensagens', 'pmTvExibir', 'cSistema']],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "defaultValue": "",
+      "help": "Vazio usa o nome da playlist.",
+      "key": "nome_empresa",
+      "label": "Nome da empresa na tela",
+      "section": "Exibição",
+      "type": "text"
+    },
+    {
+      "defaultValue": 10,
+      "key": "duracao_padrao_segundos",
+      "label": "Duração padrão do item (segundos)",
+      "max": 3600,
+      "min": 3,
+      "section": "Exibição",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "key": "mostrar_relogio",
+      "label": "Mostrar relógio no topo",
+      "section": "Exibição",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "mostrar_rodape",
+      "label": "Mostrar rodapé na tela da TV",
+      "section": "Exibição",
+      "type": "boolean"
+    },
+    {
+      "key": "imagem_padrao_url",
+      "label": "Imagem padrão (URL)",
+      "type": "text",
+      "section": "Exibição",
+      "defaultValue": "",
+      "help": "Vazio desliga."
+    },
+    {
+      "defaultValue": true,
+      "help": "Ligado: só na área central de relatórios.",
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "section": "Relatórios",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "",
+      "help": "Vazio usa a localização do dispositivo/IP.",
+      "key": "clima_cidade",
+      "label": "Cidade do clima (layouts)",
+      "section": "Clima",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Junto com a longitude. Vazio usa dispositivo/IP.",
+      "key": "clima_lat",
+      "label": "Latitude do clima",
+      "section": "Clima",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Junto com a latitude. Vazio usa dispositivo/IP.",
+      "key": "clima_lon",
+      "label": "Longitude do clima",
+      "section": "Clima",
+      "type": "text"
+    },
+    {
+      "defaultValue": "todos_tv",
+      "key": "chamada_destino_tipo",
+      "label": "Destino das chamadas do caixa",
+      "options": [
+        {
+          "label": "Todas as TVs",
+          "value": "todos_tv"
+        },
+        {
+          "label": "Um grupo",
+          "value": "grupo"
+        },
+        {
+          "label": "Um dispositivo",
+          "value": "dispositivo"
+        }
+      ],
+      "section": "Chamadas do caixa",
+      "type": "select"
+    },
+    {
+      "defaultValue": 0,
+      "help": "0 = não usado.",
+      "key": "chamada_destino_id",
+      "label": "Id do grupo/dispositivo de destino",
+      "max": 999999,
+      "min": 0,
+      "section": "Chamadas do caixa",
+      "type": "number"
+    },
+    {
+      "defaultValue": "sino",
+      "help": "Ouça em “Ouvir os sons” abaixo.",
+      "key": "chamada_som",
+      "label": "Som da chamada",
+      "options": [
+        {
+          "label": "Sino",
+          "value": "sino"
+        },
+        {
+          "label": "Campainha",
+          "value": "campainha"
+        },
+        {
+          "label": "Alerta",
+          "value": "alerta"
+        },
+        {
+          "label": "Suave",
+          "value": "suave"
+        },
+        {
+          "label": "Sem som",
+          "value": "nenhum"
+        }
+      ],
+      "section": "Chamadas do caixa",
+      "type": "select"
+    },
+    {
+      "defaultValue": 80,
+      "help": "0 a 100.",
+      "key": "chamada_volume",
+      "label": "Volume da chamada (%)",
+      "max": 100,
+      "min": 0,
+      "section": "Chamadas do caixa",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "key": "chamada_repetir",
+      "label": "Repetir o som ate confirmar",
+      "section": "Chamadas do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 30,
+      "key": "chamada_duracao_segundos",
+      "label": "Duracao na tela (segundos)",
+      "max": 3600,
+      "min": 5,
+      "section": "Chamadas do caixa",
+      "type": "number"
+    },
+    {
+      "defaultValue": 300,
+      "key": "chamada_expira_segundos",
+      "label": "Expirar sem confirmar (segundos)",
+      "max": 86400,
+      "min": 5,
+      "section": "Chamadas do caixa",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "Salve esta seção uma vez p/ valer. Exige voz pt-BR na TV.",
+      "key": "chamada_voz_ativa",
+      "label": "Falar a chamada do caixa (voz)",
+      "section": "Chamadas do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 1,
+      "help": "0,5 devagar · 1 normal · 2 rápido.",
+      "key": "chamada_voz_velocidade",
+      "label": "Velocidade da voz",
+      "max": 2,
+      "min": 0.5,
+      "section": "Chamadas do caixa",
+      "type": "number"
+    },
+    {
+      "defaultValue": 1,
+      "help": "0 a 5.",
+      "key": "chamada_voz_repetir",
+      "label": "Vezes que a voz fala a chamada",
+      "max": 5,
+      "min": 0,
+      "section": "Chamadas do caixa",
+      "type": "number"
+    },
+    {
+      "defaultValue": "",
+      "help": "Vazio usa a melhor voz pt-BR da TV.",
+      "key": "chamada_voz_nome",
+      "label": "Nome da voz (opcional)",
+      "section": "Chamadas do caixa",
+      "type": "text"
+    },
+    {
+      "defaultValue": true,
+      "help": "Salve esta seção uma vez p/ valer.",
+      "key": "mensagem_voz_ativa",
+      "label": "Falar a mensagem do administrador (voz)",
+      "section": "Chamadas do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "todos_tv",
+      "help": "Mesmo campo das Configurações do PDV.",
+      "key": "chamada_cliente_destino",
+      "label": "TV da chamada de clientes",
+      "options": [
+        {
+          "label": "Todas as TVs",
+          "value": "todos_tv"
+        }
+      ],
+      "optionsFrom": {
+        "fonte": "comunicacao/destinos_chamada_cliente",
+        "labelTemplate": "{rotulo}",
+        "lista": "opcoes",
+        "valueField": "valor"
+      },
+      "section": "TV de chamada de cliente",
+      "type": "select",
+      "valuePattern": "todos_tv|grupo:[1-9][0-9]*|dispositivo:[1-9][0-9]*"
+    },
+    {
+      "key": "solicitacao_destino_tipo",
+      "label": "Destino do supervisor",
+      "type": "select",
+      "defaultValue": "padrao",
+      "section": "Chamada de supervisor",
+      "help": "“Segue a TV do cliente” mostra só aviso neutro lá.",
+      "options": [
+        {
+          "label": "Segue a TV do cliente (aviso neutro)",
+          "value": "padrao"
+        },
+        {
+          "label": "Todas as TVs",
+          "value": "todos_tv"
+        },
+        {
+          "label": "TVs e caixas PDV",
+          "value": "todos"
+        },
+        {
+          "label": "Um grupo (id abaixo)",
+          "value": "grupo"
+        },
+        {
+          "label": "Um dispositivo (id abaixo)",
+          "value": "dispositivo"
+        }
+      ]
+    },
+    {
+      "key": "solicitacao_destino_id",
+      "label": "Id do grupo/dispositivo do supervisor",
+      "type": "number",
+      "defaultValue": 0,
+      "section": "Chamada de supervisor",
+      "help": "Só p/ destino grupo/dispositivo."
+    },
+    {
+      "key": "solicitacao_som",
+      "label": "Som do supervisor",
+      "type": "select",
+      "defaultValue": "campainha",
+      "section": "Chamada de supervisor",
+      "options": [
+        {
+          "label": "Campainha",
+          "value": "campainha"
+        },
+        {
+          "label": "Sino",
+          "value": "sino"
+        },
+        {
+          "label": "Alerta",
+          "value": "alerta"
+        },
+        {
+          "label": "Suave",
+          "value": "suave"
+        },
+        {
+          "label": "Sem som",
+          "value": "nenhum"
+        }
+      ],
+      "help": "Ouça em “Ouvir os sons” abaixo."
+    },
+    {
+      "key": "solicitacao_volume",
+      "label": "Volume do supervisor (%)",
+      "type": "number",
+      "defaultValue": 80,
+      "section": "Chamada de supervisor",
+      "help": "0 a 100."
+    },
+    {
+      "key": "solicitacao_duracao_segundos",
+      "label": "Fila do supervisor na tela (segundos)",
+      "type": "number",
+      "defaultValue": 60,
+      "section": "Chamada de supervisor"
+    },
+    {
+      "key": "solicitacao_expira_segundos",
+      "label": "Expirar solicitação (segundos)",
+      "type": "number",
+      "defaultValue": 900,
+      "section": "Chamada de supervisor"
+    },
+    {
+      "key": "solicitacao_repetir",
+      "label": "Repetir som do supervisor",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Chamada de supervisor"
+    },
+    {
+      "key": "solicitacao_voz_ativa",
+      "label": "Falar a solicitação (voz)",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Chamada de supervisor",
+      "help": "Na TV do cliente, fala só o aviso neutro."
+    },
+    {
+      "key": "solicitacao_voz_velocidade",
+      "label": "Velocidade da voz do supervisor",
+      "type": "number",
+      "defaultValue": 1,
+      "section": "Chamada de supervisor",
+      "help": "0,5 a 2."
+    },
+    {
+      "key": "solicitacao_voz_repetir",
+      "label": "Vezes que fala (supervisor)",
+      "type": "number",
+      "defaultValue": 1,
+      "section": "Chamada de supervisor",
+      "help": "1 a 5."
+    },
+    {
+      "key": "solicitacao_voz_nome",
+      "label": "Nome da voz (supervisor)",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Chamada de supervisor",
+      "help": "Vazio usa a melhor voz pt-BR da TV."
+    }
+  ],
+  "dbMigrations": [
+    {
+      "purpose": "Playlists com fundo, destino e agenda (criada pelo backend do Painel, prefixo configurável)",
+      "table": "app_tv_playlists"
+    },
+    {
+      "purpose": "Itens da playlist: imagem|video|texto|relogio|promocao (criada pelo backend do Painel)",
+      "table": "app_tv_itens"
+    },
+    {
+      "purpose": "Registro de exibições (playlist/campanha/dispositivo/IP) da TV e do protetor do PDV p/ relatórios (criada pelo backend do Painel; colunas novas por migração idempotente)",
+      "table": "app_tv_exibicoes"
+    },
+    {
+      "purpose": "Grupos de dispositivos de exibição (criada pelo backend do Painel)",
+      "table": "app_tv_grupos"
+    },
+    {
+      "purpose": "Campanhas com vigência/prioridade/agenda/fundo (criada pelo backend do Painel)",
+      "table": "app_tv_campanhas"
+    },
+    {
+      "purpose": "Itens de campanha imagem|video|texto|relogio|promocao (criada pelo backend do Painel)",
+      "table": "app_tv_campanha_itens"
+    },
+    {
+      "purpose": "Dispositivos: código público, PIN/token/vínculo só como hash, presença/IP/localização (criada pelo backend do Painel)",
+      "table": "app_tv_dispositivos"
+    },
+    {
+      "purpose": "Vínculo campanha x dispositivo (criada pelo backend do Painel)",
+      "table": "app_tv_campanha_dispositivos"
+    },
+    {
+      "purpose": "Vínculo campanha x grupo (criada pelo backend do Painel)",
+      "table": "app_tv_campanha_grupos"
+    },
+    {
+      "purpose": "Acessos/vínculos/falhas/revogações com IP e geolocalização declarada (criada pelo backend do Painel)",
+      "table": "app_tv_acessos"
+    },
+    {
+      "purpose": "Biblioteca de mídia da TV: uploads e imagens do editor (criada pelo backend do Painel)",
+      "table": "app_tv_midia"
+    },
+    {
+      "purpose": "Layouts de exibicao com blocos arrastaveis principal|barra|texto|logo|relogio|clima|preco; layout_id em campanhas/grupos/dispositivos (criada pelo backend do Painel)",
+      "table": "app_tv_layouts"
+    },
+    {
+      "purpose": "Cache do clima via servidor (Open-Meteo, 15 min) p/ barra/bloco de clima dos layouts (criada pelo backend do Painel)",
+      "table": "app_tv_cache"
+    }
+  ],
+  "description": "Campanhas, mensagem rápida, avisos do PDV, dispositivos, grupos, playlists, mídia e relatórios.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "monitor",
+    "label": "TV Corporativa",
+    "permission": "pmTvAdmin",
+    "route": "tv_corporativa"
+  },
+  "files": [
+    "application/controllers/Tv_corporativa.php",
+    "application/controllers/Tv.php",
+    "application/controllers/Tv_exibir.php",
+    "application/views/tv_corporativa/tv_corporativa.php",
+    "application/views/tv_corporativa/tv_corporativa_tela.php",
+    "application/views/tv_corporativa/tv_corporativa_relatorios.php",
+    "application/views/tv_corporativa/tv_corporativa_exibir.php",
+    "assets/css/pm_tv_corporativa.css",
+    "assets/js/pm_tv_corporativa.js",
+    "assets/js/pm_tv_exibicao.js",
+    "assets/css/pm_tv_editor.css",
+    "assets/js/pm_tv_editor.js",
+    "tv/index.php",
+    "tv/.htaccess"
+  ],
+  "license": "MIT",
+  "maposRoute": "tv_corporativa",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-tv-corporativa",
+  "name": "TV Corporativa",
+  "panelSpecVersion": "2.0",
+  "permissions": [
+    {
+      "code": "pmTvAdmin",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Administrar a TV Corporativa.",
+      "label": "TV Corporativa — administração"
+    },
+    {
+      "code": "pmTvExibir",
+      "defaultProfiles": [
+        "todos"
+      ],
+      "description": "Abrir a tela logada da TV.",
+      "label": "TV Corporativa — exibição"
+    },
+    {
+      "code": "pmTvMensagens",
+      "seedFrom": "pmTvAdmin",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Enviar mensagens e ver chamadas.",
+      "label": "TV Corporativa — Mensagens e Chamadas"
+    }
+  ],
+  "reports": [
+    {
+      "descricao": "Exibições da TV Corporativa.",
+      "fonte": "tv/relatorios",
+      "id": "tv-exibicoes",
+      "rota": "tv_corporativa/relatorios",
+      "titulo": "Exibições da TV Corporativa",
+      "permissao": "pmTvAdmin"
+    },
+    {
+      "descricao": "Mensagens e Chamadas da TV Corporativa.",
+      "fonte": "comunicacao/historico",
+      "id": "tv-mensagens-chamadas",
+      "rota": "tv_corporativa/relatorios",
+      "titulo": "Mensagens e Chamadas da TV Corporativa",
+      "permissao": "pmTvAdmin"
+    }
+  ],
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.1.1",
+  "slug": "mapos-tv-corporativa",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1",
+  "ajuda": {
+    "objetivo": "Campanhas (conteúdo), Mensagem rápida e Avisos do PDV primeiro; aparelhos em Dispositivos. Layout editável na aba Layout, dentro do modelo principal + lateral + rodapé.",
+    "secoes": [
+      {
+        "titulo": "Uso básico",
+        "itens": [
+          "Campanhas: só conteúdo e destino (todos, grupo ou dispositivo) + itens. Aparelhos ficam em Dispositivos.",
+          "Mensagem rápida: escreva, escolha o destino e envie; título/som/tempo ficam em Opções.",
+          "Avisos do PDV: chamadas do caixa (cliente, supervisor, emergência), diagnóstico de entrega, voz da TV e histórico.",
+          "Dispositivos: Inserir com o código de 6 dígitos da TV (ou QR), ver o que a TV exibe, PIN/QR e revogar.",
+          "Mídia: biblioteca reutilizável e imagem padrão. Layout: arraste widgets entre área principal, lateral e rodapé com prévia em tempo real."
+        ]
+      },
+      {
+        "itens": [
+          "Administração: campanhas/itens, dispositivos, grupos, mensagens e chamadas, relatórios.",
+          "Exibição (/tv): tela cheia da programação; sem botão de ajuda (tela pública).",
+          "Acesso só-TV por PIN/QR e protetor de tela/fundo do PDV configuráveis."
+        ],
+        "titulo": "Telas"
+      },
+      {
+        "itens": [
+          "Cliente (F12 de novo no PDV): TV de chamada de cliente, tela/voz educadas, sem motivo interno.",
+          "Supervisor (1–6): tela de supervisão discreta; destino na TV de cliente vira tela neutra.",
+          "Emergência (E): destaque na supervisão + aviso aos caixas/Retaguarda."
+        ],
+        "titulo": "Chamadas do caixa"
+      },
+      {
+        "itens": [
+          "Manutenção, estoque baixo, OS atrasadas e lançamentos vencidos, só contagens.",
+          "Destino próprio configurável; na TV de cliente o aviso é genérico.",
+          "A base não tem caixa de notificações: o Painel deriva os avisos."
+        ],
+        "titulo": "Notificações do sistema"
+      },
+      {
+        "itens": [
+          "Som/voz dependem do aparelho e da liberação de áudio do navegador (botão Ativar som e voz).",
+          "Voz do supervisor vem desligada por discrição.",
+          "Histórico distingue cliente, supervisor, emergência, sistema e administrador."
+        ],
+        "titulo": "Limites"
+      },
+      {
+        "titulo": "Biblioteca de mídia e imagem padrão",
+        "itens": [
+          "Toda imagem pode ser importada (arquivo até 15 MB), colada por URL (prefira https) ou reaproveitada da biblioteca: botão Biblioteca ao lado de cada campo de imagem (campanha, item, fundo e imagem padrão), com busca e miniaturas.",
+          "URL usada em item/fundo entra automaticamente na biblioteca; importar a mesma imagem de novo reaproveita o arquivo.",
+          "Imagem padrão (Mídia/Editor ou Extras → Configurações): sem mídia para exibir, a TV/protetor/fundo mostram ela em vez de tela vazia."
+        ]
+      }
+    ]
+  },
+  "centralPreview": [
+    {
+      "section": "Chamadas do caixa",
+      "label": "Ouvir os sons — chamada e mensagem",
+      "description": "Toque cada som (sino, campainha, alerta, suave) antes de escolher, com o volume do campo acima (mesmo antes de salvar). É o mesmo som gerado na TV; o volume final depende também do aparelho dela. Ouvir não altera a escolha.",
+      "assetJs": "assets/js/pm_tv_corporativa.js",
+      "assetCss": "assets/css/pm_tv_corporativa.css",
+      "containerId": "pm-tv-som-demo-chamada",
+      "rootId": "pm-tv-app",
+      "rootClass": "pm-tv-central-som",
+      "data": {
+        "pagina": "central-som",
+        "contexto": "chamada"
+      }
+    },
+    {
+      "section": "Chamada de supervisor",
+      "label": "Ouvir os sons — supervisor",
+      "description": "Toque cada som (sino, campainha, alerta, suave) antes de escolher, com o volume do campo acima (mesmo antes de salvar). É o mesmo som gerado na tela de supervisão; o volume final depende também do aparelho. Ouvir não altera a escolha.",
+      "assetJs": "assets/js/pm_tv_corporativa.js",
+      "assetCss": "assets/css/pm_tv_corporativa.css",
+      "containerId": "pm-tv-som-demo-supervisor",
+      "rootId": "pm-tv-app",
+      "rootClass": "pm-tv-central-som",
+      "data": {
+        "pagina": "central-som",
+        "contexto": "supervisor"
+      }
+    },
+    {
+      "section": "Chamadas do caixa",
+      "label": "Demonstração da voz — chamada e mensagem",
+      "description": "Ouça como a frase será dita, com a voz, a velocidade e o volume dos campos acima (mesmo antes de salvar). Frase de exemplo editável; a voz é a deste navegador/aparelho — a TV pode ter outra instalada.",
+      "assetJs": "assets/js/pm_tv_corporativa.js",
+      "assetCss": "assets/css/pm_tv_corporativa.css",
+      "containerId": "pm-tv-voz-demo-chamada",
+      "rootId": "pm-tv-app",
+      "rootClass": "pm-tv-central-voz",
+      "data": {
+        "pagina": "central-voz",
+        "contexto": "chamada"
+      }
+    },
+    {
+      "section": "Chamada de supervisor",
+      "label": "Demonstração da voz — supervisor",
+      "description": "Ouça como a frase será dita, com a voz, a velocidade e o volume dos campos acima (mesmo antes de salvar). Frase de exemplo editável; a voz é a deste navegador/aparelho — a TV pode ter outra instalada.",
+      "assetJs": "assets/js/pm_tv_corporativa.js",
+      "assetCss": "assets/css/pm_tv_corporativa.css",
+      "containerId": "pm-tv-voz-demo-supervisor",
+      "rootId": "pm-tv-app",
+      "rootClass": "pm-tv-central-voz",
+      "data": {
+        "pagina": "central-voz",
+        "contexto": "supervisor"
+      }
+    }
+  ]
+}

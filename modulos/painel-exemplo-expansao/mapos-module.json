@@ -1,0 +1,53 @@
+{
+  "apiScopes": [
+    "read:status",
+    "read:installations",
+    "read:modules",
+    "read:credits"
+  ],
+  "author": "Edgar Meireles",
+  "category": "Expansão do Painel",
+  "configSchema": [
+    {
+      "defaultValue": "Olá da expansão de exemplo!",
+      "help": "Texto mostrado no topo da tela da expansão.",
+      "key": "mensagem",
+      "label": "Mensagem exibida no topo",
+      "section": "Geral",
+      "type": "text"
+    },
+    {
+      "defaultValue": true,
+      "help": "Exibe o saldo de créditos por empresa (escopo read:credits).",
+      "key": "mostrar_creditos",
+      "label": "Mostrar saldos de créditos",
+      "section": "Geral",
+      "type": "boolean"
+    }
+  ],
+  "description": "Expansão mínima do Painel: mostra instalações, módulos e saúde do Painel pela API de conexão (ponte postMessage, escopos declarados). Serve de modelo para criar uma expansão do Painel do zero.",
+  "license": "MIT",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.5.0",
+  "moduleId": "pm.expansao.painel-exemplo-expansao",
+  "name": "Status do Painel (exemplo de expansão)",
+  "painelScreens": [
+    {
+      "file": "screens/main.html",
+      "icon": "bx-pulse",
+      "id": "main",
+      "title": "Status"
+    }
+  ],
+  "permissions": {
+    "panelRole": "admin"
+  },
+  "requiredCapabilities": [
+    "painel_expansions",
+    "connection_api"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "painel-exemplo-expansao",
+  "target": "painel",
+  "version": "1.0.1"
+}

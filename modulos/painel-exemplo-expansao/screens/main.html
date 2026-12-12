@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status do Painel</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:20px;color:#1f262d;background:#fff}
+  h1{font-size:20px;margin:0 0 4px} .sub{color:#64748b;font-size:13px;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+  .card{border:1px solid #dfe4ea;border-radius:10px;padding:14px;min-width:0;overflow-wrap:anywhere}
+  .card h2{font-size:14px;margin:0 0 8px} .big{font-size:26px;font-weight:700}
+  table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:5px 4px;border-bottom:1px solid #eef1f4;text-align:left}
+  .err{color:#b91c1c} .muted{color:#64748b} button{background:#1b5e3f;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1 id="titulo">Status do Painel</h1>
+<p class="sub" id="mensagem">Carregando pela API de conexão…</p>
+<button id="atualizar" type="button">Atualizar</button>
+<p class="err" id="erro" role="alert"></p>
+<div class="grid" style="margin-top:16px">
+  <section class="card"><h2>Saúde</h2><div id="saude" class="muted">—</div></section>
+  <section class="card"><h2>Instalações</h2><div id="instalacoes" class="muted">—</div></section>
+  <section class="card"><h2>Módulos</h2><div id="modulos" class="muted">—</div></section>
+  <section class="card" id="card-creditos"><h2>Créditos por empresa</h2><div id="creditos" class="muted">—</div></section>
+</div>
+
+<script>
+// Ponte com o Painel: a tela roda em iframe sandboxed, sem acesso a
+// cookies/DOM do Painel. Pede a rota por postMessage e recebe o JSON
+// da API de conexão (escopos declarados no manifesto).
+var seq = 0, pending = {};
+function pmApi(route, query) {
+  return new Promise(function (resolve, reject) {
+    var id = ++seq;
+    pending[id] = { resolve: resolve, reject: reject };
+    parent.postMessage({ pmApi: { id: id, route: route, query: query || {} } }, '*');
+    setTimeout(function () {
+      if (pending[id]) { delete pending[id]; reject(new Error('Tempo esgotado aguardando o Painel.')); }
+    }, 15000);
+  });
+}
+window.addEventListener('message', function (event) {
+  var msg = event.data || {};
+  if (!msg.pmApiResult || !pending[msg.pmApiResult.id]) return;
+  var p = pending[msg.pmApiResult.id];
+  delete pending[msg.pmApiResult.id];
+  var data = msg.pmApiResult.data || {};
+  if (data.ok) p.resolve(data.data || {});
+  else p.reject(new Error((data.error && data.error.message) || 'Erro na API de conexão.'));
+});
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function brl(cents) {
+  return 'R$ ' + (Number(cents || 0) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+}
+async function carregar() {
+  document.getElementById('erro').textContent = '';
+  try {
+    var cfg = await pmApi('expansion/config');
+    var config = cfg.config || {};
+    if (config.mensagem) document.getElementById('mensagem').textContent = config.mensagem;
+    var mostrarCreditos = String(config.mostrar_creditos) !== '0' && config.mostrar_creditos !== false;
+    document.getElementById('card-creditos').style.display = mostrarCreditos ? '' : 'none';
+
+    var status = await pmApi('status');
+    document.getElementById('saude').innerHTML =
+      '<div class="big">v' + esc(status.panelVersion) + '</div>' +
+      '<div>PHP ' + esc(status.phpVersion) + ' · financeiro ' +
+      (status.financialControlEnabled ? 'ligado' : 'desligado') + '</div>' +
+      (status.billingOverdueWarning ? '<div class="err">' + esc(status.billingOverdueWarning.message) + '</div>' : '') +
+      (status.creditLowBalanceWarning ? '<div class="err">' + esc(status.creditLowBalanceWarning.message) + '</div>' : '');
+
+    var inst = await pmApi('installations');
+    document.getElementById('instalacoes').innerHTML =
+      '<div class="big">' + (inst.installations || []).length + '</div>' +
+      (inst.installations || []).map(function (i) {
+        return '<div>' + esc(i.name) + ' <span class="muted">(' + esc(i.base_type) + ' v' + esc(i.mapos_version) + ')</span></div>';
+      }).join('');
+
+    var mods = await pmApi('modules');
+    document.getElementById('modulos').innerHTML =
+      '<div class="big">' + (mods.modules || []).length + '</div>' +
+      (mods.modules || []).slice(0, 12).map(function (m) {
+        return '<div>' + esc(m.name) + ' <span class="muted">v' + esc(m.version) + ' · ' + esc(m.target) + '</span></div>';
+      }).join('');
+
+    if (mostrarCreditos) {
+      try {
+        var credits = await pmApi('credits/balances');
+        document.getElementById('creditos').innerHTML =
+          (credits.balances || []).map(function (b) {
+            return '<div>' + esc(b.installation_name) + ': <strong>' + brl(b.balance_cents) + '</strong></div>';
+          }).join('') || 'Sem empresas.';
+      } catch (e) {
+        document.getElementById('creditos').textContent = 'Indisponível: ' + e.message;
+      }
+    }
+  } catch (e) {
+    document.getElementById('erro').textContent = e.message;
+    document.getElementById('mensagem').textContent = 'Não foi possível carregar.';
+  }
+}
+document.getElementById('atualizar').addEventListener('click', carregar);
+carregar();
+</script>
+</body>
+</html>

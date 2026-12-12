@@ -1,0 +1,82 @@
+/* PAINEL Master — TV Corporativa · Editor de imagens (tipo Paint)
+ * Canvas puro, sem biblioteca externa (CSP da base: sem CDN, sem
+ * script inline, sem style=). Arquivo externo versionado (?v=),
+ * escopo #pm-tv-app .pm-paint-*, tema da base via --mapos-* com
+ * fallback (variáveis --pm-* já definidas pelo CSS principal).
+ * Layout contido, sem sobreposição: grade com minmax(0,1fr),
+ * palco com rolagem própria no zoom, PC e celular.
+ * Autor: Edgar Meireles · Licença MIT.
+ */
+#pm-tv-app .pm-paint { display:grid; gap:12px; min-width:0; }
+#pm-tv-app .pm-paint-barra { display:flex; flex-wrap:wrap; gap:6px; align-items:center;
+  padding:10px; border:1px solid var(--pm-border); border-radius:14px; background:var(--pm-subtle); }
+#pm-tv-app .pm-paint-barra .pm-paint-sep { width:1px; align-self:stretch; background:var(--pm-border); margin:2px 4px; }
+#pm-tv-app .pm-paint-ferramenta { display:inline-flex; align-items:center; gap:6px; padding:8px 11px;
+  border:1px solid var(--pm-input-border); border-radius:10px; background:var(--pm-input-bg);
+  color:var(--pm-text); font:inherit; font-size:13px; font-weight:600; cursor:pointer; line-height:1.15; }
+#pm-tv-app .pm-paint-ferramenta:hover { background:var(--pm-subtle); }
+#pm-tv-app .pm-paint-ferramenta[aria-pressed="true"] { background:var(--pm-primary);
+  border-color:var(--mapos-border,#e5e7eb); color:var(--pm-on-primary); }
+#pm-tv-app .pm-paint-ferramenta:disabled { opacity:.45; cursor:not-allowed; }
+#pm-tv-app .pm-paint-zoom { width:auto; min-width:118px; padding:8px 10px; font-size:14px; }
+#pm-tv-app .pm-paint-grade { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:16px; align-items:start; }
+#pm-tv-app .pm-paint-palco-wrap { min-width:0; display:grid; gap:10px; }
+#pm-tv-app .pm-paint-palco { overflow:auto; max-height:78dvh; border:1px solid var(--pm-border);
+  border-radius:14px; padding:10px;
+  background:repeating-conic-gradient(#d8d8e2 0 25%,#f4f4f8 0 50%) 0 0/24px 24px; }
+#pm-tv-app canvas.pm-paint-canvas { display:block; width:100%; height:auto; max-width:none;
+  touch-action:none; background:transparent; box-shadow:0 4px 18px rgba(31,22,51,.22); }
+#pm-tv-app canvas.pm-paint-canvas[data-ferramenta="mover"] { cursor:move; }
+#pm-tv-app canvas.pm-paint-canvas[data-ferramenta="pincel"],
+#pm-tv-app canvas.pm-paint-canvas[data-ferramenta="borracha"],
+#pm-tv-app canvas.pm-paint-canvas[data-ferramenta="forma"] { cursor:crosshair; }
+#pm-tv-app canvas.pm-paint-canvas[data-ferramenta="texto"] { cursor:text; }
+#pm-tv-app canvas.pm-paint-canvas[data-ferramenta="preenchimento"],
+#pm-tv-app canvas.pm-paint-canvas[data-ferramenta="conta-gotas"] { cursor:pointer; }
+#pm-tv-app .pm-paint-lado { display:grid; gap:12px; min-width:0; }
+#pm-tv-app .pm-paint-grupo { border:1px solid var(--pm-border); border-radius:14px; padding:12px;
+  background:var(--pm-subtle); display:grid; gap:8px; min-width:0; }
+#pm-tv-app .pm-paint-grupo h4 { margin:0; font-size:15px; overflow-wrap:anywhere; }
+#pm-tv-app .pm-paint-botoes { display:flex; flex-wrap:wrap; gap:6px; }
+#pm-tv-app .pm-paint-modelos { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:6px; }
+#pm-tv-app .pm-paint-modelo { padding:10px 8px; border:1px solid var(--pm-input-border); border-radius:10px;
+  background:var(--pm-input-bg); color:var(--pm-text); font:inherit; font-size:13px; font-weight:600;
+  cursor:pointer; text-align:left; overflow-wrap:anywhere; }
+#pm-tv-app .pm-paint-modelo:hover { border-color:var(--mapos-border,#e5e7eb); }
+#pm-tv-app .pm-paint-modelo small { display:block; font-weight:400; color:var(--pm-muted); margin-top:2px; }
+#pm-tv-app .pm-paint-paleta { display:flex; flex-wrap:wrap; gap:5px; }
+#pm-tv-app .pm-paint-cor-rapida { width:30px; height:30px; padding:0; border:2px solid var(--pm-border);
+  border-radius:8px; cursor:pointer; }
+#pm-tv-app .pm-paint-cor-rapida:hover { border-color:var(--mapos-border,#e5e7eb); }
+#pm-tv-app .pm-paint-cores { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+#pm-tv-app .pm-paint-inline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#pm-tv-app .pm-paint-inline label { margin:0; }
+#pm-tv-app .pm-paint-toggle { display:inline-flex; align-items:center; gap:6px; padding:8px 11px;
+  border:1px solid var(--pm-input-border); border-radius:10px; background:var(--pm-input-bg);
+  color:var(--pm-text); font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+#pm-tv-app .pm-paint-toggle[aria-pressed="true"] { background:var(--pm-primary);
+  border-color:var(--mapos-border,#e5e7eb); color:var(--pm-on-primary); }
+#pm-tv-app .pm-paint-camadas { display:grid; gap:6px; max-height:320px; overflow:auto; }
+#pm-tv-app .pm-paint-camada { display:flex; align-items:center; gap:6px; min-width:0;
+  border:1px solid var(--pm-border); border-radius:10px; padding:6px 8px; background:var(--pm-card); }
+#pm-tv-app .pm-paint-camada.sel { border-color:var(--mapos-border,#e5e7eb); box-shadow:0 0 0 1px var(--pm-primary); }
+#pm-tv-app .pm-paint-camada-nome { flex:1 1 auto; min-width:0; text-align:left; background:none;
+  border:none; color:var(--pm-text); font:inherit; font-size:13px; font-weight:600; cursor:pointer;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 2px; }
+#pm-tv-app .pm-paint-camada.oculta .pm-paint-camada-nome { opacity:.5; text-decoration:line-through; }
+#pm-tv-app .pm-paint-mini { flex:0 0 auto; width:34px; height:34px; padding:0; display:inline-flex;
+  align-items:center; justify-content:center; border:1px solid var(--pm-input-border);
+  border-radius:8px; background:var(--pm-input-bg); color:var(--pm-text); font:inherit;
+  font-size:14px; cursor:pointer; }
+#pm-tv-app .pm-paint-mini:disabled { opacity:.4; cursor:not-allowed; }
+#pm-tv-app .pm-paint-status { font-size:13px; color:var(--pm-muted); overflow-wrap:anywhere; min-height:18px; }
+#pm-tv-app .pm-paint-salvo img { max-width:100%; height:auto; border-radius:10px;
+  border:1px solid var(--pm-border); display:block; margin-bottom:8px; }
+#pm-tv-app .pm-paint-atalhos { font-size:12px; color:var(--pm-muted); line-height:1.5; overflow-wrap:anywhere; }
+@media (max-width:900px) {
+  #pm-tv-app .pm-paint-grade { grid-template-columns:minmax(0,1fr); }
+  #pm-tv-app .pm-paint-palco { max-height:62dvh; }
+  #pm-tv-app .pm-paint-ferramenta, #pm-tv-app .pm-paint-toggle { min-height:44px; }
+  #pm-tv-app .pm-paint-mini { width:40px; height:40px; }
+  #pm-tv-app .pm-paint-cor-rapida { width:36px; height:36px; }
+}

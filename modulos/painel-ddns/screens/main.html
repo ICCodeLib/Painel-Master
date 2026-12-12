@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDNS</title>
+<style>
+  /* Tema do Painel (claro/escuro pelo sistema), sem visual paralelo. */
+  :root{color-scheme:light dark;--bg:#f4f6f8;--surface:#fff;--text:#1f262d;--muted:#5b6672;--border:#d9dee4;--accent:#2563eb}
+  @media(prefers-color-scheme:dark){:root{--bg:#141a21;--surface:#1e2430;--text:#e8edf4;--muted:#9aa7b4;--border:#333d4a;--accent:#6ea8fe}}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:20px;color:var(--text);background:var(--bg);min-height:100vh;display:flex;flex-direction:column}
+  main{flex:1;width:100%;max-width:760px;margin:0 auto}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}
+  h1{font-size:20px;margin:0 0 6px} h2{font-size:15px;margin:0 0 8px}
+  p,li{font-size:14px;line-height:1.55} .muted{color:var(--muted)}
+  code{overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:1px 5px}
+  a{color:var(--accent)}
+  footer{max-width:760px;margin:18px auto 0;width:100%;text-align:center;font-size:12px;color:var(--muted)}
+  @media(max-width:640px){body{padding:12px}.card{padding:14px}}
+</style>
+</head>
+<body>
+<main data-pm-tutorial-tela="ddns">
+  <div class="card" data-pm-tour="ddns-novo">
+    <h1>DDNS</h1>
+    <p>Os lugares ficam no menu <strong>DDNS</strong> do Painel (só administrador). Lá você cria cada lugar, copia a chave do card e pega a URL para o roteador.</p>
+    <ol>
+      <li>Crie o lugar: nome e domínio.</li>
+      <li>A chave fica no card do lugar, pronta para copiar (só administrador vê).</li>
+      <li>No TP-Link ER605, em Custom DDNS, cole a URL modelo do lugar. Usuário é o domínio, senha é a chave.</li>
+      <li>Confira IP atual e última atualização na tela do lugar.</li>
+    </ol>
+  </div>
+  <div class="card" data-pm-tour="ddns-lista">
+    <h2>URL modelo do roteador</h2>
+    <p><code>https://seu-painel/index.php?api=ddns&amp;username=[USERNAME]&amp;password=[PASSWORD]&amp;domain=[DOMAIN]&amp;ip=[IP]</code></p>
+    <p class="muted">A URL de cada lugar, já com domínio e chave, fica no card dele na tela DDNS do Painel.</p>
+  </div>
+  <div class="card" data-pm-tour="ddns-alerta">
+    <h2>Alerta de lugar parado</h2>
+    <p>Lugar ativo sem atualizar há mais que o limite configurado (padrão 24 horas) aparece com alerta na tela. TTL padrão, horas do alerta e destino padrão de lugar novo ficam nas Configurações da tela DDNS.</p>
+  </div>
+</main>
+<footer>Integração extra via Painel Master · DDNS · © Painel Master · <a href="https://github.com/ICCodeLib/-Map-OS---Painel-Extra" target="_blank" rel="noopener">GitHub</a></footer>
+</body>
+</html>
