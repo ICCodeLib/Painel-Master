@@ -1,0 +1,309 @@
+{
+  "schemaVersion": "2.0.1",
+  "panelSpecVersion": "2.0",
+  "minPanelVersion": "1.0.1",
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "moduleId": "pm.mod.mapos-pedidos-trocas",
+  "slug": "mapos-pedidos-trocas",
+  "name": "Pedidos, Insumos & Trocas",
+  "version": "1.0.1",
+  "description": "Pedidos do cliente/estoque e trocas do cliente, com conversão em venda/OS.",
+  "category": "Gestão Comercial",
+  "author": "Edgar Meireles",
+  "license": "MIT",
+  "minMaposVersion": "4.40.0",
+  "maxMaposVersion": "6.9.9",
+  "maposRoute": "pedidos",
+  "targetArea": "Menu Extras",
+  "extraMenu": {
+    "group": "Extras",
+    "label": "Pedidos & Trocas",
+    "route": "pedidos",
+    "icon": "shopping-cart",
+    "permission": "pmPedidos"
+  },
+  "configSchema": [
+    {
+      "key": "defaultOrderStatus",
+      "label": "Status inicial de novos pedidos",
+      "type": "select",
+      "defaultValue": "Aberto",
+      "options": [
+        {
+          "label": "Aberto",
+          "value": "Aberto"
+        },
+        {
+          "label": "Em Cotação",
+          "value": "Em Cotacao"
+        },
+        {
+          "label": "Aprovado",
+          "value": "Aprovado"
+        }
+      ],
+      "section": "Pedidos"
+    },
+    {
+      "key": "autoReturnExchangeStock",
+      "label": "Retorno ao estoque nas trocas",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Trocas"
+    },
+    {
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Relatórios",
+      "help": "Ligado: só na área central de relatórios."
+    }
+  ],
+  "reports": [
+    {
+      "id": "pedidos-trocas",
+      "titulo": "Pedidos e trocas",
+      "descricao": "Pedidos e trocas do período.",
+      "rota": "pedidos/relatorios",
+      "fonte": "pedidos/relatorios",
+      "permissao": "pmPedidosRelatorios"
+    }
+  ],
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "/index.php/pedidos",
+      "purpose": "Tela principal de Pedidos, Insumos e Trocas no MapOS"
+    },
+    {
+      "method": "POST",
+      "path": "/index.php/pedidos/importar_os",
+      "purpose": "Importa itens de uma OS para Pedido"
+    },
+    {
+      "method": "POST",
+      "path": "/index.php/pedidos/importar_venda",
+      "purpose": "Importa itens de uma Venda para Pedido"
+    },
+    {
+      "method": "POST",
+      "path": "/index.php/pedidos/registrar_troca",
+      "purpose": "Registra troca e aplica abatimento em Venda ou OS"
+    },
+    {
+      "method": "GET",
+      "path": "pedidos/relatorios",
+      "purpose": "Relatorios por tipo/status/dia, aprovacoes pendentes, trocas e faturados (via Painel: pedidos/relatorios)"
+    },
+    {
+      "method": "POST",
+      "path": "pedidos/converter_para_os",
+      "purpose": "Converte pedido em OS nova via Painel (pedidos/converter_os; conversão única)"
+    },
+    {
+      "method": "GET",
+      "path": "pedidos/imprimir",
+      "purpose": "Folha do pedido no padrão de documentos da base (dados via Painel: pedidos/imprimir, reserva pedidos/listar)"
+    },
+    {
+      "method": "GET",
+      "path": "pedidos/asset_js",
+      "purpose": "JS do modulo servido pela rota do controller (mesma origem, CSP script-src 'self'), sem depender de a hospedagem servir assets/ da base; view tambem carrega assets/js/pm_pedidos.js como reserva com guarda anti-dupla execucao (v3.0.3, padrao TV v2.1.1)"
+    },
+    {
+      "method": "GET",
+      "path": "pedidos/ajax_servicos",
+      "purpose": "Busca rápida de serviços p/ o item novo da troca (converter em OS), via Painel: pedidos/servicos"
+    },
+    {
+      "method": "GET",
+      "path": "pedidos/ajax_origem_itens",
+      "purpose": "Modal da troca: itens e serviços da venda/OS de origem p/ selecionar a devolução (qtd/valor editáveis), via Painel: trocas/origem_itens"
+    },
+    {
+      "method": "POST",
+      "path": "pedidos/creditar_troca",
+      "purpose": "Deixa o crédito de troca disponível como saldo de troca (separado do limite), via Painel: trocas/creditar_crediario"
+    },
+    {
+      "method": "POST",
+      "path": "pedidos/editar",
+      "purpose": "Editar pedido (travado se convertido/faturado/cancelado)"
+    },
+    {
+      "method": "POST",
+      "path": "pedidos/duplicar",
+      "purpose": "Duplicar pedido sem duplicar crédito de troca"
+    },
+    {
+      "method": "POST",
+      "path": "pedidos/cancelar",
+      "purpose": "Cancelar com motivo (trava financeiro/estoque/saldo)"
+    },
+    {
+      "method": "POST",
+      "path": "pedidos/receber",
+      "purpose": "Recebimento parcial/total de pedido de estoque com entrada no estoque"
+    },
+    {
+      "method": "GET",
+      "path": "pedidos/exportar",
+      "purpose": "Exportar lista filtrada CSV/XLS"
+    },
+    {
+      "method": "GET",
+      "path": "pedidos/historico",
+      "purpose": "Histórico de ações do pedido"
+    },
+    {
+      "method": "GET/POST",
+      "path": "trocas/foto",
+      "purpose": "Foto/estado/serial do item devolvido"
+    }
+  ],
+  "dbMigrations": [
+    {
+      "id": "001_app_pedidos_core",
+      "driver": "mysqli",
+      "tableName": "app_pedidos",
+      "description": "Cria tabelas app_pedidos, app_pedidos_itens e app_pedidos_trocas no banco MySQL do MapOS (prefixo configurável)",
+      "upSql": "CREATE TABLE IF NOT EXISTS `app_pedidos` (\n  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,\n  `codigo` VARCHAR(32) NOT NULL,\n  `tipo` VARCHAR(32) NOT NULL DEFAULT 'produto_novo',\n  `status` VARCHAR(32) NOT NULL DEFAULT 'Aberto',\n  `clientes_id` INT(11) NULL DEFAULT NULL,\n  `usuarios_id` INT(11) NULL DEFAULT NULL,\n  `origem_tipo` VARCHAR(20) NULL DEFAULT NULL,\n  `origem_id` INT(11) NULL DEFAULT NULL,\n  `destino_tipo` VARCHAR(20) NULL DEFAULT NULL,\n  `destino_id` INT(11) NULL DEFAULT NULL,\n  `valor_bruto` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  `valor_abatido` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  `valor_liquido` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  `observacoes` TEXT NULL,\n  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  KEY `idx_pedidos_cliente` (`clientes_id`),\n  KEY `idx_pedidos_status` (`status`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\nCREATE TABLE IF NOT EXISTS `app_pedidos_itens` (\n  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,\n  `pedido_id` INT UNSIGNED NOT NULL,\n  `produtos_id` INT(11) NULL DEFAULT NULL,\n  `categoria_item` VARCHAR(24) NOT NULL DEFAULT 'produto',\n  `descricao` VARCHAR(180) NOT NULL,\n  `quantidade` DECIMAL(10,2) NOT NULL DEFAULT 1.00,\n  `preco_custo` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  `preco_unitario` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  `subtotal` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  PRIMARY KEY (`id`),\n  KEY `idx_itens_pedido` (`pedido_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\nCREATE TABLE IF NOT EXISTS `app_pedidos_trocas` (\n  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,\n  `clientes_id` INT(11) NULL DEFAULT NULL,\n  `origem_tipo` VARCHAR(20) NOT NULL DEFAULT 'venda',\n  `origem_id` INT(11) NOT NULL DEFAULT 0,\n  `destino_tipo` VARCHAR(20) NULL DEFAULT NULL,\n  `destino_id` INT(11) NULL DEFAULT NULL,\n  `item_devolvido` VARCHAR(200) NOT NULL,\n  `produtos_id` INT(11) NULL DEFAULT NULL,\n  `retornar_estoque` TINYINT(1) NOT NULL DEFAULT 0,\n  `valor_pago_origem` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  `valor_credito` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n  `status` VARCHAR(24) NOT NULL DEFAULT 'disponivel',\n  `observacoes` TEXT NULL,\n  `usuarios_id` INT(11) NULL DEFAULT NULL,\n  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `applied_at` DATETIME NULL DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  KEY `idx_trocas_cliente` (`clientes_id`),\n  KEY `idx_trocas_status` (`status`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+      "downSql": "DROP TABLE IF EXISTS `app_pedidos_trocas`;\nDROP TABLE IF EXISTS `app_pedidos_itens`;\nDROP TABLE IF EXISTS `app_pedidos`;"
+    },
+    {
+      "id": "002_pedidos_aprovacao_trocas",
+      "driver": "mysqli",
+      "tableName": "app_bancada_os_importadas",
+      "description": "Tabelas/colunas de aprovação e trocas (o Core também garante via ensurePedidosBancadaSchema)",
+      "upSql": "CREATE TABLE IF NOT EXISTS `app_bancada_os_importadas` (`id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `os_id` INT NOT NULL, `usuarios_id` INT NOT NULL, `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (`id`), UNIQUE KEY `uq_bancada_os_usuario` (`os_id`,`usuarios_id`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+      "downSql": "DROP TABLE IF EXISTS `app_bancada_os_importadas`;"
+    }
+  ],
+  "codePatches": [
+    {
+      "id": "patch_permissao_rota_v6",
+      "patchType": "php_config",
+      "optional": true,
+      "targetFile": "application/config/permissions_map.php",
+      "anchor": "$config['permissions_map'] = [",
+      "insertedSnippet": "    'Pedidos' => ['index' => ['pmPedidos', 'cSistema'], 'asset_js' => ['pmPedidos', 'cSistema'], 'aba' => ['pmPedidos', 'cSistema'], 'salvar_pedido' => ['pmPedidosCriar', 'cSistema'], 'aprovar_pedido' => ['pmPedidosAprovar', 'cSistema'], 'atualizar_status' => ['pmPedidosEditar', 'cSistema'], 'excluir_pedido' => ['pmPedidosExcluir', 'cSistema'], 'editar_pedido' => ['pmPedidosEditar', 'cSistema'], 'duplicar_pedido' => ['pmPedidosCriar', 'cSistema'], 'cancelar_pedido' => ['pmPedidosEditar', 'cSistema'], 'receber_pedido' => ['pmPedidosEditar', 'cSistema'], 'exportar' => ['pmPedidosRelatorios', 'cSistema'], 'ajax_historico' => ['pmPedidos', 'cSistema'], 'troca_foto' => ['pmPedidos', 'cSistema'], 'importar_os' => ['pmPedidosCriar', 'cSistema'], 'importar_venda' => ['pmPedidosCriar', 'cSistema'], 'importar_para' => ['pmPedidosConverter', 'cSistema'], 'converter_para_venda' => ['pmPedidosConverter', 'cSistema'], 'verificar_faturamento' => ['pmPedidos', 'cSistema'], 'registrar_troca' => ['pmPedidosCriar', 'cSistema'], 'confirmar_troca_fornecedor' => ['pmPedidosEditar', 'cSistema'], 'aplicar_troca' => ['pmPedidosConverter', 'cSistema'], 'cadastrar_cliente_rapido' => ['pmPedidos', 'cSistema'], 'cadastrar_usuario_rapido' => ['pmPedidos', 'cSistema'], 'cadastrar_produto_rapido' => ['pmPedidos', 'cSistema'], 'importar_nfe_preview' => ['pmPedidos', 'cSistema'], 'importar_nfe_confirmar' => ['pmPedidos', 'cSistema'], 'ajax_clientes' => ['pmPedidos', 'cSistema'], 'ajax_produtos' => ['pmPedidos', 'cSistema'], 'ajax_ultimas_vendas' => ['pmPedidos', 'cSistema'], 'ajax_estado' => ['pmPedidos', 'cSistema'], 'converter_para_os' => ['pmPedidosConverter', 'cSistema'], 'imprimir' => ['pmPedidos', 'cSistema'], 'ajax_relatorios' => ['pmPedidosRelatorios', 'cSistema'], 'relatorios' => ['pmPedidosRelatorios', 'cSistema'], 'ajax_servicos' => ['pmPedidos', 'cSistema'], 'ajax_origem_itens' => ['pmPedidos', 'cSistema'], 'creditar_troca' => ['pmPedidosConverter', 'cSistema']],",
+      "description": "Registra as rotas do modulo no mapa de permissoes do MapOS v6, com permissao por acao (ver/criar/editar/aprovar/converter/excluir/relatorios) ou cSistema/admin."
+    }
+  ],
+  "files": [
+    "application/controllers/Pedidos.php",
+    "application/views/pedidos/pedidos.php",
+    "assets/css/pm_pedidos.css",
+    "assets/js/pm_pedidos.js",
+    "application/views/pedidos/pedidos_relatorios.php",
+    "application/views/pedidos/pedidos_imprimir.php"
+  ],
+  "minPhpVersion": "8.2.0",
+  "permissions": [
+    {
+      "code": "pmPedidos",
+      "label": "Pedidos & Trocas — ver",
+      "description": "Ver pedidos/trocas (ações têm permissões próprias).",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "tecnico",
+        "vendedor"
+      ]
+    },
+    {
+      "code": "pmPedidosCriar",
+      "seedFrom": "pmPedidos",
+      "label": "Pedidos — criar",
+      "description": "Criar pedido/troca, importar OS/venda/NF-e e cadastro rápido.",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "tecnico",
+        "vendedor"
+      ]
+    },
+    {
+      "code": "pmPedidosEditar",
+      "seedFrom": "pmPedidos",
+      "label": "Pedidos — editar/cancelar",
+      "description": "Editar, cancelar, receber estoque e mudar status.",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "vendedor"
+      ]
+    },
+    {
+      "code": "pmPedidosAprovar",
+      "seedFrom": "pmPedidos",
+      "label": "Pedidos — aprovar",
+      "description": "Aprovar pedido.",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ]
+    },
+    {
+      "code": "pmPedidosConverter",
+      "seedFrom": "pmPedidos",
+      "label": "Pedidos — converter",
+      "description": "Converter/importar para venda/OS e aplicar crédito da troca.",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "vendedor"
+      ]
+    },
+    {
+      "code": "pmPedidosExcluir",
+      "label": "Pedidos — excluir",
+      "description": "Excluir pedido (travado se convertido/faturado/com troca aplicada).",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmPedidosRelatorios",
+      "seedFrom": "pmPedidos",
+      "label": "Pedidos — relatórios/exportar",
+      "description": "Ver e exportar relatórios de pedidos/trocas.",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ]
+    }
+  ],
+  "ajuda": {
+    "objetivo": "Pedidos de insumos e trocas do cliente ligados a venda/OS, sempre via Painel. NF-e/XML e troca com fornecedor ficam no módulo Compras.",
+    "secoes": [
+      {
+        "titulo": "Telas/ações",
+        "itens": [
+          "Novo: escolha o tipo (Pedido do cliente, Troca do cliente, Pedido de estoque). Cliente é obrigatório no pedido/troca do cliente — busque por nome, documento ou telefone (setas + Enter) ou cadastre pelo modal + Novo cliente.",
+          "Origem venda/OS é opcional. Na troca do cliente, escolha o destino do crédito: abater na conversão ou crediário do cliente.",
+          "Na lista resumida (tipo, cliente, data, total e status), filtre por tipo ou busque; toque em Detalhes para abrir os dados completos, imprimir, aprovar, converter em venda ou OS (conversão única) ou importar para venda/OS existente.",
+          "NF-e/XML e troca/devolução com fornecedor não ficam mais em Pedidos: use o módulo Compras.",
+          "Financeiro: no Detalhes do registro veja líquido a faturar, crédito da troca (abater na conversão ou saldo no crediário), destino e faturamento. Converter cria a venda/OS aberta; lançamento/conta a receber só nasce ao faturar na base — depois use Verificar faturamento.",
+          "Trocas: selecione o produto e veja as últimas vendas dele (data, forma de pagamento e cliente) para vincular a venda de origem — ou gere a troca normalmente sem venda."
+        ]
+      },
+      {
+        "titulo": "Limites",
+        "itens": [
+          "Dados da base só pelo Painel (APIv2/tabelas próprias); últimas vendas são leitura agregada do Painel.",
+          "Observações do cadastro rápido vão para o pedido/troca (a base não guarda observação no cliente).",
+          "Crédito de troca em venda faturada segue a regra configurada."
+        ]
+      }
+    ]
+  }
+}

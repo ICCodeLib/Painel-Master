@@ -1,0 +1,209 @@
+{
+  "schemaVersion": "2.0.0",
+  "panelSpecVersion": "2.0",
+  "minPanelVersion": "1.0.1",
+  "moduleTier": "extra",
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "safe_patch_fallback",
+    "auto_backup_restore",
+    "module_console"
+  ],
+  "slug": "mapos-topbar-relogio",
+  "name": "Relógio & Previsão do Tempo — Barra Superior MapOS",
+  "version": "1.0.1",
+  "description": "Relógio e previsão do tempo na barra superior da base; preferências na central de configurações.",
+  "category": "Customizado",
+  "author": "Edgar Meireles",
+  "license": "MIT",
+  "maposRoute": "relogio_clima",
+  "extraMenu": false,
+  "targetArea": "Barra Superior (Tema MapOS)",
+  "compatibility": {
+    "maposMin": "4.30.0",
+    "maposMax": "6.x",
+    "panelMin": "1.0.1",
+    "apiVersion": "v2",
+    "databaseDriver": "mysqli"
+  },
+  "dependencies": [],
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "/api/docs/openapi.json",
+      "scope": "discovery",
+      "description": "Valida versão do MapOS antes de instalar o widget no topo.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "key": "timezone",
+      "label": "Fuso horário",
+      "type": "select",
+      "defaultValue": "America/Sao_Paulo",
+      "options": [
+        {
+          "label": "Brasília (America/Sao_Paulo)",
+          "value": "America/Sao_Paulo"
+        },
+        {
+          "label": "Manaus (America/Manaus)",
+          "value": "America/Manaus"
+        },
+        {
+          "label": "Cuiabá (America/Cuiaba)",
+          "value": "America/Cuiaba"
+        },
+        {
+          "label": "Rio Branco (America/Rio_Branco)",
+          "value": "America/Rio_Branco"
+        },
+        {
+          "label": "Lisboa (Europe/Lisbon)",
+          "value": "Europe/Lisbon"
+        }
+      ],
+      "section": "Relógio"
+    },
+    {
+      "key": "showSeconds",
+      "label": "Exibir segundos (HH:MM:SS)",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Relógio",
+      "help": "Desligado é o padrão (só hora e temperatura na barra). Ligue se quiser."
+    },
+    {
+      "key": "showDate",
+      "label": "Exibir dia da semana e data",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Relógio",
+      "help": "Desligado é o padrão (só hora e temperatura na barra). Ligue se quiser."
+    },
+    {
+      "key": "showWeather",
+      "label": "Exibir previsão do tempo",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Clima"
+    },
+    {
+      "key": "weatherRefreshMinutes",
+      "label": "Atualizar previsão a cada (minutos)",
+      "type": "number",
+      "defaultValue": 20,
+      "section": "Clima"
+    },
+    {
+      "key": "syncServerTime",
+      "label": "Sincronizar horário com o servidor",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Relógio"
+    },
+    {
+      "key": "defaultCity",
+      "label": "Cidade padrão",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Clima",
+      "help": "Se a localização pelo IP falhar."
+    },
+    {
+      "key": "defaultLat",
+      "label": "Latitude padrão",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Clima",
+      "help": "Ex.: -23.5505 (com a longitude, se o IP falhar)."
+    },
+    {
+      "key": "defaultLon",
+      "label": "Longitude padrão",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Clima",
+      "help": "Ex.: -46.6333 (com a latitude, se o IP falhar)."
+    }
+  ],
+  "dbMigrations": [
+    {
+      "id": "001_create_app_topbar_relogio_prefs",
+      "driver": "mysqli",
+      "tableName": "app_topbar_relogio_prefs",
+      "description": "Armazena preferências do relógio e da previsão do tempo na barra superior",
+      "upSql": "CREATE TABLE IF NOT EXISTS `app_topbar_relogio_prefs` (\n  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,\n  `timezone` VARCHAR(64) NOT NULL DEFAULT 'America/Sao_Paulo',\n  `show_seconds` TINYINT(1) NOT NULL DEFAULT 1,\n  `show_date` TINYINT(1) NOT NULL DEFAULT 1,\n  `show_weather` TINYINT(1) NOT NULL DEFAULT 1,\n  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\nINSERT IGNORE INTO `app_topbar_relogio_prefs` (`id`, `timezone`, `show_seconds`, `show_date`, `show_weather`)\nVALUES (1, 'America/Sao_Paulo', 1, 1, 1);",
+      "downSql": "DROP TABLE IF EXISTS `app_topbar_relogio_prefs`;"
+    }
+  ],
+  "codePatches": [
+    {
+      "id": "patch_relogio_clima_assets",
+      "targetFile": "application/views/tema/rodape.php",
+      "fallbackFiles": [
+        "application/views/tema/topo.php",
+        "application/views/tema/menu.php"
+      ],
+      "optional": false,
+      "anchor": "</body>",
+      "description": "Carrega os arquivos externos CSP-safe (pm_relogio.css e pm_relogio.js) do Relógio & Previsão do Tempo em todas as telas do MapOS. Padrão só hora+temperatura; sem a permissão pmRelogio (e sem cSistema) o widget não é carregado para o perfil.",
+      "insertedSnippet": "<?php\n$__pmClkCfg = ['showSeconds' => false, 'showDate' => false, 'showWeather' => true];\n$__pmClkPode = true;\ntry {\n    if (isset($this->permission) && isset($this->session)) {\n        $__pmClkGrupo = $this->session->userdata('permissao');\n        $__pmClkPode = (bool)$this->permission->checkPermission($__pmClkGrupo, 'pmRelogio')\n            || (bool)$this->permission->checkPermission($__pmClkGrupo, 'cSistema');\n    }\n} catch (Throwable $__pmClkErro) { $__pmClkPode = true; }\n$__pmClkFile = defined('APPPATH') ? APPPATH . 'cache/pm_relogio_clima.json' : '';\nif ($__pmClkFile !== '' && is_file($__pmClkFile)) {\n    $__pmClkParsed = json_decode((string)@file_get_contents($__pmClkFile), true);\n    if (is_array($__pmClkParsed)) { $__pmClkCfg = array_merge($__pmClkCfg, $__pmClkParsed); }\n}\n$__pmAssetBase = function_exists('base_url') ? rtrim((string)base_url(), '/') : '';\nif ($__pmClkPode):\n?>\n<link rel=\"stylesheet\" href=\"<?php echo htmlspecialchars($__pmAssetBase . '/assets/css/pm_relogio.css?v=1.0.1', ENT_QUOTES, 'UTF-8'); ?>\" />\n<div id=\"pm-relogio-clima-config\" data-config=\"<?php echo htmlspecialchars((string)json_encode($__pmClkCfg), ENT_QUOTES, 'UTF-8'); ?>\"></div>\n<script src=\"<?php echo htmlspecialchars($__pmAssetBase . '/assets/js/pm_relogio.js?v=1.0.1', ENT_QUOTES, 'UTF-8'); ?>\" defer></script>\n<?php endif; ?>",
+      "backupOriginalRequired": true
+    },
+    {
+      "id": "patch_relogio_permissao_rota",
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php",
+      "fallbackFiles": [],
+      "optional": true,
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra as rotas relogio_clima (redireciona para a central Extras -> Configuracoes do Painel; sem item no menu Extras, extraMenu: false) e relogio_clima/clima (dados do widget, exige pmRelogio ou cSistema) no mapa de permissoes do MapOS v6 (MY_Controller nega rotas fora do mapa). Opcional: em versoes sem esse arquivo, o patch e ignorado.",
+      "insertedSnippet": "    'Relogio_clima' => ['index' => ['pmRelogio', 'cSistema'], 'clima' => ['pmRelogio', 'cSistema']],",
+      "backupOriginalRequired": true
+    }
+  ],
+  "autoInstall": {
+    "guiEnabled": true,
+    "backupRequiredBeforeUpdate": true,
+    "backupOriginalSourceFiles": true,
+    "steps": [
+      "Validar compatibilidade com PAINEL Master v1.0.1+ (Relógio & Previsão do Tempo v2.0.0)",
+      "Criar cópia de segurança do arquivo original do tema do MapOS",
+      "Instalar widget de relógio e previsão do tempo na barra superior (com busca segura de arquivos)",
+      "Ativar detecção automática de tema claro/escuro e região do dispositivo"
+    ]
+  },
+  "minPhpVersion": "8.2.0",
+  "ajuda": {
+    "objetivo": "Relógio e previsão do tempo na barra superior da base, centralizado após a pesquisa.",
+    "secoes": [
+      {
+        "titulo": "Uso",
+        "itens": [
+          "Mostra hora e temperatura; clicar expande a previsão/complementos.",
+          "Sem tela própria: configurações e esta ajuda ficam na central de configurações."
+        ]
+      },
+      {
+        "titulo": "Limites",
+        "itens": [
+          "Clima via Painel (a base bloqueia busca externa); geolocalização depende do aparelho."
+        ]
+      }
+    ]
+  },
+  "permissions": [
+    {
+      "code": "pmRelogio",
+      "label": "Relógio e previsão do tempo",
+      "description": "Ver o relógio com temperatura na barra superior. Sem esta permissão, o widget some para o perfil.",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "vendedor",
+        "tecnico"
+      ]
+    }
+  ]
+}

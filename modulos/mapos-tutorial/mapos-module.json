@@ -1,0 +1,118 @@
+{
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "tutorial",
+      "purpose": "Lista resumida dos tutoriais que o usuário pode ver (via Painel: tutorial/lista)"
+    },
+    {
+      "method": "GET",
+      "path": "tutorial/asset_js",
+      "purpose": "Motor do tour servido pela rota do controller (mesma origem, CSP script-src 'self'); fonte única é o arquivo do Core assets/js/pm_tutorial.js distribuído no deploy"
+    },
+    {
+      "method": "GET",
+      "path": "tutorial/ajax_estado",
+      "purpose": "Estado do tour do usuário p/ oferta da primeira vez (via Painel: tutorial/estado)"
+    },
+    {
+      "method": "POST",
+      "path": "tutorial/ajax_marcar",
+      "purpose": "Guarda concluído/pulado/ofertado por usuário (via Painel: tutorial/marcar)"
+    },
+    {
+      "method": "GET",
+      "path": "tutorial/ajax_lista",
+      "purpose": "Ajax da lista (via Painel: tutorial/lista)"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Ajuda",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra as rotas do módulo Tutorial no mapa de permissões do MapOS v6 (MY_Controller nega rota fora do mapa). Todas exigem pmTutorial (sempre com cSistema/admin).",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Tutorial' => ['index' => ['pmTutorial', 'cSistema'], 'asset_js' => ['pmTutorial', 'cSistema'], 'ajax_estado' => ['pmTutorial', 'cSistema'], 'ajax_marcar' => ['pmTutorial', 'cSistema'], 'ajax_lista' => ['pmTutorial', 'cSistema'], 'ajax_equipe' => ['pmTutorial', 'cSistema'], 'equipe_resetar' => ['pmTutorial', 'cSistema']],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "key": "oferecer_primeira_vez",
+      "label": "Oferecer tutorial na primeira vez",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Tutorial",
+      "help": "Ligado: na primeira visita a uma tela com tutorial, oferece uma vez (aceitar ou agora não). Desligado: só pelo ? da tela ou em Extras → Tutorial."
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Tutorial interativo tipo jogo de celular: a tela escurece e um retângulo destaca o recurso de verdade, com texto curto, passo a passo (Anterior/Próximo/Pular). Tours das telas principais (PDV, Pedidos e troca, Faturamento, Entregas, TV, Inventário, Configurações e permissões), oferta uma vez na primeira visita, andamento lembrado por usuário e lista para rever em Extras → Tutorial. Motor e tours são do Core (registro central); o módulo só lista e guarda o andamento via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "graduation-cap",
+    "label": "Tutorial",
+    "route": "tutorial",
+    "permission": "pmTutorial"
+  },
+  "files": [
+    "application/controllers/Tutorial.php",
+    "application/views/tutorial/tutorial.php"
+  ],
+  "license": "MIT",
+  "maposRoute": "tutorial",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-tutorial",
+  "name": "Tutorial",
+  "panelSpecVersion": "2.0",
+  "requiredCapabilities": [
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-tutorial",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1",
+  "permissions": [
+    {
+      "code": "pmTutorial",
+      "label": "Tutorial",
+      "description": "Ver os tutoriais interativos das telas e rever quando quiser.",
+      "defaultProfiles": [
+        "admin",
+        "caixa",
+        "tecnico",
+        "vendedor"
+      ]
+    }
+  ],
+  "ajuda": {
+    "objetivo": "Aprender as telas vendo o recurso de verdade destacado, passo a passo, com texto curto.",
+    "secoes": [
+      {
+        "titulo": "Como funciona",
+        "itens": [
+          "Escolha um tutorial na lista: ele abre na tela de verdade, com a tela escurecida e o recurso em destaque.",
+          "Use Próximo e Anterior, ou as setas do teclado. Pular ou o ✕ sai a qualquer hora.",
+          "Na primeira visita a uma tela, o tutorial é oferecido uma vez. Depois, fica no ? da tela e aqui na lista."
+        ]
+      },
+      {
+        "titulo": "Andamento",
+        "itens": [
+          "O que você já fez ou pulou fica guardado no seu usuário.",
+          "Tutorial feito pode ser visto de novo quando quiser."
+        ]
+      }
+    ]
+  }
+}

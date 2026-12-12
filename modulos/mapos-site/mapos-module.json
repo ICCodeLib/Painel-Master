@@ -1,0 +1,209 @@
+{
+  "ajuda": {
+    "objetivo": "Montar o site da empresa em poucos passos e receber pedidos de orçamento.",
+    "secoes": [
+      {
+        "itens": [
+          "Na primeira vez, um assistente curto pergunta o tipo de empresa, nome e contato, tema e cor, serviços e destaques. Salvar já publica.",
+          "Na aba Galeria e fotos você importa as imagens (arrasta ou escolhe do aparelho, várias de uma vez), escolhe a capa, legenda e ordem. A biblioteca guarda tudo p/ reaproveitar.",
+          "Sem foto sua, o site usa a imagem padrão do tipo de empresa. Em qualquer campo de foto dá para importar, escolher da biblioteca, colar link ou voltar p/ a padrão do tema.",
+          "Salvar guarda rascunho (o site no ar não muda); Publicar aplica. Tirar do ar despublica sem apagar.",
+          "Na aba Layout você arrasta os blocos p/ mudar a ordem do site, liga/desliga cada parte e vê a prévia na hora.",
+          "Use Ver site para conferir como o cliente vê. Desligue Site publicado para tirar do ar sem apagar nada."
+        ],
+        "titulo": "Como funciona"
+      },
+      {
+        "itens": [
+          "O cliente pede orçamento pelo site e o pedido cai na aba Orçamentos: novo, atendido ou arquivado.",
+          "Campanhas da TV marcadas na aba Carrossel e campanhas também aparecem no site.",
+          "Relatórios mostram visitas e orçamentos resumidos."
+        ],
+        "titulo": "Orçamentos e campanhas"
+      }
+    ]
+  },
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "site",
+      "purpose": "Tela única do módulo (via Painel: site/estado)"
+    },
+    {
+      "method": "GET",
+      "path": "site/asset_js",
+      "purpose": "JS servido pela rota do controller (CSP script-src 'self'), arquivo como reserva"
+    },
+    {
+      "method": "GET",
+      "path": "site/ajax_estado",
+      "purpose": "Estado do site: configurado, config, empresa_base, campanhas_site, orçamentos, url_publica (via Painel: site/estado)"
+    },
+    {
+      "method": "POST",
+      "path": "site/ajax_configurar",
+      "purpose": "Salvar/publicar a configuração do site (via Painel: site/configurar)"
+    },
+    {
+      "method": "POST",
+      "path": "site/ajax_orcamento_status",
+      "purpose": "Mudar status do orçamento: novo/atendido/arquivado (via Painel: site/orcamento_status)"
+    },
+    {
+      "method": "GET",
+      "path": "site/ajax_relatorios",
+      "purpose": "Visitas e orçamentos resumidos (via Painel: site/relatorios)"
+    },
+    {
+      "method": "POST",
+      "path": "site/ajax_midia_upload",
+      "purpose": "Importar imagem p/ a biblioteca do site (via Painel: site/midia/upload)"
+    },
+    {
+      "method": "POST",
+      "path": "site/ajax_midia_excluir",
+      "purpose": "Apagar imagem da biblioteca do site (via Painel: site/midia/excluir)"
+    },
+    {
+      "method": "GET",
+      "path": "site/ajax_orcamentos",
+      "purpose": "Orçamentos com busca/filtro via Painel site/orcamentos"
+    },
+    {
+      "method": "GET",
+      "path": "site/ajax_orcamentos_exportar",
+      "purpose": "Exportar orçamentos CSV/XLS via Painel site/orcamentos/exportar"
+    },
+    {
+      "method": "POST",
+      "path": "site/ajax_orcamento_converter",
+      "purpose": "Virar cliente/OS/pedido via Painel site/orcamento_converter"
+    },
+    {
+      "method": "POST",
+      "path": "site/ajax_chave_gerar",
+      "purpose": "Nova chave pública via Painel site/chave/gerar"
+    },
+    {
+      "method": "POST",
+      "path": "site/ajax_dominio_conferir",
+      "purpose": "Conferir DNS/SSL via Painel site/dominio/conferir"
+    },
+    {
+      "method": "GET",
+      "path": "site/ajax_pacote",
+      "purpose": "Pacote para outro domínio via Painel site/pacote"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra as rotas do Site no mapa de permissões do MapOS v6: orçamentos pmSite; chave/domínio/pacote pmSitePublicar (sempre com cSistema/admin). Editar/publicar também são reconferidos no Painel.",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Site' => ['index' => ['pmSite', 'cSistema'], 'asset_js' => ['pmSite', 'cSistema'], 'ajax_estado' => ['pmSite', 'cSistema'], 'ajax_configurar' => ['pmSite', 'cSistema'], 'ajax_orcamento_status' => ['pmSite', 'cSistema'], 'ajax_relatorios' => ['pmSite', 'cSistema'], 'ajax_orcamentos' => ['pmSite', 'cSistema'], 'ajax_orcamentos_exportar' => ['pmSite', 'cSistema'], 'ajax_orcamento_converter' => ['pmSite', 'cSistema'], 'ajax_chave_gerar' => ['pmSitePublicar', 'cSistema'], 'ajax_dominio_conferir' => ['pmSitePublicar', 'cSistema'], 'ajax_pacote' => ['pmSitePublicar', 'cSistema'], 'ajax_midia_upload' => ['pmSite', 'cSistema'], 'ajax_midia_excluir' => ['pmSite', 'cSistema']],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "defaultValue": false,
+      "help": "Ligado: o site fica visível para o cliente. Desligado: sai do ar sem apagar a configuração. O mesmo liga/desliga fica na aba Site.",
+      "key": "publicado",
+      "label": "Site publicado",
+      "section": "Site",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "",
+      "help": "Ex.: www.sualoja.com.br. Vazio usa o endereço do Painel. O mesmo campo fica na aba Site.",
+      "key": "dominio_publico",
+      "label": "Domínio público do site",
+      "section": "Site",
+      "type": "text"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Site da empresa no padrão de site profissional: topo com logo/menu/botão Área do cliente em destaque, chamada principal grande com foto em destaque e preço, serviços em cards com ícones, galeria de fotos importadas (arrastar ou escolher do aparelho, várias de uma vez, capa, legenda e ordem), biblioteca de imagens reaproveitável, carrossel, campanhas da TV, produtos/serviços selecionados, depoimentos, sobre, mapa, contato e orçamento sem compromisso. Editor de layout arrastar e soltar com prévia em tempo real (ordem, ligar/desligar seção, título e fundo). Temas por tipo de empresa (assistência de celulares, refrigeração, mecânico, ateliê) mudando cor/textos/ícones e com imagem padrão gerada do tipo quando não há foto própria. Rascunho que não vaza, publicar/despublicar com histórico, compartilhar, aberto agora, formas de pagamento, área de atendimento, garantia e perguntas frequentes. Página pública no Painel ou em outro domínio (files/site). Tudo via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "globe",
+    "label": "Site",
+    "permission": "pmSite",
+    "route": "site"
+  },
+  "files": [
+    "application/controllers/Site.php",
+    "application/views/site/site.php",
+    "assets/css/pm_site.css",
+    "assets/js/pm_site.js",
+    "assets/css/pm_site_publico.css",
+    "assets/js/pm_site_publico.js",
+    "site/index.php",
+    "site/.htaccess",
+    "site/img/padrao-celulares.jpg",
+    "site/img/padrao-refrigeracao.jpg",
+    "site/img/padrao-mecanico.jpg",
+    "site/img/padrao-atelie.jpg"
+  ],
+  "license": "MIT",
+  "maposRoute": "site",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-site",
+  "name": "Site",
+  "panelSpecVersion": "2.0",
+  "permissions": [
+    {
+      "code": "pmSite",
+      "defaultProfiles": [
+        "admin",
+        "vendedor"
+      ],
+      "description": "Ver e responder orçamentos do site e relatórios de visitas (editar/publicar são permissões separadas).",
+      "label": "Site: orçamentos"
+    },
+    {
+      "code": "pmSiteEditar",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Editar rascunho e imagens do site (sem publicar).",
+      "label": "Site: editar"
+    },
+    {
+      "code": "pmSitePublicar",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Publicar/tirar do ar, nova chave pública, domínio e pacote para outro domínio.",
+      "label": "Site: publicar"
+    }
+  ],
+  "reports": [
+    {
+      "descricao": "Visitas e orçamentos recebidos pelo site da empresa.",
+      "fonte": "site/relatorios",
+      "id": "site-visitas-orcamentos",
+      "permissao": "pmSite",
+      "rota": "site",
+      "titulo": "Site — visitas e orçamentos"
+    }
+  ],
+  "requiredCapabilities": [
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-site",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1"
+}

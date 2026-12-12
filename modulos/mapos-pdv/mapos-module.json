@@ -1,0 +1,1578 @@
+{
+  "ajuda": {
+    "objetivo": "Frente de caixa isolada (PDV), Retaguarda de uso diário e configurações na central: venda rápida sem mouse, cobrança em modal, offline com fila, chamadas cliente/supervisor/emergência e sangria/suprimento com autorização de administrador no ato.",
+    "secoes": [
+      {
+        "itens": [
+          "PDV / Frente de Caixa: tela isolada de operação (venda, cobrança, turno).",
+          "Retaguarda (uso diário): turnos/caixas abertos e fechar caixa offline, sincronização e conflitos, relatórios, mensagens e chamadas — abre em Turnos.",
+          "Extras → Configurações do Painel → PDV (uso único): baixar instalador por caixa/terminal, cadastrar caixas/terminais e todas as configurações (venda, formas, permissões, comprovante com prévia ao vivo, instalador/impressora, comunicação, aparência e protetor).",
+          "Barra de status fixa no rodapé do caixa: caixa, conexão, usuário, turno e informações deslizantes.",
+          "Configurações locais e diagnóstico: botão na tela de entrada do PDV instalado (só no aplicativo/terminal; na web comum não aparece) com terminal, rede/internet, impressora em lista, impressão sem confirmação em um clique, banco local e logs deste aparelho.",
+          "Ao fechar o caixa sai a Redução Z numerada (pergunta se quer imprimir); na Retaguarda, Conferência de fechamentos lista os pendentes, aprova, marca divergência com motivo e reimprime a Z.",
+          "Ao abrir o PDV instalado no PC aparece uma animação de abertura curta (logo PDV / Frente de Caixa, cerca de 1 segundo): qualquer tecla ou clique pula, ela não se repete ao recarregar e respeita a preferência de reduzir movimento do sistema.",
+          "Senha de acesso do PDV (Retaguarda → Operadores e senha do PDV, ou Configurações → PDV → Operadores): o administrador define a senha de cada operador; o caixa entra só com ID/crachá/CPF/e-mail + essa senha.",
+          "Se a chamada não aparecer na TV, abra Retaguarda → Mensagens e chamadas: o diagnóstico mostra destino resolvido, TVs online/offline e a última chamada com estado/motivo; solicitações de supervisor aguardam ali com Confirmar ciência."
+        ],
+        "titulo": "Telas"
+      },
+      {
+        "itens": [
+          "Dia a dia (turno aberto, conflito de sincronização, relatório, emergência) é na Retaguarda.",
+          "Instalou/configurou uma vez, não volta: instalador, caixas/terminais e configurações ficam na central (Extras → Configurações do Painel → PDV), com as opções do terminal (iniciar com o Windows, atalho, tela cheia, impressora e impressão automática) junto do download.",
+          "Gerar token novo de terminal invalida o instalador antigo daquele terminal.",
+          "No comprovante, ao lado do QR vão venda/OS, número, data, valor, empresa e a instrução de apontar a câmera (58 mm empilha sem cortar)."
+        ],
+        "titulo": "Onde fica cada coisa"
+      },
+      {
+        "itens": [
+          "Fechar o caixa/turno gera a Redução Z com numeração sequencial geral da base e pergunta se quer imprimir (Imprimir/Não, sem travar).",
+          "Fechamento pela Retaguarda (caixa offline) e fechamento offline sincronizado também geram a Z; fechar de novo não duplica.",
+          "Na Retaguarda, os fechamentos pendentes de conferência ficam em destaque: conferir o detalhe, aprovar ou marcar divergência com motivo obrigatório — só administrador da Frente de Caixa (pmPdvAdmin).",
+          "Quem fechou não aprova o próprio fechamento se houver outro admin; admin único aprova com exceção registrada na trilha.",
+          "Reimprimir a Redução Z é na Retaguarda, no layout da bobina configurado (58/80 mm)."
+        ],
+        "titulo": "Redução Z e conferência"
+      },
+      {
+        "itens": [
+          "F2 buscar produto · F4 cobrança/finalizar · F6 desconto · F7 cliente · F8 cancelar venda · F9 tela cheia · Esc voltar/fechar.",
+          "F12 abre o menu de chamada; F12 de novo chama o cliente na TV; 1–6 chamam o supervisor; E é emergência (confirmação).",
+          "Alt+C/R/X confirma/recusa/fecha mensagem do administrador ou emergência."
+        ],
+        "titulo": "Atalhos do caixa"
+      },
+      {
+        "itens": [
+          "Cliente: tela educada na TV de chamada escolhida em Configurações → PDV → Comunicação (dispositivo ou grupo), com caixa/operador e cliente/OS quando houver.",
+          "Supervisor: destino discreto próprio (troco, sangria, ajuda, gerente, situação com cliente).",
+          "Emergência: supervisão + banner nos caixas e na Retaguarda, com histórico."
+        ],
+        "titulo": "Chamadas"
+      },
+      {
+        "itens": [
+          "Exigem autenticação de administrador de Frente de Caixa (pmPdvAdmin) no ato, por padrão.",
+          "É autorização pontual: não troca o usuário logado, o turno nem a venda em andamento; a senha não fica guardada.",
+          "Offline, sangria/suprimento ficam bloqueados (a venda continua)."
+        ],
+        "titulo": "Sangria/suprimento"
+      },
+      {
+        "itens": [
+          "Cartão/PIX são registro manual (sem TEF/gateway) até módulo provedor existir.",
+          "Fiado/crediário é bloqueado offline.",
+          "Som/voz das chamadas dependem do aparelho da TV e da liberação de áudio do navegador."
+        ],
+        "titulo": "Limites"
+      },
+      {
+        "texto": "Em Mensagens e chamadas você envia mensagem aos caixas/TVs, vê as chamadas ativas (cliente, supervisor e emergência) e o histórico completo com entregas e confirmações, e confirma a ciência de uma chamada. Na Conferência de fechamentos, quem fechou não aprova o próprio fechamento se houver outro administrador; divergência exige motivo.",
+        "titulo": "Mensagens e chamadas na Retaguarda"
+      }
+    ]
+  },
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "pdv",
+      "purpose": "Acesso ao caixa pelo navegador: sempre autentica (pdv_caixa?origem=navegador); com turno aberto entra no caixa, sem turno só questiona se quer abrir o caixa (sem configurações nessa pergunta)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/caixa",
+      "purpose": "Caixa direto/standalone: mesma tela e fluxo completo do caixa, sem sidebar/topbar/menus da base (URL própria para atalho; login/sessão da base mantidos)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/manifest",
+      "purpose": "Manifest do caixa direto (display standalone, start_url pdv/caixa) para instalar/adicionar à tela inicial"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/admin",
+      "purpose": "Retaguarda do PDV (uso diário, permissão pmPdvAdmin): turnos/caixas abertos (incl. fechar caixa offline), sincronização/conflitos, relatórios e mensagens/chamadas. Instalador, caixas/terminais e configurações ficam em Extras → Configurações do Painel → PDV (centralActions/configSchema do manifesto)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_fechar_retaguarda",
+      "purpose": "Fecha caixa/turno OFFLINE pela Retaguarda via Painel (pdv/admin/turno/fechar_offline): só pmPdvAdmin, motivo obrigatório, conferência esperado x contado (contagem opcional), auditoria; fila que sincronizar depois entra como ajuste pós-fechamento sem duplicar nem reabrir"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_abrir_caixa",
+      "purpose": "Abre o turno via Painel (pdv/caixa/abrir)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_fechar_caixa",
+      "purpose": "Fecha o turno com conferência via Painel (pdv/caixa/fechar)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_movimentacao",
+      "purpose": "Sangria/suprimento via Painel (pdv/movimentacao)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_finalizar_venda",
+      "purpose": "Finaliza a venda via Painel (pdv/venda/finalizar)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_cancelar_venda",
+      "purpose": "Cancela venda do PDV via Painel (pdv/venda/cancelar)"
+    },
+    {
+      "method": "GET/POST",
+      "path": "pdv/ajax_importar_pedido",
+      "purpose": "Lista pedidos importáveis e prévia via Painel (pdv/importar_pedido)"
+    },
+    {
+      "method": "GET/POST",
+      "path": "pdv/ajax_importar_os",
+      "purpose": "Lista OS importáveis e prévia via Painel (pdv/importar_os); POST também aceita qr (conteúdo do QR da OS: câmera/leitor/digitar, formato PMOS1:os=<id>;base=<base> validado no Painel, docs/QR-OS.md)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv_caixa",
+      "purpose": "Entrada do PDV LOCAL (instalador/caixa direto): sempre autentica ao abrir (ID/cracha ou e-mail + senha), mesmo logado na base; com turno aberto entra direto no caixa, sem turno confirma abrir o PDV ou somente configurações (Retaguarda, conforme permissão); ?terminal=TOKEN identifica o terminal (sem senha)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv_caixa/manifest",
+      "purpose": "Manifest PWA do caixa por terminal (start_url pdv_caixa)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/instalador",
+      "purpose": "Baixa ZIP instalador isolado do caixa: PDV-Caixa.exe/.bat, pdv-caixa.json e pdv-local.json com URL da base/caixa, URL do Painel (sem chave/senha), caixa/terminal, impressora padrao/impressao silenciosa, frequencia do banco local e logs locais com rotacao; login do operador continua"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/salvar_caixa",
+      "purpose": "Cria/atualiza caixa via Painel (pdv/admin/caixas)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/salvar_terminal",
+      "purpose": "Vincula terminal ao caixa via Painel (pdv/admin/terminais/salvar); token volta uma vez"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_tv_terminal",
+      "purpose": "Proxy ao Painel (tv/terminal): playlist/fundo da TV corporativa do caixa/terminal; 404 do backend degrada sem quebrar o caixa"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_tv_exibicao",
+      "purpose": "Proxy ao Painel (tv/exibicao): registra exibição de item da TV no protetor de tela do PDV (origem pdv)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_cache",
+      "purpose": "Proxy ao Painel (pdv/cache): produtos/clientes/config/formas/caixa/terminal/operador p/ o cache offline (IndexedDB)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_sync",
+      "purpose": "Proxy ao Painel (pdv/sync): fila offline em lote, idempotente por UUID, resultado por operação"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_sync_conflitos",
+      "purpose": "Proxy ao Painel (pdv/sync/conflitos): conflitos de sincronização p/ o admin resolver"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_sync_resolver",
+      "purpose": "Proxy ao Painel (pdv/sync/resolver): aceitar/ajustar/descartar conflito de sincronização"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_sync_relatorio",
+      "purpose": "Proxy ao Painel (pdv/sync/relatorio): enviadas/pendentes/conflitos por período e terminal"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_operadores",
+      "purpose": "Operadores do PDV (pmPdvCaixa/pmPdvAdmin) com o estado da senha de acesso do PDV, via Painel (pdv/admin/operadores); só pmPdvAdmin, nunca senha/hash"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_senha_operador",
+      "purpose": "Define/troca (mín. 6 + confirmação) ou remove a senha de acesso do PDV do operador, via Painel (pdv/admin/operadores/senha*); só pmPdvAdmin, guardada só como hash"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_chamar",
+      "purpose": "Solicitação/chamada do caixa (botão Chamar/tecla configurável F12 padrão; motivos rápidos ajuda/troco/sangria/gerente/outro como categoria_solicitacao) via Painel (comunicacao/chamar): destino próprio por dispositivo/grupo configurado na TV, sem confirmação na tela (expira/retorna), histórico registrado. Permissão pmPdvCaixa"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_mensagens",
+      "purpose": "Mensagens do administrador pendentes p/ o caixa via Painel (comunicacao/pendentes?contexto=pdv): polling ~10s do banner; falha/backend ausente degrada em silêncio (lista vazia)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_mensagem_acao",
+      "purpose": "Confirmar/recusar/fechar mensagem do banner via Painel (comunicacao/acao, contexto pdv), usuário sempre da sessão"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/sw",
+      "purpose": "Service worker do caixa direto (escopo pdv/): shell/assets em cache p/ abrir pdv/caixa offline após o primeiro acesso online"
+    },
+    {
+      "method": "POST",
+      "path": "pdv_caixa/entrar",
+      "purpose": "Login proprio do PDV (ID/cracha ou e-mail + senha via Painel pdv/usuario_login, sem exigir e-mail, erro amigável, sem JSON cru): devolve destino caixa (turno aberto) ou confirmação de abertura; sem permissão de PDV recusa sem mexer na sessão"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_token",
+      "purpose": "Devolve o token CSRF atual (admin/caixa): JS renova antes de enviar formulário comum da administração (criar caixa/terminal, gerar token e baixar instalador) e repete POST ajax que tomou 403"
+    },
+    {
+      "method": "GET",
+      "path": "pdv_caixa/escolha",
+      "purpose": "Confirmação pós-login sem turno aberto: PDV local escolhe abrir o PDV ou somente configurações (Retaguarda); navegador só confirma abrir o caixa"
+    },
+    {
+      "method": "POST",
+      "path": "pdv_caixa/escolher",
+      "purpose": "Registra a escolha pós-login (caixa|retaguarda só local+admin|agora_nao só navegador) e redireciona ao destino fixo interno"
+    },
+    {
+      "method": "GET",
+      "path": "pdv_caixa/token",
+      "purpose": "Token CSRF vigente p/ a tela de login do caixa renovar e repetir o POST sem 403 (público, sem sessão/permissão; só o token do cookie do próprio navegador)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_fechamentos",
+      "purpose": "Lista fechamentos/Reduções Z com filtros (período/caixa/operador/estado) + pendentes de conferência em destaque, via Painel (pdv/admin/fechamentos); só pmPdvAdmin"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_fechamento_detalhe",
+      "purpose": "Detalhe do fechamento (snapshot da Redução Z, trilha de auditoria, ajustes pós-fechamento) p/ conferir e reimprimir; só pmPdvAdmin"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_conferir_fechamento",
+      "purpose": "Conferir fechamento via Painel (pdv/admin/fechamentos/conferir): aprovar ou marcar divergência com motivo obrigatório; sem autoaprovação quando há outro admin; só pmPdvAdmin"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_diagnostico_comunicacao",
+      "purpose": "Diagnostico de entrega das chamadas na Retaguarda: destino resolvido, TVs online/offline, som/voz e ultima chamada/supervisor/mensagem com estado e motivo (via Painel: comunicacao/diagnostico)"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_mensagens_historico",
+      "purpose": "Histórico de chamadas do caixa e mensagens do administrador na Retaguarda via Painel (comunicacao/historico, pmPdvAdmin conferido no Painel), com entregas/confirmações"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_mensagens_destinos",
+      "purpose": "Destinos nomeados p/ enviar mensagem da Retaguarda (comunicacao/destinos); só pmPdvAdmin"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_mensagem_enviar",
+      "purpose": "Enviar mensagem da Retaguarda aos caixas/TVs via Painel (comunicacao/mensagem, retaguarda_admin conferido); só pmPdvAdmin"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_mensagem_confirmar",
+      "purpose": "Confirmar ciência de chamada/mensagem na Retaguarda via Painel (comunicacao/acao); só pmPdvAdmin"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_suspender",
+      "purpose": "Suspender venda / salvar orçamento"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_suspensas",
+      "purpose": "Listar suspensas/orçamentos e recuperar"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_consultar_venda",
+      "purpose": "Consultar venda antiga (2ª via/WhatsApp)"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_devolver",
+      "purpose": "Devolução/estorno parcial/vale-troca"
+    },
+    {
+      "method": "POST",
+      "path": "pdv/ajax_pix",
+      "purpose": "Pix QR + confirmação manual"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_leitura_x",
+      "purpose": "Leitura X do turno aberto"
+    },
+    {
+      "method": "GET",
+      "path": "pdv/ajax_exportar",
+      "purpose": "Exportar vendas CSV/XLS"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "centralActions": [
+    {
+      "description": "Pacote ZIP com o lançador do caixa (PDV-Caixa.exe + dados/), atalhos e instruções do caixa direto. Não contém senha nem credencial: ao abrir, o operador entra com o login do sistema. As opções do terminal abaixo (iniciar com o Windows, atalho, tela cheia, impressora e impressão automática) valem para o próximo instalador baixado — salve a seção antes de baixar.",
+      "id": "instalador-generico",
+      "label": "Baixar instalador do caixa (genérico)",
+      "method": "GET",
+      "primary": true,
+      "route": "pdv/instalador",
+      "section": "Instalador do caixa"
+    },
+    {
+      "description": "Mesmo pacote, identificado com o nome do caixa.",
+      "id": "instalador-por-caixa",
+      "items": {
+        "emptyLabel": "Nenhum caixa cadastrado ainda — crie o primeiro em “Criar caixa” abaixo.",
+        "fonte": "pdv/admin/terminais",
+        "labelTemplate": "{numero} — {nome} · {loja_setor} · {ativo}",
+        "lista": "caixas",
+        "params": {
+          "caixa_id": "id"
+        }
+      },
+      "label": "Baixar instalador deste caixa",
+      "method": "GET",
+      "route": "pdv/instalador",
+      "section": "Instalador do caixa"
+    },
+    {
+      "confirm": "Gerar token novo invalida o instalador/atalho antigo deste terminal. Continuar?",
+      "csrfTokenRoute": "pdv/ajax_token",
+      "description": "O instalador do terminal leva a identificação dele (token, sem senha) e abre o caixa direto já identificado; o login do operador continua exigido. Por segurança o token só é gerado uma vez: baixar de novo gera token novo e o atalho antigo para de identificar o terminal.",
+      "id": "instalador-por-terminal",
+      "items": {
+        "emptyLabel": "Nenhum terminal vinculado ainda — vincule em “Vincular terminal” abaixo.",
+        "fonte": "pdv/admin/terminais",
+        "labelTemplate": "{nome} · caixa {caixa_nome} · {ativo}",
+        "lista": "terminais",
+        "params": {
+          "caixa_nome": "caixa_nome",
+          "id": "id",
+          "nome": "nome"
+        }
+      },
+      "label": "Gerar token e baixar instalador do terminal",
+      "method": "POST",
+      "route": "pdv/novo_token_terminal",
+      "section": "Instalador do caixa"
+    },
+    {
+      "description": "Use logo depois de vincular um terminal ou gerar token novo: baixa o pacote já com a identificação daquele terminal (o token fica só na sua sessão, uma vez). Sem vínculo/token recente nesta sessão, baixa o instalador genérico.",
+      "id": "instalador-terminal-pronto",
+      "label": "Baixar instalador do terminal recém-vinculado",
+      "method": "GET",
+      "primary": true,
+      "route": "pdv/instalador",
+      "section": "Instalador do caixa"
+    },
+    {
+      "csrfTokenRoute": "pdv/ajax_token",
+      "description": "Cadastre os caixas da empresa; depois baixe o instalador por caixa/terminal acima. Turno e venda registram caixa e terminal.",
+      "fields": [
+        {
+          "label": "Nome do caixa",
+          "name": "nome",
+          "placeholder": "Caixa 1",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "label": "Número",
+          "name": "numero",
+          "placeholder": "1",
+          "type": "text"
+        },
+        {
+          "label": "Loja / setor",
+          "name": "loja_setor",
+          "placeholder": "Loja Centro",
+          "type": "text"
+        },
+        {
+          "checked": true,
+          "label": "Ativo",
+          "name": "ativo",
+          "type": "checkbox"
+        }
+      ],
+      "id": "criar-caixa",
+      "label": "Criar caixa",
+      "method": "POST",
+      "route": "pdv/salvar_caixa",
+      "section": "Instalador do caixa"
+    },
+    {
+      "csrfTokenRoute": "pdv/ajax_token",
+      "description": "Vincula o computador/celular do balcão a um caixa e já gera o token: em seguida baixe o instalador deste terminal acima.",
+      "fields": [
+        {
+          "label": "Caixa",
+          "name": "caixa_id",
+          "optionsFrom": {
+            "fonte": "pdv/admin/terminais",
+            "labelTemplate": "{numero} — {nome}",
+            "lista": "caixas",
+            "valueField": "id"
+          },
+          "required": true,
+          "type": "select"
+        },
+        {
+          "label": "Nome do terminal",
+          "name": "nome",
+          "placeholder": "Terminal balcão 1",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "label": "Identificação do dispositivo/navegador",
+          "name": "identificacao",
+          "placeholder": "PC balcão, Chrome",
+          "type": "text"
+        },
+        {
+          "label": "Operador permitido (id, opcional)",
+          "name": "operador_id",
+          "placeholder": "vazio = qualquer operador",
+          "type": "number"
+        },
+        {
+          "checked": true,
+          "label": "Ativo",
+          "name": "ativo",
+          "type": "checkbox"
+        }
+      ],
+      "id": "vincular-terminal",
+      "label": "Vincular terminal e gerar instalador",
+      "method": "POST",
+      "route": "pdv/salvar_terminal",
+      "section": "Instalador do caixa"
+    },
+    {
+      "csrfTokenRoute": "pdv/ajax_token",
+      "description": "Senha ÚNICA de entrada no caixa, definida pelo administrador: o operador entra com ID/crachá, CPF ou e-mail + esta senha (a senha do sistema não entra no PDV). Definir a senha também desbloqueia o operador da pausa curta de tentativas. Mínimo de 6 caracteres, com confirmação; fica guardada só como hash no Painel, nunca é exibida de novo e não muda a senha da base. Também dá para gerenciar na Retaguarda → Operadores e senha do PDV.",
+      "fields": [
+        {
+          "label": "Operador",
+          "name": "operador_id",
+          "optionsFrom": {
+            "fonte": "pdv/admin/operadores",
+            "labelTemplate": "{nome} (#{id}) · {senha_pdv_rotulo}",
+            "lista": "operadores",
+            "valueField": "id"
+          },
+          "required": true,
+          "type": "select"
+        },
+        {
+          "label": "Nova senha de acesso do PDV (mín. 6)",
+          "name": "senha_pdv",
+          "placeholder": "senha que o operador digita no caixa",
+          "required": true,
+          "type": "password"
+        },
+        {
+          "label": "Confirmar a nova senha",
+          "name": "senha_pdv_confirmacao",
+          "placeholder": "repita a senha",
+          "required": true,
+          "type": "password"
+        }
+      ],
+      "id": "definir-senha-operador",
+      "label": "Definir/trocar senha do PDV do operador",
+      "method": "POST",
+      "route": "pdv/salvar_senha_operador",
+      "section": "Operadores"
+    },
+    {
+      "confirm": "Remover a senha de acesso do PDV deste operador? Sem ela ele NÃO entra no caixa até o administrador definir outra.",
+      "csrfTokenRoute": "pdv/ajax_token",
+      "description": "Remove a senha alternativa do operador (com confirmação). Depois disso, só a senha da base entra no caixa.",
+      "id": "remover-senha-operador",
+      "items": {
+        "emptyLabel": "Nenhum operador com senha de acesso do PDV definida ainda.",
+        "fonte": "pdv/admin/operadores",
+        "labelTemplate": "{nome} (#{id}) · {senha_pdv_rotulo}",
+        "lista": "operadores_com_senha",
+        "params": {
+          "operador_id": "id"
+        }
+      },
+      "label": "Remover senha do PDV",
+      "method": "POST",
+      "route": "pdv/remover_senha_operador",
+      "section": "Operadores"
+    }
+  ],
+  "centralPreview": [
+    {
+      "assetCss": "assets/css/pm_pdv.css",
+      "assetJs": "assets/js/pm_pdv.js",
+      "containerId": "pm-pdv-comprovante-previa",
+      "data": {
+        "pagina": "central-previa",
+        "url-qr-comprovante": "pdv/ajax_qr_comprovante",
+        "url-token": "pdv/ajax_token"
+      },
+      "description": "Bobina com venda de exemplo, atualizada ao editar os campos acima (mesmo renderizador da impressão real/reimpressão). Ao lado do QR vão venda/OS, número, data, valor, empresa e a instrução de uso; em 58 mm empilha sem cortar. Salve a seção para valer no caixa.",
+      "label": "Exemplo ao vivo do comprovante",
+      "rootClass": "pm-pdv-admin",
+      "rootId": "pm-pdv-app",
+      "section": "Comprovante"
+    },
+    {
+      "assetCss": "assets/css/pm_pdv.css",
+      "assetJs": "assets/js/pm_pdv.js",
+      "containerId": "pm-pdv-fundo-previa",
+      "data": {
+        "pagina": "central-previa",
+        "url-token": "pdv/ajax_token"
+      },
+      "description": "Fundo atrás dos cards do caixa, atualizado ao editar os campos acima. Upload de mídia é no módulo TV Corporativa; aqui só a URL.",
+      "label": "Prévia do fundo do caixa",
+      "rootClass": "pm-pdv-admin",
+      "rootId": "pm-pdv-app",
+      "section": "Aparência"
+    }
+  ],
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Registra todas as rotas do modulo PDV no mapa de permissoes do MapOS v6 (MY_Controller nega rota fora do mapa). Rotas exigem a permissão do módulo (ou cSistema/admin). Inclui chamada do caixa/mensagens do administrador (caixa, pmPdvCaixa), cache/sync offline (caixa), conflitos/relatório de sincronização (admin) e service worker do caixa direto (sw, sem dado/credencial). ajax_token (admin/caixa) renova o CSRF dos formulários da administração (instalador sem 403). Fechar caixa offline pela Retaguarda (ajax_fechar_retaguarda) só pmPdvAdmin. Conferência de fechamentos/Redução Z (ajax_fechamentos/ajax_fechamento_detalhe/ajax_conferir_fechamento) só pmPdvAdmin. Mensagens/chamadas na Retaguarda (ajax_mensagens_historico/ajax_mensagens_destinos/ajax_mensagem_enviar/ajax_mensagem_confirmar) só pmPdvAdmin. Operadores/senha de acesso do PDV (ajax_operadores/ajax_senha_operador/salvar_senha_operador/remover_senha_operador, v1.6.27) só pmPdvAdmin.",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Pdv' => ['index' => ['pmPdvCaixa', 'cSistema'], 'caixa' => ['pmPdvCaixa', 'cSistema'], 'manifest' => '*', 'admin' => ['pmPdvAdmin', 'cSistema'], 'ajax_estado' => ['pmPdvCaixa', 'cSistema'], 'ajax_token' => ['pmPdvAdmin', 'pmPdvCaixa', 'cSistema'], 'ajax_produtos' => ['pmPdvCaixa', 'cSistema'], 'ajax_clientes' => ['pmPdvCaixa', 'cSistema'], 'ajax_vendas' => ['pmPdvCaixa', 'cSistema'], 'ajax_resumo' => ['pmPdvAdmin', 'cSistema'], 'ajax_abrir_caixa' => ['pmPdvCaixa', 'cSistema'], 'ajax_fechar_caixa' => ['pmPdvCaixa', 'cSistema'], 'ajax_fechar_retaguarda' => ['pmPdvAdmin', 'cSistema'], 'ajax_fechamentos' => ['pmPdvAdmin', 'cSistema'], 'ajax_fechamento_detalhe' => ['pmPdvAdmin', 'cSistema'], 'ajax_conferir_fechamento' => ['pmPdvAdmin', 'cSistema'], 'ajax_movimentacao' => ['pmPdvCaixa', 'cSistema'], 'ajax_finalizar_venda' => ['pmPdvCaixa', 'cSistema'], 'ajax_cancelar_venda' => ['pmPdvCaixa', 'cSistema'], 'ajax_cadastrar_cliente' => ['pmPdvCaixa', 'cSistema'], 'ajax_salvar_config' => ['pmPdvAdmin', 'cSistema'], 'ajax_qr_comprovante' => ['pmPdvCaixa', 'pmPdvAdmin', 'cSistema'], 'ajax_importar_pedido' => ['pmPdvCaixa', 'cSistema'], 'ajax_importar_os' => ['pmPdvCaixa', 'cSistema'], 'salvar_caixa' => ['pmPdvAdmin', 'cSistema'], 'salvar_terminal' => ['pmPdvAdmin', 'cSistema'], 'novo_token_terminal' => ['pmPdvAdmin', 'cSistema'], 'instalador' => ['pmPdvAdmin', 'cSistema'], 'ajax_tv_terminal' => ['pmPdvCaixa', 'cSistema'], 'ajax_tv_exibicao' => ['pmPdvCaixa', 'cSistema'], 'ajax_chamar' => ['pmPdvCaixa', 'cSistema'], 'ajax_mensagens' => ['pmPdvCaixa', 'pmPdvAdmin', 'cSistema'], 'ajax_mensagem_acao' => ['pmPdvCaixa', 'pmPdvAdmin', 'cSistema'], 'ajax_mensagens_historico' => ['pmPdvAdmin', 'cSistema'], 'ajax_mensagens_destinos' => ['pmPdvAdmin', 'cSistema'], 'ajax_mensagem_enviar' => ['pmPdvAdmin', 'cSistema'], 'ajax_mensagem_confirmar' => ['pmPdvAdmin', 'cSistema'], 'ajax_cache' => ['pmPdvCaixa', 'cSistema'], 'ajax_sync' => ['pmPdvCaixa', 'cSistema'], 'ajax_sync_conflitos' => ['pmPdvAdmin', 'cSistema'], 'ajax_sync_resolver' => ['pmPdvAdmin', 'cSistema'], 'ajax_sync_relatorio' => ['pmPdvAdmin', 'cSistema'], 'ajax_operadores' => ['pmPdvAdmin', 'cSistema'], 'ajax_senha_operador' => ['pmPdvAdmin', 'cSistema'], 'salvar_senha_operador' => ['pmPdvAdmin', 'cSistema'], 'remover_senha_operador' => ['pmPdvAdmin', 'cSistema'], 'sw' => '*', 'ajax_suspender' => ['pmPdvCaixa', 'cSistema'], 'ajax_suspensas' => ['pmPdvCaixa', 'cSistema'], 'ajax_recuperar_suspensa' => ['pmPdvCaixa', 'cSistema'], 'ajax_excluir_suspensa' => ['pmPdvCaixa', 'cSistema'], 'ajax_consultar_venda' => ['pmPdvCaixa', 'cSistema'], 'ajax_devolver' => ['pmPdvDevolucao', 'pmPdvAdmin', 'cSistema'], 'ajax_vale' => ['pmPdvCaixa', 'cSistema'], 'ajax_pix' => ['pmPdvCaixa', 'cSistema'], 'ajax_leitura_x' => ['pmPdvCaixa', 'cSistema'], 'ajax_exportar' => ['pmPdvRelatorios', 'pmPdvAdmin', 'cSistema'], 'ajax_balanca' => ['pmPdvCaixa', 'cSistema', 'ajax_diagnostico_comunicacao' => ['pmPdvCaixa', 'pmPdvAdmin', 'cSistema'], 'ajax_qr_pix' => ['pmPdvCaixa', 'pmPdvAdmin', 'cSistema']]],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "defaultValue": "Caixa 1",
+      "key": "caixaNomePadrao",
+      "label": "Nome padrão do caixa",
+      "section": "Geral",
+      "type": "text"
+    },
+    {
+      "defaultValue": false,
+      "key": "exigir_cliente",
+      "label": "Exigir cliente para finalizar",
+      "section": "Vendas",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 0,
+      "help": "0 = sem limite.",
+      "key": "desconto_max_pct",
+      "label": "Desconto máximo (% do subtotal)",
+      "section": "Vendas",
+      "type": "number"
+    },
+    {
+      "defaultValue": 0,
+      "help": "0/vazio = Consumidor Final. Fiado exige cliente.",
+      "key": "consumidor_final_cliente_id",
+      "label": "Cliente padrão sem identificação (id)",
+      "section": "Vendas",
+      "type": "number"
+    },
+    {
+      "defaultValue": 0,
+      "key": "fiado_prazo_dias",
+      "label": "Prazo do fiado (dias)",
+      "section": "Vendas",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "Ao menos uma forma ativa.",
+      "key": "forma_dinheiro",
+      "label": "Dinheiro ativo no caixa",
+      "section": "Formas de pagamento",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Manual, sem gateway.",
+      "key": "forma_pix",
+      "label": "PIX (manual) ativo no caixa",
+      "section": "Formas de pagamento",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Manual, sem TEF.",
+      "key": "forma_cartao_credito",
+      "label": "Cartão de crédito (manual) ativo no caixa",
+      "section": "Formas de pagamento",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Manual, sem TEF.",
+      "key": "forma_cartao_debito",
+      "label": "Cartão de débito (manual) ativo no caixa",
+      "section": "Formas de pagamento",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Exige cliente. Bloqueado offline.",
+      "key": "forma_fiado",
+      "label": "Fiado ativo no caixa",
+      "section": "Formas de pagamento",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Offline bloqueado.",
+      "key": "movimentacao_exige_autenticacao_admin",
+      "label": "Sangria/suprimento exige admin no ato",
+      "section": "Permissões do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "operador",
+      "key": "permissao_desconto",
+      "label": "Quem pode dar desconto",
+      "options": [
+        {
+          "label": "Todos os operadores",
+          "value": "operador"
+        },
+        {
+          "label": "Somente administrador",
+          "value": "admin"
+        }
+      ],
+      "section": "Permissões do caixa",
+      "type": "select"
+    },
+    {
+      "defaultValue": "operador",
+      "key": "permissao_cancelar",
+      "label": "Quem pode cancelar item/venda",
+      "options": [
+        {
+          "label": "Todos os operadores",
+          "value": "operador"
+        },
+        {
+          "label": "Somente administrador",
+          "value": "admin"
+        }
+      ],
+      "section": "Permissões do caixa",
+      "type": "select"
+    },
+    {
+      "defaultValue": "operador",
+      "help": "Fechar offline pela Retaguarda: só admin.",
+      "key": "permissao_fechar",
+      "label": "Quem pode fechar o caixa",
+      "options": [
+        {
+          "label": "Todos os operadores",
+          "value": "operador"
+        },
+        {
+          "label": "Somente administrador",
+          "value": "admin"
+        }
+      ],
+      "section": "Permissões do caixa",
+      "type": "select"
+    },
+    {
+      "defaultValue": 80,
+      "key": "comprovante_largura_mm",
+      "label": "Largura do papel do comprovante",
+      "options": [
+        {
+          "label": "80 mm (padrão)",
+          "value": 80
+        },
+        {
+          "label": "58 mm",
+          "value": 58
+        }
+      ],
+      "section": "Comprovante",
+      "type": "select"
+    },
+    {
+      "defaultValue": "",
+      "help": "Uma informação por linha.",
+      "key": "comprovante_cabecalho",
+      "label": "Cabeçalho do comprovante",
+      "section": "Comprovante",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "",
+      "help": "Vazio usa “Obrigado pela preferência!”.",
+      "key": "comprovante_rodape",
+      "label": "Rodapé do comprovante",
+      "section": "Comprovante",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "",
+      "key": "comprovante_empresa_nome",
+      "label": "Nome da empresa no comprovante",
+      "section": "Comprovante",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "key": "comprovante_empresa_documento",
+      "label": "CNPJ/documento no comprovante",
+      "section": "Comprovante",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Uma informação por linha.",
+      "key": "comprovante_empresa_endereco",
+      "label": "Endereço no comprovante",
+      "section": "Comprovante",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "",
+      "key": "comprovante_empresa_telefone",
+      "label": "Telefone no comprovante",
+      "section": "Comprovante",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Vazio = sem logo.",
+      "key": "comprovante_empresa_logo_url",
+      "label": "Logo no comprovante (URL)",
+      "section": "Comprovante",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Vazio usa “COMPROVANTE DE VENDA”.",
+      "key": "comprovante_titulo",
+      "label": "Título do comprovante",
+      "section": "Comprovante",
+      "type": "text"
+    },
+    {
+      "defaultValue": "normal",
+      "key": "comprovante_fonte",
+      "label": "Tamanho da fonte do comprovante",
+      "options": [
+        {
+          "label": "Compacto",
+          "value": "compacto"
+        },
+        {
+          "label": "Normal (padrão)",
+          "value": "normal"
+        },
+        {
+          "label": "Grande",
+          "value": "grande"
+        }
+      ],
+      "section": "Comprovante",
+      "type": "select"
+    },
+    {
+      "defaultValue": 1,
+      "key": "comprovante_vias",
+      "label": "Vias do comprovante",
+      "options": [
+        {
+          "label": "1 via",
+          "value": 1
+        },
+        {
+          "label": "2 vias (cópia)",
+          "value": 2
+        }
+      ],
+      "section": "Comprovante",
+      "type": "select"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_cliente",
+      "label": "Mostrar cliente",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_operador",
+      "label": "Mostrar operador",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_caixa",
+      "label": "Mostrar caixa/terminal",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_data",
+      "label": "Mostrar data/hora",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_numero",
+      "label": "Mostrar nº da venda/OS",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_codigo_item",
+      "label": "Mostrar código do item",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_descontos",
+      "label": "Mostrar descontos",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_pagamentos",
+      "label": "Mostrar formas de pagamento",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "comprovante_mostrar_troco",
+      "label": "Mostrar troco",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": false,
+      "help": "Só o número, sem dados do cliente.",
+      "key": "comprovante_mostrar_qr",
+      "label": "Mostrar QR da venda/OS",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": false,
+      "key": "comprovante_mostrar_chave_pix",
+      "label": "Mostrar chave Pix",
+      "section": "Comprovante",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "",
+      "key": "comprovante_chave_pix",
+      "label": "Chave Pix do comprovante",
+      "section": "Comprovante",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Gravada no instalador.",
+      "key": "impressora_padrao",
+      "label": "Impressora padrão do terminal",
+      "section": "Instalador do caixa",
+      "type": "text"
+    },
+    {
+      "defaultValue": false,
+      "key": "impressao_silenciosa",
+      "label": "Impressão silenciosa (sem confirmação)",
+      "section": "Instalador do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "impressao_automatica",
+      "label": "Imprimir comprovante automaticamente ao finalizar",
+      "section": "Instalador do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": false,
+      "help": "Vale ao reinstalar o pacote.",
+      "key": "instalador_iniciar_windows",
+      "label": "Iniciar o PDV junto com o Windows",
+      "section": "Instalador do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "key": "instalador_atalho_area_trabalho",
+      "label": "Criar atalho na área de trabalho",
+      "section": "Instalador do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": false,
+      "key": "instalador_tela_cheia",
+      "label": "Abrir o caixa em tela cheia",
+      "section": "Instalador do caixa",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "F12",
+      "help": "De novo: chama o cliente. 1 troco · 2 sangria · 3 ajuda · 4 gerente · 5 situação · 6 outro · E emergência.",
+      "key": "chamada_tecla",
+      "label": "Tecla do menu de chamada",
+      "options": [
+        {
+          "label": "F12 (padrão)",
+          "value": "F12"
+        },
+        {
+          "label": "F10",
+          "value": "F10"
+        },
+        {
+          "label": "F11",
+          "value": "F11"
+        },
+        {
+          "label": "Sem tecla (só o botão Chamar)",
+          "value": "nenhuma"
+        }
+      ],
+      "section": "Comunicação",
+      "type": "select"
+    },
+    {
+      "defaultValue": "Alt+M",
+      "help": "Minimiza/sai da tela cheia do caixa. Sem tecla F para não brigar com os atalhos do caixa; F12 continua comunicação/chamar próximo.",
+      "key": "minimizar_atalho",
+      "label": "Atalho para minimizar o caixa",
+      "options": [
+        {
+          "label": "Alt+M (padrão)",
+          "value": "Alt+M"
+        },
+        {
+          "label": "Alt+J",
+          "value": "Alt+J"
+        },
+        {
+          "label": "Ctrl+Alt+M",
+          "value": "Ctrl+Alt+M"
+        },
+        {
+          "label": "Sem atalho",
+          "value": "nenhuma"
+        }
+      ],
+      "section": "Comunicação",
+      "type": "select"
+    },
+    {
+      "defaultValue": "todos_tv",
+      "help": "Mesmo campo da TV Corporativa.",
+      "key": "chamada_cliente_destino",
+      "label": "TV da chamada de clientes",
+      "options": [
+        {
+          "label": "Todas as TVs",
+          "value": "todos_tv"
+        }
+      ],
+      "optionsFrom": {
+        "fonte": "comunicacao/destinos_chamada_cliente",
+        "labelTemplate": "{rotulo}",
+        "lista": "opcoes",
+        "valueField": "valor"
+      },
+      "section": "Comunicação",
+      "type": "select",
+      "valuePattern": "todos_tv|grupo:[1-9][0-9]*|dispositivo:[1-9][0-9]*"
+    },
+    {
+      "defaultValue": "auto",
+      "key": "themeMode",
+      "label": "Tema visual no MapOS",
+      "options": [
+        {
+          "label": "Automático (segue o tema do MapOS)",
+          "value": "auto"
+        },
+        {
+          "label": "Claro",
+          "value": "light"
+        },
+        {
+          "label": "Escuro",
+          "value": "dark"
+        }
+      ],
+      "section": "Aparência",
+      "type": "select"
+    },
+    {
+      "defaultValue": "padrao",
+      "key": "fundo_tipo",
+      "label": "Tipo de fundo do caixa",
+      "options": [
+        {
+          "label": "Padrão (gradiente suave no tema)",
+          "value": "padrao"
+        },
+        {
+          "label": "Cor sólida",
+          "value": "cor"
+        },
+        {
+          "label": "Gradiente (duas cores)",
+          "value": "gradiente"
+        },
+        {
+          "label": "Imagem por URL",
+          "value": "imagem"
+        }
+      ],
+      "section": "Aparência",
+      "type": "select"
+    },
+    {
+      "defaultValue": "#1b5e3f",
+      "help": "Ex.: #1b5e3f.",
+      "key": "fundo_cor",
+      "label": "Cor do fundo (hex)",
+      "section": "Aparência",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Vazio usa tom da cor principal.",
+      "key": "fundo_cor2",
+      "label": "Segunda cor do gradiente (hex)",
+      "section": "Aparência",
+      "type": "text"
+    },
+    {
+      "defaultValue": "",
+      "help": "Upload de mídia: módulo TV Corporativa.",
+      "key": "fundo_imagem_url",
+      "label": "Imagem de fundo (URL)",
+      "section": "Aparência",
+      "type": "text"
+    },
+    {
+      "defaultValue": false,
+      "help": "Vence o fundo local; atualiza a cada 60s.",
+      "key": "tv_corporativa_ativa",
+      "label": "TV corporativa no PDV",
+      "section": "Aparência",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Só em tela cheia/caixa direto.",
+      "key": "protetor_ativo",
+      "label": "Protetor de tela ativo",
+      "section": "Protetor de tela",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 5,
+      "key": "protetor_minutos",
+      "label": "Inatividade para o protetor (minutos)",
+      "section": "Protetor de tela",
+      "type": "number"
+    },
+    {
+      "defaultValue": "tv",
+      "key": "protetor_tipo",
+      "label": "Conteúdo do protetor",
+      "options": [
+        {
+          "label": "TV corporativa (playlist)",
+          "value": "tv"
+        },
+        {
+          "label": "Imagem por URL",
+          "value": "imagem"
+        },
+        {
+          "label": "Vídeo por URL",
+          "value": "video"
+        }
+      ],
+      "section": "Protetor de tela",
+      "type": "select"
+    },
+    {
+      "defaultValue": "",
+      "help": "Erro cai p/ relógio/empresa.",
+      "key": "protetor_midia_url",
+      "label": "Mídia do protetor (URL)",
+      "section": "Protetor de tela",
+      "type": "text"
+    },
+    {
+      "defaultValue": true,
+      "key": "protetor_relogio",
+      "label": "Mostrar relógio no protetor",
+      "section": "Protetor de tela",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "",
+      "help": "Vazio usa o nome da empresa.",
+      "key": "protetor_nome_empresa",
+      "label": "Nome da empresa no protetor",
+      "section": "Protetor de tela",
+      "type": "text"
+    },
+    {
+      "defaultValue": true,
+      "key": "protetor_nao_com_venda",
+      "label": "Não ativar com venda em andamento",
+      "section": "Protetor de tela",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": true,
+      "help": "Fiado bloqueado offline. 1º acesso online.",
+      "key": "offline_ativo",
+      "label": "PDV offline (cache + fila)",
+      "section": "Offline",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": 15,
+      "key": "cache_atualizacao_minutos",
+      "label": "Verificar banco local a cada (minutos)",
+      "section": "Offline",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "Ligado: só na área central de relatórios.",
+      "key": "relatorios_ativos",
+      "label": "Relatórios centralizados",
+      "section": "Relatórios",
+      "type": "boolean"
+    },
+    {
+      "key": "etiquetas_servidor_ativo",
+      "label": "Gerenciador de Impressões no instalador (etiquetas sem confirmação)",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Instalador do caixa"
+    },
+    {
+      "key": "etiquetas_situacao_padrao",
+      "label": "Situação padrão das etiquetas neste caixa",
+      "type": "select",
+      "defaultValue": "produto_preco",
+      "section": "Instalador do caixa",
+      "options": [
+        {
+          "value": "produto_preco",
+          "label": "Produto / preço"
+        },
+        {
+          "value": "codigo_barras",
+          "label": "Código de barras"
+        },
+        {
+          "value": "os_equipamento",
+          "label": "OS / equipamento"
+        },
+        {
+          "value": "prateleira",
+          "label": "Prateleira"
+        },
+        {
+          "value": "envio_retirada",
+          "label": "Envio / retirada"
+        },
+        {
+          "value": "pedido",
+          "label": "Pedido"
+        },
+        {
+          "value": "equipamento",
+          "label": "Equipamento"
+        },
+        {
+          "value": "termo",
+          "label": "Termo / comprovante térmico"
+        }
+      ]
+    },
+    {
+      "key": "etiquetas_perfil_padrao",
+      "label": "Perfil da impressora de etiquetas",
+      "type": "select",
+      "defaultValue": "argox_80",
+      "section": "Instalador do caixa",
+      "options": [
+        {
+          "value": "argox_80",
+          "label": "Argox 80 mm"
+        },
+        {
+          "value": "generica_58",
+          "label": "Genérica 58 mm"
+        },
+        {
+          "value": "generica_80",
+          "label": "Genérica 80 mm"
+        },
+        {
+          "value": "epson_t20x_80",
+          "label": "Epson T20X 80 mm"
+        },
+        {
+          "value": "etiqueta_rolo",
+          "label": "Etiqueta em rolo"
+        },
+        {
+          "value": "a4",
+          "label": "Folha A4"
+        }
+      ]
+    },
+    {
+      "key": "etiquetas_colunas",
+      "label": "Colunas de etiquetas (80 mm)",
+      "type": "select",
+      "defaultValue": "2",
+      "section": "Instalador do caixa",
+      "help": "58 mm é sempre 1.",
+      "options": [
+        {
+          "value": "1",
+          "label": "1"
+        },
+        {
+          "value": "2",
+          "label": "2"
+        },
+        {
+          "value": "3",
+          "label": "3"
+        }
+      ]
+    },
+    {
+      "key": "etiquetas_impressora",
+      "label": "Impressora de etiquetas (nome no Windows)",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Instalador do caixa",
+      "help": "Vazio = escolher no app."
+    },
+    {
+      "key": "etiquetas_porta",
+      "label": "Porta local do Gerenciador de Impressões",
+      "type": "number",
+      "defaultValue": 17890,
+      "section": "Instalador do caixa"
+    },
+    {
+      "key": "pix_chave",
+      "label": "Chave Pix (QR no caixa)",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Pagamentos",
+      "help": "Chave que recebe o Pix do QR gerado no caixa."
+    },
+    {
+      "key": "pix_nome",
+      "label": "Nome do recebedor Pix",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Pagamentos"
+    },
+    {
+      "key": "pix_cidade",
+      "label": "Cidade do recebedor Pix",
+      "type": "text",
+      "defaultValue": "",
+      "section": "Pagamentos"
+    },
+    {
+      "key": "pix_exige_confirmacao",
+      "label": "Pix exige confirmação antes de finalizar",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Pagamentos",
+      "help": "Confirmação manual do operador (sem integração com o banco)."
+    },
+    {
+      "key": "tef_ativo",
+      "label": "TEF/maquininha (registro com NSU)",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Pagamentos",
+      "help": "Não aciona o pinpad: registra NSU/autorização do comprovante."
+    },
+    {
+      "key": "comissao_pct",
+      "label": "Comissão do vendedor (%)",
+      "type": "number",
+      "defaultValue": 0,
+      "section": "Vendas"
+    },
+    {
+      "key": "garantia_meses_padrao",
+      "label": "Garantia padrão por item (meses)",
+      "type": "number",
+      "defaultValue": 0,
+      "section": "Vendas"
+    },
+    {
+      "key": "serial_obrigatorio",
+      "label": "Exigir serial/IMEI por item",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Vendas"
+    },
+    {
+      "key": "venda_fracionada_ativa",
+      "label": "Venda fracionada/pesável",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Vendas"
+    },
+    {
+      "key": "balanca_ativa",
+      "label": "Etiqueta de balança (EAN prefixo 2)",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Vendas"
+    },
+    {
+      "key": "balanca_modo",
+      "label": "Balança: valor embutido é",
+      "type": "select",
+      "defaultValue": "preco",
+      "options": [
+        {
+          "label": "Preço",
+          "value": "preco"
+        },
+        {
+          "label": "Peso (gramas)",
+          "value": "peso"
+        }
+      ],
+      "section": "Vendas"
+    },
+    {
+      "key": "gaveta_ativa",
+      "label": "Botão abrir gaveta",
+      "type": "boolean",
+      "defaultValue": false,
+      "section": "Caixa",
+      "help": "Pulso ESC/POS pela impressora do caixa."
+    },
+    {
+      "key": "orcamento_validade_dias",
+      "label": "Validade do orçamento (dias)",
+      "type": "number",
+      "defaultValue": 7,
+      "section": "Vendas"
+    },
+    {
+      "key": "vale_validade_dias",
+      "label": "Validade do vale-troca (dias)",
+      "type": "number",
+      "defaultValue": 90,
+      "section": "Vendas"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Frente de caixa isolada, Retaguarda, offline e instalador.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "barcode",
+    "items": [
+      {
+        "icon": "settings",
+        "key": "admin",
+        "label": "Retaguarda",
+        "permission": "pmPdvAdmin",
+        "route": "pdv/admin"
+      },
+      {
+        "icon": "barcode",
+        "key": "caixa",
+        "label": "PDV",
+        "openInNewWindow": true,
+        "permission": "pmPdvCaixa",
+        "route": "pdv"
+      }
+    ],
+    "label": "Frente de Caixa",
+    "permission": "pmPdvAdmin",
+    "route": "pdv/admin",
+    "submenu": true
+  },
+  "files": [
+    "application/controllers/Pdv.php",
+    "application/views/pdv/pdv.php",
+    "application/views/pdv/pdv_admin.php",
+    "application/views/pdv/pdv_comprovante.php",
+    "assets/css/pm_pdv.css",
+    "assets/js/pm_pdv.js",
+    "application/controllers/Pdv_caixa.php",
+    "application/views/pdv/pdv_entrada.php",
+    "assets/js/pm_pdv_sw.js",
+    "assets/instalador/PDV-Caixa.exe",
+    "application/views/pdv/pdv_diagnostico.php",
+    "assets/js/pm_pdv_entrada.js",
+    "assets/js/pm_pdv_diagnostico.js",
+    "assets/instalador/PM-Impressao.exe"
+  ],
+  "license": "MIT",
+  "maposRoute": "pdv",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-pdv",
+  "name": "PDV / Frente de Caixa",
+  "panelSpecVersion": "2.0",
+  "permissions": [
+    {
+      "code": "pmPdvCaixa",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ],
+      "description": "Abrir o caixa e vender.",
+      "label": "PDV — caixa"
+    },
+    {
+      "code": "pmPdvAdmin",
+      "defaultProfiles": [
+        "admin"
+      ],
+      "description": "Retaguarda e configurações do PDV.",
+      "label": "PDV — Retaguarda"
+    },
+    {
+      "code": "pmPdvDesconto",
+      "seedFrom": "pmPdvCaixa",
+      "label": "PDV — desconto",
+      "description": "Dar desconto na venda do caixa.",
+      "defaultProfiles": [
+        "admin",
+        "caixa"
+      ]
+    },
+    {
+      "code": "pmPdvCancelarVenda",
+      "seedFrom": "pmPdvAdmin",
+      "label": "PDV — cancelar venda",
+      "description": "Cancelar venda faturada do PDV.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmPdvDevolucao",
+      "seedFrom": "pmPdvAdmin",
+      "label": "PDV — devolução/estorno",
+      "description": "Devolver item, estorno parcial e vale-troca.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmPdvRelatorios",
+      "seedFrom": "pmPdvAdmin",
+      "label": "PDV — relatórios/exportar",
+      "description": "Exportar vendas/relatórios do PDV.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "descricao": "Vendas do caixa (PDV).",
+      "fonte": "pdv/relatorios",
+      "id": "pdv-caixa",
+      "rota": "pdv/admin",
+      "titulo": "Vendas do caixa (PDV)",
+      "permissao": "pmPdvAdmin"
+    },
+    {
+      "descricao": "Fechamentos e Redução Z (PDV).",
+      "fonte": "pdv/relatorios",
+      "id": "pdv-fechamentos",
+      "rota": "pdv/admin",
+      "titulo": "Fechamentos e Redução Z (PDV)",
+      "permissao": "pmPdvAdmin"
+    },
+    {
+      "descricao": "Sincronização offline (PDV).",
+      "fonte": "pdv/sync/relatorio",
+      "id": "pdv-sincronizacao",
+      "rota": "pdv/admin",
+      "titulo": "Sincronização offline (PDV)",
+      "permissao": "pmPdvAdmin"
+    },
+    {
+      "descricao": "Chamadas e mensagens (PDV).",
+      "fonte": "comunicacao/historico",
+      "id": "pdv-comunicacao",
+      "rota": "pdv/admin",
+      "titulo": "Chamadas e mensagens (PDV)",
+      "permissao": "pmPdvAdmin"
+    }
+  ],
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-pdv",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1"
+}

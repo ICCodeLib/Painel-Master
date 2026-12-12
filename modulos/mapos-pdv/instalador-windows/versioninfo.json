@@ -1,0 +1,37 @@
+{
+  "VarFileInfo": {
+    "Translation": {
+      "LangID": 1046,
+      "CharsetID": 1200
+    }
+  },
+  "StringFileInfo": {
+    "CompanyName": "Edgar Meireles — Painel Master",
+    "FileDescription": "PDV Caixa — instalador e lançador do caixa",
+    "FileVersion": "1.0.1.0",
+    "InternalName": "PDV-Caixa",
+    "LegalCopyright": "© Edgar Meireles",
+    "OriginalFilename": "PDV-Caixa.exe",
+    "ProductName": "Painel Master — PDV",
+    "ProductVersion": "1.0.1.0"
+  },
+  "FixedFileInfo": {
+    "FileVersion": {
+      "Major": 3,
+      "Minor": 1,
+      "Patch": 0,
+      "Build": 0
+    },
+    "ProductVersion": {
+      "Major": 3,
+      "Minor": 1,
+      "Patch": 0,
+      "Build": 0
+    },
+    "FileFlagsMask": "3f",
+    "FileFlags": "00",
+    "FileOS": "040004",
+    "FileType": "01",
+    "FileSubType": "00"
+  }
+}

@@ -1,0 +1,396 @@
+{
+  "apiEndpoints": [
+    {
+      "method": "GET",
+      "path": "relatorios_avancado",
+      "purpose": "Tela Relatórios Avançado: abas/filtros/tabela/gráfico montados do registro declarativo (via Painel: relatorios/catalogo e relatorios/gerar)"
+    },
+    {
+      "method": "GET",
+      "path": "relatorios_avancado/ajax_catalogo",
+      "purpose": "Registro declarativo de relatórios + opções de filtro (via Painel: relatorios/catalogo)"
+    },
+    {
+      "method": "GET",
+      "path": "relatorios_avancado/ajax_gerar",
+      "purpose": "Gera um relatório com filtros de período/operador/técnico/forma/status (via Painel: relatorios/gerar)"
+    },
+    {
+      "method": "GET",
+      "path": "relatorios_avancado/csv",
+      "purpose": "Download CSV do relatório (cabeçalho/rodapé do layout + resumo uma vez + linhas + tabelas extras)"
+    },
+    {
+      "method": "GET",
+      "path": "relatorios_avancado/xls",
+      "purpose": "Download XLS (SpreadsheetML) do relatório, com layout, resumo uma vez e paginação de impressão"
+    },
+    {
+      "method": "GET/POST",
+      "path": "relatorios_avancado/ajax_layout",
+      "purpose": "Editor de layout do cabeçalho/rodapé — SOMENTE administrador visualiza/edita (403 p/ não-admin); salva via Painel relatorios/layout"
+    },
+    {
+      "method": "GET",
+      "path": "relatorios_avancado/asset_js",
+      "purpose": "JS do modulo servido pela rota do controller (mesma origem, CSP script-src 'self'), sem depender de a hospedagem servir assets/ da base; view tambem carrega assets/js/pm_relatorios.js como reserva com guarda anti-dupla execucao (v1.1.8, padrao TV v2.1.1)"
+    }
+  ],
+  "author": "Edgar Meireles",
+  "category": "Gestão Comercial",
+  "codePatches": [
+    {
+      "anchor": "$config['permissions_map'] = [",
+      "description": "Rotas de Relatórios no mapa de permissões: qualquer permissão de grupo (ou pmRelatorios geral) abre a tela; exportar confere pmRelatoriosExportar no Painel e registra auditoria.",
+      "id": "patch_permissao_rota_v6",
+      "insertedSnippet": "    'Relatorios_avancado' => ['index' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema'], 'asset_js' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema'], 'ajax_catalogo' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema'], 'ajax_gerar' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema'], 'ajax_exportacao' => ['pmRelatorios', 'pmRelatoriosExportar', 'cSistema'], 'ajax_modulo' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema'], 'csv' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema'], 'xls' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema'], 'ajax_layout' => ['pmRelatorios', 'pmRelatoriosVendas', 'pmRelatoriosOs', 'pmRelatoriosEstoque', 'pmRelatoriosClientes', 'pmRelatoriosFinanceiro', 'cSistema']],",
+      "optional": true,
+      "patchType": "php_config",
+      "targetFile": "application/config/permissions_map.php"
+    }
+  ],
+  "configSchema": [
+    {
+      "key": "centralizar_relatorios",
+      "label": "Centralizar relatórios dos módulos",
+      "type": "boolean",
+      "defaultValue": true,
+      "section": "Relatórios",
+      "help": "Ligado: relatórios de todos os módulos só aqui e some o botão/tela de relatório de dentro de cada módulo. Desligado: cada módulo mostra os seus."
+    },
+    {
+      "defaultValue": 30,
+      "help": "Inclui hoje.",
+      "key": "periodo_padrao_dias",
+      "label": "Período padrão (dias)",
+      "section": "Relatórios",
+      "type": "number"
+    },
+    {
+      "defaultValue": 100,
+      "help": "Teto de 1000.",
+      "key": "limite_linhas",
+      "label": "Limite de linhas por relatório",
+      "section": "Relatórios",
+      "type": "number"
+    },
+    {
+      "defaultValue": 60,
+      "help": "Sem venda há mais de X dias.",
+      "key": "dias_estoque_parado",
+      "label": "Estoque parado há (dias)",
+      "section": "Estoque e clientes",
+      "type": "number"
+    },
+    {
+      "defaultValue": 90,
+      "help": "Sem comprar há mais de X dias.",
+      "key": "dias_cliente_inativo",
+      "label": "Cliente inativo há (dias)",
+      "section": "Estoque e clientes",
+      "type": "number"
+    },
+    {
+      "defaultValue": false,
+      "help": "Vendas canceladas contam.",
+      "key": "incluir_canceladas",
+      "label": "Incluir vendas canceladas",
+      "section": "Relatórios",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "{{empresa}}\n{{relatorio}} — {{periodo}}",
+      "help": "Campos {{empresa}}, {{relatorio}}, {{periodo}}…",
+      "key": "layout_cabecalho",
+      "label": "Cabeçalho do relatório",
+      "section": "Layout do relatório",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "Gerado em {{data_hora}} por {{usuario}} · Página {{pagina}} de {{paginas}} · {{total_linhas}} linha(s)",
+      "help": "Campos {{data_hora}}, {{usuario}}, {{pagina}}…",
+      "key": "layout_rodape",
+      "label": "Rodapé do relatório",
+      "section": "Layout do relatório",
+      "type": "textarea"
+    },
+    {
+      "defaultValue": "centro",
+      "help": "",
+      "key": "layout_alinhamento_cabecalho",
+      "label": "Alinhamento do cabeçalho",
+      "options": [
+        {
+          "label": "Esquerda",
+          "value": "esquerda"
+        },
+        {
+          "label": "Centro",
+          "value": "centro"
+        },
+        {
+          "label": "Direita",
+          "value": "direita"
+        }
+      ],
+      "section": "Layout do relatório",
+      "type": "select"
+    },
+    {
+      "defaultValue": "centro",
+      "help": "",
+      "key": "layout_alinhamento_rodape",
+      "label": "Alinhamento do rodapé",
+      "options": [
+        {
+          "label": "Esquerda",
+          "value": "esquerda"
+        },
+        {
+          "label": "Centro",
+          "value": "centro"
+        },
+        {
+          "label": "Direita",
+          "value": "direita"
+        }
+      ],
+      "section": "Layout do relatório",
+      "type": "select"
+    },
+    {
+      "defaultValue": 13,
+      "help": "9 a 22.",
+      "key": "layout_fonte_tamanho",
+      "label": "Fonte do layout (px)",
+      "section": "Layout do relatório",
+      "type": "number"
+    },
+    {
+      "defaultValue": true,
+      "help": "No XLS/CSV entra a URL.",
+      "key": "layout_mostrar_logo",
+      "label": "Mostrar logo da empresa",
+      "section": "Layout do relatório",
+      "type": "boolean"
+    },
+    {
+      "defaultValue": "esquerda",
+      "help": "",
+      "key": "layout_logo_posicao",
+      "label": "Posição do logo",
+      "options": [
+        {
+          "label": "Esquerda",
+          "value": "esquerda"
+        },
+        {
+          "label": "Centro",
+          "value": "centro"
+        },
+        {
+          "label": "Direita",
+          "value": "direita"
+        }
+      ],
+      "section": "Layout do relatório",
+      "type": "select"
+    },
+    {
+      "defaultValue": true,
+      "help": "",
+      "key": "layout_mostrar_linha",
+      "label": "Linha separadora do layout",
+      "section": "Layout do relatório",
+      "type": "boolean"
+    }
+  ],
+  "dbMigrations": [],
+  "description": "Relatórios gerenciais e dos módulos, via Painel.",
+  "extraMenu": {
+    "group": "Extras",
+    "icon": "chart-column",
+    "label": "Relatórios",
+    "permission": "pmRelatorios|pmRelatoriosVendas|pmRelatoriosOs|pmRelatoriosEstoque|pmRelatoriosClientes|pmRelatoriosFinanceiro",
+    "route": "relatorios_avancado"
+  },
+  "files": [
+    "application/controllers/Relatorios_avancado.php",
+    "application/views/relatorios_avancado/relatorios_avancado.php",
+    "assets/css/pm_relatorios.css",
+    "assets/js/pm_relatorios.js"
+  ],
+  "license": "MIT",
+  "maposRoute": "relatorios_avancado",
+  "maxMaposVersion": "6.9.9",
+  "minMaposVersion": "4.40.0",
+  "minPanelVersion": "1.0.1",
+  "minPhpVersion": "8.2.0",
+  "moduleId": "pm.mod.mapos-relatorios",
+  "name": "Relatórios Avançado",
+  "panelSpecVersion": "2.0",
+  "permissions": [
+    {
+      "code": "pmRelatorios",
+      "label": "Relatórios — todos os grupos",
+      "description": "Ver todos os relatórios, custo/margem e exportar (CSV/XLS/PDF). Padrão: só admin/gerente.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmRelatoriosVendas",
+      "seedFrom": "pmRelatorios",
+      "label": "Relatórios — Vendas",
+      "description": "Ver só os relatórios de Vendas.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmRelatoriosOs",
+      "seedFrom": "pmRelatorios",
+      "label": "Relatórios — OS",
+      "description": "Ver só os relatórios de OS.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmRelatoriosEstoque",
+      "seedFrom": "pmRelatorios",
+      "label": "Relatórios — Estoque",
+      "description": "Ver só os relatórios de Estoque.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmRelatoriosClientes",
+      "seedFrom": "pmRelatorios",
+      "label": "Relatórios — Clientes",
+      "description": "Ver só os relatórios de Clientes.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmRelatoriosFinanceiro",
+      "seedFrom": "pmRelatorios",
+      "label": "Relatórios — Financeiro",
+      "description": "Ver só os relatórios de Financeiro.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmRelatoriosCusto",
+      "seedFrom": "pmRelatorios",
+      "label": "Relatórios — ver custo/margem",
+      "description": "Mostrar custo, margem e valor imobilizado nos relatórios.",
+      "defaultProfiles": [
+        "admin"
+      ]
+    },
+    {
+      "code": "pmRelatoriosExportar",
+      "seedFrom": "pmRelatorios",
+      "label": "Relatórios — exportar",
+      "description": "Exportar CSV/XLS/PDF (exportação registrada em auditoria).",
+      "defaultProfiles": [
+        "admin"
+      ]
+    }
+  ],
+  "reports": [
+    {
+      "descricao": "",
+      "fonte": "relatorios/gerar",
+      "id": "produtos-mais-vendidos",
+      "rota": "relatorios_avancado",
+      "titulo": "Produtos mais vendidos",
+      "permissao": "pmRelatoriosVendas"
+    },
+    {
+      "descricao": "",
+      "fonte": "relatorios/gerar",
+      "id": "vendas-periodo-pagamento",
+      "rota": "relatorios_avancado",
+      "titulo": "Vendas por período e forma de pagamento",
+      "permissao": "pmRelatoriosVendas"
+    },
+    {
+      "descricao": "",
+      "fonte": "relatorios/gerar",
+      "id": "os-status-tempo",
+      "rota": "relatorios_avancado",
+      "titulo": "OS por status e tempo médio de reparo",
+      "permissao": "pmRelatoriosOs"
+    },
+    {
+      "descricao": "",
+      "fonte": "relatorios/gerar",
+      "id": "estoque-parado-giro",
+      "rota": "relatorios_avancado",
+      "titulo": "Estoque parado e giro",
+      "permissao": "pmRelatoriosEstoque"
+    },
+    {
+      "descricao": "",
+      "fonte": "relatorios/gerar",
+      "id": "clientes-ranking-inativos",
+      "rota": "relatorios_avancado",
+      "titulo": "Clientes que mais compram / inativos",
+      "permissao": "pmRelatoriosClientes"
+    },
+    {
+      "descricao": "",
+      "fonte": "relatorios/gerar",
+      "id": "financeiro-contas",
+      "rota": "relatorios_avancado",
+      "titulo": "Financeiro — contas a pagar e a receber",
+      "permissao": "pmRelatoriosFinanceiro"
+    }
+  ],
+  "requiredCapabilities": [
+    "table_prefix_config",
+    "extras_menu_injector",
+    "external_assets_csp",
+    "auto_backup_restore",
+    "module_console",
+    "module_dedicated_screen"
+  ],
+  "schemaVersion": "2.0.1",
+  "slug": "mapos-relatorios",
+  "targetArea": "Menu Extras",
+  "version": "1.0.1",
+  "ajuda": {
+    "objetivo": "Relatórios avançados e área central de relatórios dos módulos, gerados pelo Painel, sem duplicar resumo e detalhe.",
+    "secoes": [
+      {
+        "titulo": "Telas/ações",
+        "itens": [
+          "Escolher relatório, período e filtros; gerar, imprimir e exportar CSV ou XLS.",
+          "Relatórios dos outros módulos entram automaticamente e podem ser desativados nas configurações de cada módulo.",
+          "O resumo (cards) é a fonte dos totais: gráfico não repete valores da tabela e título/período saem só no cabeçalho do layout."
+        ]
+      },
+      {
+        "titulo": "Editor de layout (só administrador)",
+        "itens": [
+          "Botão Editar layout aparece só para administrador; não-admin não vê nem acessa o editor.",
+          "Cabeçalho/rodapé com campos clicáveis: empresa, CNPJ, endereço, telefone, e-mail, logo, relatório, período, filtros, data/hora, usuário, total de linhas e paginação.",
+          "Layout salvo no Painel vale para tela, impressão, CSV e XLS.",
+          "Usando {{resumo}} no cabeçalho/rodapé, os cards de resumo somem (resumo uma vez só); configurações e permissões ficam em Extras → Configurações do Painel."
+        ]
+      },
+      {
+        "titulo": "Limites",
+        "itens": [
+          "Números vêm do Painel/base; período grande pode demorar.",
+          "No XLS/CSV o logo entra como URL; na tela e impressão é imagem."
+        ]
+      }
+    ]
+  }
+}

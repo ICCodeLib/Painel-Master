@@ -1,0 +1,9 @@
+# Site público: /site abre sem index.php na URL (DirectoryIndex) e
+# /site/<slug> chega na página como slug do site.
+# Só vale dentro desta pasta; nenhuma rota da base é afetada.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([a-z0-9-]+)/?$ index.php?slug=$1 [L,QSA]
+</IfModule>

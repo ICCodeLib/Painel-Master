@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDV Caixa — Configurações locais</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f6f5f9;color:#1f1633}
+main{max-width:680px;margin:24px auto;padding:0 16px 40px}
+.card{background:#fff;border:1px solid #F37338;border-radius:16px;padding:22px}
+h1{font-size:23px;margin:0 0 8px}p{line-height:1.55;color:#3d3654}
+code{background:#efeaf7;border-radius:6px;padding:2px 6px}
+.rodape{font-size:12px;opacity:.65}
+@media(max-width:640px){main{margin-top:12px}}
+</style></head><body><main>
+<div class="card"><h1>Configurações locais do PDV</h1>
+<p>Esta página é só uma <strong>reserva de instrução</strong>. As configurações de verdade —
+escolha da impressora entre as instaladas no Windows, teste de impressão real,
+diagnóstico e <strong>logs carregados automaticamente</strong> — abrem pelo lançador:</p>
+<p><code>PDV-Caixa.exe --configuracoes</code></p>
+<p>Na pasta instalada, rode <code>dados\Configuracoes-Locais.bat</code> ou o atalho
+<strong>“PDV Caixa - Configurações”</strong> da Área de Trabalho. Uma página aberta como
+arquivo (<code>file://</code>) não consegue listar impressoras, definir a padrão nem ler
+<code>dados\logs</code> — por isso o teste de impressão antigo podia não imprimir nada
+sem avisar.</p>
+<p>Outros atalhos nesta pasta: <code>Teste-Impressao.bat</code>,
+<code>Diagnostico.bat</code>, <code>Instalar-PDV.bat</code>,
+<code>Limpar-Fila-Impressao.bat</code> (exclui a fila pendente da impressora do caixa/padrão) e
+<code>Desinstalar-PDV.bat</code> (remove atalhos, iniciar com o Windows e a impressora padrão
+forçada, com opção de preservar fila offline/logs — sem administrador).
+Logs: <code>dados\logs\pdv-caixa.log</code> (sem senha; token mascarado).</p>
+</div>
+<p class="rodape">Integração extra via Painel Master · © Edgar Meireles · GitHub ICCodeLib/-Map-OS---Painel-Extra</p>
+</main></body></html>
