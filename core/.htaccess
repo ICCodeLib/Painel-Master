@@ -1,0 +1,36 @@
+# PAINEL Master — Proteção (sem versão neste arquivo: fonte única é version.txt) Compatível com Hospedagem Compartilhada (Apache 2.2/2.4 / LiteSpeed)
+# Nota: Diretivas "Options" e "ServerSignature" foram removidas intencionalmente pois causam HTTP 500
+# em servidores compartilhados com AllowOverride restrito. A listagem de diretórios é bloqueada por index.php.
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always unset X-Powered-By
+</IfModule>
+
+# Bloqueia acesso HTTP direto a arquivos internos, bancos locais SQLite, logs, backups, manifests e dotfiles
+<FilesMatch "(^\.|^(config|lib)\.php$|\.(sql|sqlite|sqlite3|db|log|env|bak|old|ini|json|md|zip|tar|gz|sh)$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# PWA do Painel: o manifest/SW principais são servidos pelo PHP
+# (index.php?pwa=manifest|sw, com tipo e headers explícitos). Os arquivos
+# estáticos manifest.webmanifest/sw.js/offline.html e assets/pwa/*.png são
+# reserva e NÃO podem ser bloqueados: a regra de negação acima só pega
+# .json/.md/etc., nunca .webmanifest/.js/.png/.html.
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+<FilesMatch "^(manifest\.webmanifest|sw\.js|offline\.html)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+  </IfModule>
+</FilesMatch>

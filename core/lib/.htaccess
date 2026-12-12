@@ -1,0 +1,9 @@
+# PAINEL Master — arquivos internos do Core (domínios do lib.php):
+# nunca servir direto; quem carrega é o lib.php via require_once.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+</IfModule>

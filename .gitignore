@@ -1,0 +1,9 @@
+config.php
+.env
+storage/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+backups/
+vendor/
