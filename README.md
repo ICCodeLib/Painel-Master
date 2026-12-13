@@ -65,13 +65,15 @@ Cada módulo é distribuído em ZIP próprio, versionado e com documentação in
 - Apache/cPanel ou ambiente PHP compatível, inclusive hospedagem compartilhada
 - HTTPS recomendado
 
-## Instalação
+## Instalação (autoinstalação)
 
-1. Baixe `Painel-Core-1.0.1.zip` e `Painel-Modulos-1.0.1.zip` da release.
-2. Envie a pasta do Painel para sua hospedagem (FTP ou Gerenciador de Arquivos do cPanel).
-3. Acesse o endereço instalado e siga o instalador na tela.
+O Painel se instala sozinho: basta extrair o ZIP numa pasta **dentro do mesmo servidor onde estiver o MapOS** e abrir pelo navegador — o instalador faz o resto.
+
+1. Baixe o código-fonte deste repositório: botão **Code → Download ZIP** ou clone com `git clone https://github.com/ICCodeLib/Painel-Master.git`.
+2. No mesmo servidor do MapOS, extraia o conteúdo da pasta `core/` (o Painel) numa subpasta ao lado do MapOS — por exemplo `/app/` ou `/painel/` (pelo Gerenciador de Arquivos do cPanel ou FTP).
+3. Acesse o endereço dessa pasta no navegador (ex.: `https://seudominio.com.br/app/`) e siga o instalador na tela: ele verifica os requisitos, cria a configuração e o banco local.
 4. Crie o primeiro usuário administrador.
-5. Cadastre sua instalação MapOS e importe os módulos pelo botão **Importar / Atualizar** — o Painel identifica o que é Core, módulo ou pacote e pede confirmação para atualizar as bases.
+5. Cadastre sua instalação MapOS e importe os módulos da pasta `modulos/` pelo botão **Importar / Atualizar** — o Painel identifica o que é Core, módulo ou pacote e pede confirmação para atualizar as bases.
 
 ## Segurança
 
