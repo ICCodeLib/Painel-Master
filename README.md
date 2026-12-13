@@ -1,71 +1,134 @@
-# Painel Master 1.0.1
+<div align="center">
 
-### Gestão centralizada de instalações MapOS, módulos e operações SaaS.
+# 🖥️ Painel Master
 
-![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)
-![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
-![Version](https://img.shields.io/badge/Version-1.0.1-blue.svg)
+**Os recursos que faltavam no seu MapOS, sem mexer no MapOS.**
 
-## Sobre o projeto
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.1-blue.svg)](https://github.com/ICCodeLib/Painel-Master)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
+[![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)](https://www.php.net)
+[![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)](https://getbootstrap.com)
+[![Stars](https://img.shields.io/github/stars/ICCodeLib/Painel-Master?style=social)](https://github.com/ICCodeLib/Painel-Master/stargazers)
+[![Forks](https://img.shields.io/github/forks/ICCodeLib/Painel-Master?style=social)](https://github.com/ICCodeLib/Painel-Master/forks)
+[![Issues](https://img.shields.io/github/issues/ICCodeLib/Painel-Master)](https://github.com/ICCodeLib/Painel-Master/issues)
+[![Último commit](https://img.shields.io/github/last-commit/ICCodeLib/Painel-Master)](https://github.com/ICCodeLib/Painel-Master/commits/main)
 
-O **Painel Master** centraliza o gerenciamento de múltiplas instalações do MapOS em um único ambiente administrativo. O Painel é o **Módulo Core**; o MapOS é o **módulo base**; os recursos extras são **módulos** instalados e atualizados pelo Painel.
+</div>
 
-Os módulos transitam dados com o MapOS **através do Painel, nunca diretamente**. A edição de arquivos do MapOS também é feita pelo Painel ao importar ou atualizar um módulo, sempre com backup prévio e restauração possível.
+---
 
-Interface moderna e responsiva (PC e celular), instalável como app (PWA), pensada para funcionar também em hospedagens compartilhadas, com instalação simplificada via navegador, FTP ou cPanel.
+## 📑 Índice
 
-> Um único painel. Múltiplas instalações. Gestão centralizada.
+- [Por que eu fiz isso](#-por-que-eu-fiz-isso)
+- [Como funciona](#-como-funciona)
+- [O que o Painel faz](#-o-que-o-painel-faz)
+- [Os módulos](#-os-módulos)
+- [Instalação (autoinstalação)](#-instala%C3%A7%C3%A3o-autoinstala%C3%A7%C3%A3o)
+- [Requisitos](#-requisitos)
+- [Capturas de tela](#-capturas-de-tela)
+- [Segurança](#-seguran%C3%A7a)
+- [Roadmap](#-roadmap)
+- [Como contribuir](#-como-contribuir)
+- [Suporte](#-suporte)
+- [Histórico de versões](#-hist%C3%B3rico-de-vers%C3%B5es)
+- [Licença e créditos](#-licen%C3%A7a-e-cr%C3%A9ditos)
 
-## Principais funcionalidades
+---
 
-| Recurso | Descrição |
+## 💡 Por que eu fiz isso
+
+Eu uso o MapOS na minha loja todo dia. Ele resolve bem o básico — OS, venda, cliente, produto — mas sempre faltava alguma coisa: um PDV de verdade no balcão, uma bancada pro técnico trabalhar com câmera, crediário pro cliente de confiança, etiqueta impressa sem gambiarra...
+
+O problema é que mexer direto no código do MapOS é pedir dor de cabeça: na próxima atualização, perde tudo.
+
+Então eu fiz o **Painel Master**: um painel separado, instalado ao lado do MapOS, que cuida de instalar e atualizar **módulos de recursos extras** dentro dele. Cada recurso vira um módulo independente — instala só o que você usa, atualiza sem tocar no resto, desinstala sem deixar rastro. E quando o MapOS atualizar, seus módulos continuam lá.
+
+> Um único painel. Várias instalações. Só os módulos que você precisa.
+
+## 🔌 Como funciona
+
+A ideia é simples e eu não abro mão dela:
+
+- O **Painel é o Core** (o cérebro), o **MapOS é o módulo base** e cada recurso extra é um **módulo**.
+- **Módulo nunca fala direto com o MapOS.** Tudo passa pelo Painel: dados, arquivos, banco e API. O módulo nem sabe a senha do seu MapOS.
+- Quando um módulo precisa alterar algum arquivo do MapOS, quem altera é o Painel — **sempre com backup antes** e com restauração se algo der errado.
+- Importar é um botão só: você manda o ZIP, o Painel descobre se é atualização dele mesmo, módulo novo ou pacote com vários, e pergunta em quais instalações aplicar.
+
+Funciona no PC e no celular, dá pra instalar como aplicativo (PWA) do lado do app do MapOS e roda em hospedagem compartilhada comum, dessas de cPanel mesmo.
+
+## ✨ O que o Painel faz
+
+| Recurso | Na prática |
 |---|---|
-| Instalações | Cadastro e gerenciamento de instalações MapOS |
-| Módulos | Importação, atualização, ativação e desinstalação por um botão único |
-| Integração | Card de cada módulo confirmando a ligação com a base: versões, estado, credencial, backup e último teste |
-| Configurações | Central única de configurações e permissões dos módulos, no padrão do MapOS |
-| Financeiro SaaS | Preço por módulo, cobrança por dia, créditos do cliente e extrato (desligável) |
-| Backups | Backup antes de qualquer alteração nos arquivos da base, com restauração |
-| Auditoria | Histórico de operações, instalações e alterações |
-| Usuários | Controle de acesso e permissões |
-| PWA | Instalável como aplicativo, ao lado do app do MapOS |
+| 🖥️ **Instalações** | Cadastra e gerencia vários MapOS num lugar só (loja, filial, cliente...) |
+| 🧩 **Módulos** | Importa, atualiza, ativa e desinstala por um botão único |
+| 🔗 **Integração conferida** | O card de cada módulo mostra versões, estado, credencial, backup e último teste com a base |
+| ⚙️ **Configurações centrais** | Configuração e permissão de todos os módulos numa tela só, no padrão do MapOS |
+| 💰 **Financeiro SaaS** | Preço por módulo, cobrança por dia, créditos do cliente e extrato — e dá pra desligar se você não vende o serviço |
+| 💾 **Backup antes de mexer** | Nenhum arquivo da base é alterado sem backup registrado |
+| 📋 **Auditoria** | Quem instalou, alterou e faturou o quê, com histórico |
+| 👥 **Usuários e permissões** | Técnico não abre o PDV, caixa não abre a administração |
+| 📱 **PWA** | Instalável como app, ao lado do app do MapOS |
 
-## Módulos 1.0.1
+## 🧩 Os módulos
 
-| Módulo | Versão |
-|---|---|
-| Relógio & Previsão do Tempo | 1.0.1 |
-| Pedidos, Insumos & Trocas | 1.0.1 |
-| Bancada do Técnico | 1.0.1 |
-| PDV / Frente de Caixa | 1.0.1 |
-| Equipamentos | 1.0.1 |
-| Importar / Exportar | 1.0.1 |
-| Relatórios Avançado | 1.0.1 |
-| Crediário do Cliente | 1.0.1 |
-| TV Corporativa | 1.0.1 |
-| Compras | 1.0.1 |
-| Inventário e Auditoria | 1.0.1 |
-| Gerenciador de Impressões | 1.0.1 |
-| Entregas e Delivery | 1.0.1 |
-| Faturamento | 1.0.1 |
-| Site | 1.0.1 |
-| DDNS | 1.0.1 |
-| Tutorial | 1.0.1 |
-| Status do Painel (exemplo de expansão) | 1.0.1 |
+São **18 módulos**, todos na versão **1.0.1**, cada um com documentação própria dentro da pasta dele. Instala só o que fizer sentido pra sua loja.
 
-Cada módulo é distribuído em ZIP próprio, versionado e com documentação individual. Módulos novos seguem o guia de criação em `core/docs/GUIA-NOVOS-MODULOS.md`.
+### 🕐 Relógio & Previsão do Tempo
+Hora e temperatura direto na barra superior do MapOS, em qualquer tela — sem ocupar espaço e sem poluir. Clicou, abre a previsão completa da sua região: sensação térmica, mínima/máxima, umidade e chance de chuva. Parece detalhe bobo, mas quem passa o dia no sistema sente falta quando não tem.
 
-## Tecnologias e requisitos
+### 📦 Pedidos, Insumos & Trocas
+Pra encomenda e troca pararem de viver no papelzinho e no WhatsApp. Pedido do cliente, pedido de estoque e troca do cliente, com aprovação (ou aprova na hora), conversão em venda/OS uma única vez e o crédito da troca abatido sem duplicar. Importa pra venda/OS existente deixando tudo registrado nas observações.
 
-- PHP **8.2 ou superior**
-- Bootstrap 5.3
-- SQLite local (PDO) e MySQL/MariaDB (MySQLi)
-- Extensões: `curl`, `zip`, `pdo_sqlite`, `mysqli`
-- Apache/cPanel ou ambiente PHP compatível, inclusive hospedagem compartilhada
-- HTTPS recomendado
+### 🔧 Bancada do Técnico
+A tela de trabalho do técnico: ele vê as OS dele, importa outras e trabalha sem sair da bancada. Laudo com itens pré-definidos, anotações, anexos e **câmera de verdade** — microscópio USB, webcam ou celular, com tela cheia, zoom, congelar imagem e desenhar na foto antes de anexar na OS. Vídeo de até 2 minutos enviado em pacotes, pra não travar o aparelho.
 
-## Instalação (autoinstalação)
+### 🛒 PDV / Frente de Caixa
+Caixa de balcão pensado pra quem vende o dia inteiro: tela isolada (pode abrir num navegador só pra isso), total gigante, busca por código/nome/EAN com leitor de código de barras, pagamento dividido, sangria, suprimento e fechamento com conferência do que era pra ter no caixa. Bipou o QR da OS ou do pedido, os itens caem na grade. Sem mouse, só teclado e leitor, se quiser.
+
+### 📱 Equipamentos
+Cadastro dos aparelhos da empresa e dos clientes, com IMEI/série, estado, acessórios e garantia. Dentro da OS tem aba própria de equipamentos: lista os do cliente, pesquisa ou cadastra novo já vinculado, e transfere de um cliente pra outro com um clique (o celular que era da mãe e foi pro filho, sabe?). Equipamento da empresa vendido pra cliente passa a ser dele automaticamente.
+
+### 🔄 Importar / Exportar
+Mover OS, venda ou pedido de um MapOS pra outro sem redigitar nada: exporta um arquivo `.edg` com tudo dentro (cliente, itens, laudo, anotações, equipamentos, financeiro e anexos) e importa do outro lado com tela de de/para pra vincular ou cadastrar cliente e produtos. Ganha número novo no destino, com o histórico inteiro nas observações. Se faltar módulo no destino, não importa nada e avisa o que instalar.
+
+### 📊 Relatórios Avançado
+Os números que a loja precisa pra decidir: produtos mais vendidos, vendas por período e forma de pagamento com comparativo, OS por status e tempo médio de reparo por técnico, estoque parado com valor imobilizado e clientes que mais compram (e os que sumiram, pra reativar). Exporta CSV/XLS e imprime em PDF pelo navegador.
+
+### 💳 Crediário do Cliente
+O famoso "pagar depois", mas controlado: cada cliente tem limite próprio (com limite padrão configurável), saldo usado/disponível e histórico de tudo. Ao faturar, usa o limite ou registra só o pagamento no ato. E tem o **termômetro discreto** — pontinho verde, amarelo ou vermelho ao selecionar o cliente, pra equipe saber com quem está lidando sem o cliente perceber. Nunca sai em comprovante.
+
+### 📺 TV Corporativa
+A TV da loja mostrando o que interessa: campanhas, promoções, mensagem rápida e avisos do caixa, com chamada por voz quando o cliente é chamado. Associa a TV por QR ou código, organiza por grupos e a mesma playlist serve de protetor de tela do PDV. Funciona até em TV antiga, pelo navegador dela.
+
+### 🛍️ Compras
+Entrada de mercadoria sem digitar nota na mão: importa o XML da NF-e (ou cola o texto), faz o de/para item a item uma vez e o sistema lembra nas próximas notas do mesmo fornecedor. Confirmou, entrou no estoque, atualizou o custo e gerou a conta a pagar. Troca e devolução pro fornecedor também moram aqui, com crédito pra próxima compra.
+
+### 📋 Inventário e Auditoria
+Balanço de estoque contando com leitor, câmera do celular ou digitando — produtos e equipamentos. Mostra as divergências em quantidade e em valor **antes** de mexer em qualquer coisa, e o ajuste só acontece depois da aprovação do administrador (divergência grande pede uma segunda aprovação, de outro admin). Exporta e importa contagem em CSV/XLS/TXT, inclusive formato de coletor.
+
+### 🖨️ Gerenciador de Impressões
+Etiqueta e impressão sem sofrimento: modelos por situação (produto/preço, código de barras, OS/equipamento, prateleira, envio), editor visual arrastando os campos com o mouse ou o dedo, e um botão só-ícones dentro da OS que imprime o que estiver configurado — térmica, etiqueta e A4 num clique. Impressora padrão por tipo, log de impressão e reimprimir quando der problema.
+
+### 🛵 Entregas e Delivery
+Quadro do dia em kanban: aguardando, atribuída, a caminho, entregue. Botão de motinha na OS, na venda e no pedido gera a entrega já preenchida; agrupa em viagens, calcula taxa, cobra na porta, guarda comprovante com foto e faz o acerto e o pagamento dos entregadores, com app próprio pra eles acompanharem.
+
+### 🧾 Faturamento
+Faturar várias vendas, OS e pedidos de uma vez, em vez de um por um. Também controla pagamento parcial — adiantamento agora e o restante parcelado no cartão ou boleto — pra receita e pra despesa, com as parcelas e o saldo acompanhados na tela. De quebra, gera holerite de funcionário e pagamento de terceirizado.
+
+### 🌐 Site
+O site da sua empresa montado de dentro do sistema, em poucos passos: serviços, destaques, campanhas, produtos selecionados com foto e preço, botão de WhatsApp e pedido de orçamento que cai direto no módulo. Salvar é rascunho; publicar é outro botão — você só põe no ar quando estiver pronto.
+
+### 📡 DDNS
+Pra quem acessa a loja de fora e o IP muda toda hora: cada loja/filial ganha um domínio com chave própria, o roteador atualiza o IP sozinho e o Painel mostra IP atual, última atualização e alerta se algum lugar parar de atualizar.
+
+### 🎓 Tutorial
+Ensina a equipe a usar sem você precisar parar pra explicar: a tela escurece, destaca o botão de verdade e um balão curto explica o passo, igual jogo de celular. Tem tour do PDV, Pedidos, Faturamento, Entregas, TV, Inventário e configurações — e ele lembra quem já fez.
+
+### 🧪 Status do Painel (exemplo de expansão)
+Não é recurso de loja: é o exemplo mínimo e funcional de como criar uma expansão do Painel do zero, usando a API de conexão. Se você quer desenvolver seu próprio módulo, comece por ele e pelo guia em `core/docs/GUIA-NOVOS-MODULOS.md`.
+
+## 🚀 Instalação (autoinstalação)
 
 O Painel se instala sozinho: basta extrair o ZIP numa pasta **dentro do mesmo servidor onde estiver o MapOS** e abrir pelo navegador — o instalador faz o resto.
 
@@ -75,14 +138,49 @@ O Painel se instala sozinho: basta extrair o ZIP numa pasta **dentro do mesmo se
 4. Crie o primeiro usuário administrador.
 5. Cadastre sua instalação MapOS e importe os módulos da pasta `modulos/` pelo botão **Importar / Atualizar** — o Painel identifica o que é Core, módulo ou pacote e pede confirmação para atualizar as bases.
 
-## Segurança
+## 🛠️ Requisitos
 
-- Módulos falam só com o Painel, por chave de instalação revogável; a credencial do MapOS nunca chega ao módulo.
-- Senhas com hash seguro, proteção CSRF, sessões protegidas e cabeçalhos de segurança.
-- Segredos fora do código e mascarados nas telas.
-- Nenhuma modificação nos arquivos da base sem backup registrado.
+- PHP **8.2 ou superior**
+- Extensões: `curl`, `zip`, `pdo_sqlite`, `mysqli`
+- SQLite local (PDO) e MySQL/MariaDB (MySQLi)
+- Apache/cPanel ou ambiente PHP compatível, inclusive hospedagem compartilhada
+- HTTPS recomendado (a câmera da Bancada e o app instalável precisam dele)
 
-## Histórico de versões
+## 📸 Capturas de tela
+
+> 🚧 Em breve. Vou adicionar capturas reais do Painel e dos módulos aqui — prefiro deixar o espaço vazio do que colocar imagem montada.
+
+## 🔐 Segurança
+
+- Módulo fala só com o Painel, por chave de instalação que dá pra revogar; a credencial do MapOS nunca chega ao módulo.
+- Senha com hash seguro, proteção CSRF, sessão protegida e cabeçalhos de segurança.
+- Segredo fora do código e mascarado nas telas.
+- Nenhum arquivo da base é modificado sem backup registrado — e dá pra restaurar o original.
+
+## 🗺️ Roadmap
+
+Curto e honesto, sem promessa mirabolante:
+
+- [ ] Capturas de tela reais neste README
+- [ ] Mais relatórios no módulo de Relatórios
+- [ ] Melhorias de uso conforme o retorno de quem instalar
+- [ ] Correções e ajustes de compatibilidade com novas versões do MapOS
+
+## 🤝 Como contribuir
+
+Achou um bug, teve uma ideia ou quer criar um módulo? Chega mais:
+
+1. Abra uma [Issue](https://github.com/ICCodeLib/Painel-Master/issues) contando o que aconteceu (print ajuda muito).
+2. Pra mexer no código: faça um fork, crie uma branch e mande um Pull Request.
+3. Módulo novo segue o guia em `core/docs/GUIA-NOVOS-MODULOS.md` — ele existe justamente pra ninguém tropeçar nos mesmos erros que eu já tropecei.
+
+## 💬 Suporte
+
+- 🐛 **Bug ou dúvida:** abra uma [Issue](https://github.com/ICCodeLib/Painel-Master/issues)
+- 💡 **Ideia de módulo ou melhoria:** também na Issue, sem cerimônia
+- ⭐ **Gostou do projeto?** Deixa uma estrela — ajuda outros donos de loja a encontrarem
+
+## 📜 Histórico de versões
 
 ### 1.0.1 — Primeira publicação
 
@@ -90,14 +188,17 @@ O Painel se instala sozinho: basta extrair o ZIP numa pasta **dentro do mesmo se
 - 18 módulos na versão 1.0.1.
 - Central de configurações e permissões, financeiro SaaS com créditos e PWA instalável.
 
-## Licença e créditos
+## 📄 Licença e créditos
 
-Licença **MIT** — consulte o arquivo [LICENSE](LICENSE).
+Licença **MIT** — use, modifique e distribua, só mantenha os créditos. Detalhes no arquivo [LICENSE](LICENSE).
 
-Criado e mantido por **Edgar Meireles**.
-
-Sugestões e contribuições são bem-vindas: abra uma Issue ou envie um Pull Request.
+Criado e mantido por **Edgar Meireles**, com o uso diário na própria loja como teste de verdade. Obrigado a quem testar, reportar bug e sugerir melhoria — é assim que o projeto anda.
 
 ---
 
-<p align="center"><strong>Painel Master</strong><br>Gestão inteligente, integração e controle centralizado.<br>© Edgar Meireles</p>
+<div align="center">
+
+**Painel Master** · Gestão inteligente, integração e controle centralizado.<br>
+© Edgar Meireles
+
+</div>
