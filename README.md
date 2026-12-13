@@ -65,7 +65,7 @@ Funciona no PC e no celular, dá pra instalar como aplicativo (PWA) do lado do a
 | 🧩 **Módulos** | Importa, atualiza, ativa e desinstala por um botão único |
 | 🔗 **Integração conferida** | O card de cada módulo mostra versões, estado, credencial, backup e último teste com a base |
 | ⚙️ **Configurações centrais** | Configuração e permissão de todos os módulos numa tela só, no padrão do MapOS |
-| 💰 **Financeiro SaaS** | Preço por módulo, cobrança por dia, créditos do cliente e extrato — e dá pra desligar se você não vende o serviço |
+| 💰 **Financeiro SaaS** | Pra quem vende o acesso ao sistema como serviço: preço por módulo, cobrança por dia, créditos e extrato — e **desativa automaticamente o módulo ou o módulo base de quem não pagou ou ficou sem créditos**. Pagou, volta. Quem usa só na própria loja pode desligar |
 | 💾 **Backup antes de mexer** | Nenhum arquivo da base é alterado sem backup registrado |
 | 📋 **Auditoria** | Quem instalou, alterou e faturou o quê, com histórico |
 | 👥 **Usuários e permissões** | Técnico não abre o PDV, caixa não abre a administração |
@@ -85,7 +85,7 @@ Pra encomenda e troca pararem de viver no papelzinho e no WhatsApp. Pedido do cl
 A tela de trabalho do técnico: ele vê as OS dele, importa outras e trabalha sem sair da bancada. Laudo com itens pré-definidos, anotações, anexos e **câmera de verdade** — microscópio USB, webcam ou celular, com tela cheia, zoom, congelar imagem e desenhar na foto antes de anexar na OS. Vídeo de até 2 minutos enviado em pacotes, pra não travar o aparelho.
 
 ### 🛒 PDV / Frente de Caixa
-Caixa de balcão pensado pra quem vende o dia inteiro: tela isolada (pode abrir num navegador só pra isso), total gigante, busca por código/nome/EAN com leitor de código de barras, pagamento dividido, sangria, suprimento e fechamento com conferência do que era pra ter no caixa. Bipou o QR da OS ou do pedido, os itens caem na grade. Sem mouse, só teclado e leitor, se quiser.
+Caixa de balcão pensado pra quem vende o dia inteiro — **e funciona off-line**: caiu a internet ou o servidor, o caixa continua registrando venda e pedido normalmente, e sincroniza tudo sozinho quando a conexão volta. A fila não pode parar porque a rede parou. Tela isolada (pode abrir num navegador só pra isso), total gigante, busca por código/nome/EAN com leitor de código de barras, pagamento dividido, sangria, suprimento e fechamento com conferência do que era pra ter no caixa. Bipou o QR da OS ou do pedido, os itens caem na grade. Sem mouse, só teclado e leitor, se quiser.
 
 E o caixa não trabalha sozinho: com a **TV Corporativa** instalada, o operador chama ajuda sem sair do lugar — atalhos rápidos na tela (F12) pra pedir **troco, sangria, ajuda, gerente, fechamento, suprimento ou avisar que vai ao banheiro**, e a solicitação aparece na TV ou na tela da supervisão que você escolher. Tem **chamada de emergência** discreta, que avisa a supervisão e os outros caixas, e **chamada do cliente** na TV, com voz, quando o aparelho dele fica pronto. Mensagem do administrador também cai no caixa, com confirmar/recusar, sem travar a venda.
 
@@ -115,25 +115,27 @@ Associa a TV por QR ou código, organiza por grupos, tem editor de imagem e layo
 Entrada de mercadoria sem digitar nota na mão: importa o XML da NF-e (ou cola o texto), faz o de/para item a item uma vez e o sistema lembra nas próximas notas do mesmo fornecedor. Confirmou, entrou no estoque, atualizou o custo e gerou a conta a pagar. Troca e devolução pro fornecedor também moram aqui, com crédito pra próxima compra.
 
 ### 📋 Inventário e Auditoria
-Balanço de estoque contando com leitor, câmera do celular ou digitando — produtos e equipamentos. Mostra as divergências em quantidade e em valor **antes** de mexer em qualquer coisa, e o ajuste só acontece depois da aprovação do administrador (divergência grande pede uma segunda aprovação, de outro admin). Exporta e importa contagem em CSV/XLS/TXT, inclusive formato de coletor.
+Balanço de estoque contando com leitor, câmera do celular ou digitando — produtos e equipamentos. Mostra as divergências em quantidade e em valor **antes** de mexer em qualquer coisa; deu divergência, dá pra fazer a **recontagem (remontagem)** daqueles itens antes de decidir, pra não ajustar estoque por erro de contagem. O ajuste só acontece depois da aprovação do administrador (divergência grande pede uma segunda aprovação, de outro admin). Exporta e importa contagem em CSV/XLS/TXT, inclusive formato de coletor.
+
+> 📱 **Aplicativo de inventário (produto pago):** pra quem trabalha fazendo inventário — na própria loja ou prestando serviço pra outras — eu tenho um aplicativo pago para **Android e Windows CE** (coletores de dados), feito pra contar em campo, inclusive off-line, e gerenciar esses dados com o módulo de Inventário: a contagem feita no aparelho sobe pro sistema e entra no mesmo fluxo de divergência, recontagem e aprovação. É um produto separado, exclusivo pra esse trabalho — o módulo aqui no GitHub funciona sem ele, com leitor, câmera ou digitação.
 
 ### 🖨️ Gerenciador de Impressões
-Etiqueta e impressão sem sofrimento: modelos por situação (produto/preço, código de barras, OS/equipamento, prateleira, envio), editor visual arrastando os campos com o mouse ou o dedo, e um botão só-ícones dentro da OS que imprime o que estiver configurado — térmica, etiqueta e A4 num clique. Impressora padrão por tipo, log de impressão e reimprimir quando der problema.
+Etiqueta e impressão sem sofrimento: modelos por situação (produto/preço, código de barras, OS/equipamento, prateleira, envio) e editor visual arrastando os campos com o mouse ou o dedo. O pulo do gato é o **botão rápido de impressão**: você escolhe uma vez o que imprime e em qual impressora sai cada coisa, e depois é um clique só — **sem tela de confirmação de impressora** no meio do atendimento. Exemplo do dia a dia: abriu a OS, clicou, e sai junto a **etiqueta pra colar no aparelho**, a **impressão térmica pra anexar ao aparelho** e a **folha A4 pro cliente assinar as 2 vias numa folha só** — cortar no meio também é economia. Impressora padrão por tipo, log de impressão e reimprimir quando der problema.
 
 ### 🛵 Entregas e Delivery
 Quadro do dia em kanban: aguardando, atribuída, a caminho, entregue. Botão de motinha na OS, na venda e no pedido gera a entrega já preenchida; agrupa em viagens, calcula taxa, cobra na porta, guarda comprovante com foto e faz o acerto e o pagamento dos entregadores, com app próprio pra eles acompanharem.
 
-### 🧾 Faturamento
-Faturar várias vendas, OS e pedidos de uma vez, em vez de um por um. Também controla pagamento parcial — adiantamento agora e o restante parcelado no cartão ou boleto — pra receita e pra despesa, com as parcelas e o saldo acompanhados na tela. De quebra, gera holerite de funcionário e pagamento de terceirizado.
+### 💰 Financeiro
+O dinheiro da loja sob controle num lugar só: gerencia o **pagamento de funcionários** (holerite por competência, com férias, 13º, recorrentes e vales descontados), **entregadores** e **prestadores de serviço/terceirizados** (recibo e histórico de cada pagamento). E na hora de faturar no MapOS, ele **inclui os extras** — fatura várias vendas, OS e pedidos de uma vez, controla pagamento parcial (adiantamento agora e o restante parcelado no cartão ou boleto, pra receita e pra despesa) e acompanha parcelas e saldo na tela, sem planilha paralela.
 
 ### 🌐 Site
-O site da sua empresa montado de dentro do sistema, em poucos passos: serviços, destaques, produtos selecionados com foto, **preço e estoque vivos da base** (mudou no sistema, mudou no site), botão de WhatsApp e pedido de orçamento que cai direto no módulo, com protocolo e status pra acompanhar. E ele conversa com o resto: **campanha criada na TV Corporativa aparece no site** marcando uma opção, então a promoção da loja e a do site andam juntas. Salvar é rascunho; publicar é outro botão — você só põe no ar quando estiver pronto.
+O site da sua empresa montado de dentro do sistema, em poucos passos: serviços, destaques, produtos selecionados com foto, **preço e estoque vivos da base** (mudou no sistema, mudou no site), botão de WhatsApp e pedido de orçamento que cai direto no módulo, com protocolo e status pra acompanhar. E ele conversa com o resto: **campanha criada na TV Corporativa aparece no site** marcando uma opção, então a promoção da loja e a do site andam juntas. Tem **layout rápido**: ele lista os modelos disponíveis e você troca o visual do site entre eles em poucos cliques, sem começar do zero. Salvar é rascunho; publicar é outro botão — você só põe no ar quando estiver pronto.
 
 ### 📡 DDNS
-Pra quem acessa a loja de fora e o IP muda toda hora: cada loja/filial ganha um domínio com chave própria, o roteador atualiza o IP sozinho e o Painel mostra IP atual, última atualização e alerta se algum lugar parar de atualizar.
+Pra quem quer usar **servidor local**, na própria loja/rede, e poder acessar de fora — pelo celular ou de um PC fora da rede. Como o IP da internet muda toda hora, cada loja/filial ganha um **endereço fixo** (domínio com chave própria): o roteador atualiza o IP sozinho, você sempre entra pelo mesmo endereço, e o Painel mostra IP atual, última atualização e alerta se algum lugar parar de atualizar.
 
 ### 🎓 Tutorial
-Ensina a equipe a usar sem você precisar parar pra explicar: a tela escurece, destaca o botão de verdade e um balão curto explica o passo, igual jogo de celular. Tem tour do PDV, Pedidos, Faturamento, Entregas, TV, Inventário e configurações — e ele lembra quem já fez.
+Ensina a equipe a usar sem você precisar parar pra explicar: a tela escurece, destaca o botão de verdade e um balão curto explica o passo, igual jogo de celular. Tem tour do PDV, Pedidos, Financeiro, Entregas, TV, Inventário e configurações — e ele lembra quem já fez.
 
 ### 🧪 Status do Painel (exemplo de expansão)
 Não é recurso de loja: é o exemplo mínimo e funcional de como criar uma expansão do Painel do zero, usando a API de conexão. Se você quer desenvolver seu próprio módulo, comece por ele e pelo guia em `core/docs/GUIA-NOVOS-MODULOS.md`.
@@ -144,12 +146,17 @@ Sozinho, cada módulo já resolve um problema. Juntos, eles fecham o ciclo da lo
 
 - **📺 TV ↔ 🛒 PDV ↔ 🌐 Site** — campanha criada uma vez aparece na TV e no site; o caixa pede troco, ajuda ou emergência e a TV/supervisão recebe na hora; o cliente é chamado na TV quando a OS fica pronta; mensagem do administrador cai no caixa com confirmar/recusar. A playlist da TV ainda vira o protetor de tela do PDV.
 - **📦 Pedidos ↔ 🔧 Bancada ↔ 🛒 PDV** — o técnico pede a peça de dentro da Bancada, o pedido entra no fluxo de aprovação e, quando o cliente vem buscar, o PDV importa o pedido ou a OS pelo QR/código e fatura sem redigitar item nenhum. Crédito de troca é respeitado no caixa.
-- **💳 Crediário ↔ 🛒 PDV e 🧾 Faturamento** — o limite e o termômetro do cliente aparecem onde se fatura; vendeu no "pagar depois", o saldo baixa do limite e o recebimento libera de novo, com histórico completo.
+- **💳 Crediário ↔ 🛒 PDV e 💰 Financeiro** — o limite e o termômetro do cliente aparecem onde se fatura; vendeu no "pagar depois", o saldo baixa do limite e o recebimento libera de novo, com histórico completo.
+- **💰 Financeiro ↔ equipe e faturamento** — funcionário, entregador e prestador de serviço pagos pelo mesmo módulo que fatura venda, OS e pedido com os extras; vale adiantado desconta no holerite e o acerto do entregador fecha com as entregas do período.
 - **📱 Equipamentos ↔ OS e venda** — o aparelho vinculado aparece na aba da OS, o equipamento da empresa vendido vira do cliente automaticamente e o histórico acompanha o aparelho, não a pessoa.
 - **🛵 Entregas ↔ OS, venda e pedido** — botão de motinha gera a entrega já preenchida a partir de qualquer um deles; o acerto do entregador fecha com o que foi cobrado na porta.
 - **🛍️ Compras ↔ estoque e financeiro** — a nota que entra atualiza estoque e custo e já gera a conta a pagar; troca com fornecedor vira crédito pra próxima compra.
 - **📊 Relatórios centralizando tudo** — cada módulo com fluxo de dados declara seus relatórios e eles aparecem juntos no módulo de Relatórios, sem caçar número em tela separada.
 - **🔄 Importar/Exportar entre instalações** — OS, venda ou pedido sai de um MapOS e entra em outro com tudo dentro, inclusive os dados dos outros módulos (equipamento, laudo, financeiro). Se faltar módulo no destino, ele avisa em vez de importar pela metade.
+- **💰 Financeiro ↔ módulos e módulo base** — pra quem presta serviço vendendo o acesso ao sistema: o cliente compra créditos ou paga o período, e se o pagamento não vem ou os créditos acabam, o Painel **desativa automaticamente** o módulo (ou a base inteira) daquele cliente. Regularizou, reativa. Sem ficar ligando pra cobrar acesso na mão.
+- **🛒 PDV off-line ↔ sincronização** — o caixa vende e registra pedido mesmo sem internet; quando a conexão volta, as vendas sobem, o estoque baixa e o financeiro recebe, sem duplicar e sem o operador fazer nada.
+- **📋 Inventário ↔ aplicativo Android/Windows CE** — a contagem feita no coletor ou no celular (inclusive off-line) entra no módulo, que aponta divergência, permite recontagem e só ajusta com aprovação.
+- **🖨️ Impressões ↔ OS** — o botão rápido dentro da OS imprime etiqueta do aparelho, térmica de anexo e A4 de assinatura num clique só, cada uma na sua impressora, sem tela de confirmação.
 - **⚙️ Configurações e permissões num lugar só** — módulo novo aparece automaticamente na central de configurações e nas permissões; técnico, caixa e administrador veem só o que é deles.
 
 É esse o ponto do Painel: módulo não é ilha. Você instala só o que usa, e o que estiver instalado trabalha em conjunto.
