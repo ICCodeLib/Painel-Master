@@ -23,6 +23,7 @@
 - [Como funciona](#-como-funciona)
 - [O que o Painel faz](#-o-que-o-painel-faz)
 - [Os módulos](#-os-módulos)
+- [Os módulos trabalhando juntos](#-os-módulos-trabalhando-juntos)
 - [Instalação (autoinstalação)](#-instala%C3%A7%C3%A3o-autoinstala%C3%A7%C3%A3o)
 - [Requisitos](#-requisitos)
 - [Capturas de tela](#-capturas-de-tela)
@@ -86,6 +87,8 @@ A tela de trabalho do técnico: ele vê as OS dele, importa outras e trabalha se
 ### 🛒 PDV / Frente de Caixa
 Caixa de balcão pensado pra quem vende o dia inteiro: tela isolada (pode abrir num navegador só pra isso), total gigante, busca por código/nome/EAN com leitor de código de barras, pagamento dividido, sangria, suprimento e fechamento com conferência do que era pra ter no caixa. Bipou o QR da OS ou do pedido, os itens caem na grade. Sem mouse, só teclado e leitor, se quiser.
 
+E o caixa não trabalha sozinho: com a **TV Corporativa** instalada, o operador chama ajuda sem sair do lugar — atalhos rápidos na tela (F12) pra pedir **troco, sangria, ajuda, gerente, fechamento, suprimento ou avisar que vai ao banheiro**, e a solicitação aparece na TV ou na tela da supervisão que você escolher. Tem **chamada de emergência** discreta, que avisa a supervisão e os outros caixas, e **chamada do cliente** na TV, com voz, quando o aparelho dele fica pronto. Mensagem do administrador também cai no caixa, com confirmar/recusar, sem travar a venda.
+
 ### 📱 Equipamentos
 Cadastro dos aparelhos da empresa e dos clientes, com IMEI/série, estado, acessórios e garantia. Dentro da OS tem aba própria de equipamentos: lista os do cliente, pesquisa ou cadastra novo já vinculado, e transfere de um cliente pra outro com um clique (o celular que era da mãe e foi pro filho, sabe?). Equipamento da empresa vendido pra cliente passa a ser dele automaticamente.
 
@@ -99,7 +102,14 @@ Os números que a loja precisa pra decidir: produtos mais vendidos, vendas por p
 O famoso "pagar depois", mas controlado: cada cliente tem limite próprio (com limite padrão configurável), saldo usado/disponível e histórico de tudo. Ao faturar, usa o limite ou registra só o pagamento no ato. E tem o **termômetro discreto** — pontinho verde, amarelo ou vermelho ao selecionar o cliente, pra equipe saber com quem está lidando sem o cliente perceber. Nunca sai em comprovante.
 
 ### 📺 TV Corporativa
-A TV da loja mostrando o que interessa: campanhas, promoções, mensagem rápida e avisos do caixa, com chamada por voz quando o cliente é chamado. Associa a TV por QR ou código, organiza por grupos e a mesma playlist serve de protetor de tela do PDV. Funciona até em TV antiga, pelo navegador dela.
+Bem mais que uma TV com promoção rodando — é a tela de comunicação da loja inteira:
+
+- **Campanhas** com vigência, prioridade e destino (todas as TVs, um grupo ou um aparelho só). Marcou "mostrar também no site", a mesma campanha **atualiza o Site na hora**: criou a promoção uma vez, ela aparece na TV da loja e no site, sem retrabalho.
+- **Mensagem rápida pra equipe**: o administrador escreve e escolhe onde aparece — numa TV, num grupo, no caixa do PDV ou num dispositivo específico — com som, voz e confirmar/recusar quando precisa de resposta.
+- **Chamadas do caixa**: pedido de auxílio do PDV (troco, sangria, ajuda, gerente...) e **emergência** aparecem em destaque na tela escolhida, com som, e somem sozinhos voltando à programação.
+- **Chamada do cliente** com voz quando a OS fica pronta, sem expor motivo interno na TV do salão.
+
+Associa a TV por QR ou código, organiza por grupos, tem editor de imagem e layout arrastando com o mouse, e a mesma playlist serve de protetor de tela do PDV. Funciona até em TV antiga, pelo navegador dela.
 
 ### 🛍️ Compras
 Entrada de mercadoria sem digitar nota na mão: importa o XML da NF-e (ou cola o texto), faz o de/para item a item uma vez e o sistema lembra nas próximas notas do mesmo fornecedor. Confirmou, entrou no estoque, atualizou o custo e gerou a conta a pagar. Troca e devolução pro fornecedor também moram aqui, com crédito pra próxima compra.
@@ -117,7 +127,7 @@ Quadro do dia em kanban: aguardando, atribuída, a caminho, entregue. Botão de 
 Faturar várias vendas, OS e pedidos de uma vez, em vez de um por um. Também controla pagamento parcial — adiantamento agora e o restante parcelado no cartão ou boleto — pra receita e pra despesa, com as parcelas e o saldo acompanhados na tela. De quebra, gera holerite de funcionário e pagamento de terceirizado.
 
 ### 🌐 Site
-O site da sua empresa montado de dentro do sistema, em poucos passos: serviços, destaques, campanhas, produtos selecionados com foto e preço, botão de WhatsApp e pedido de orçamento que cai direto no módulo. Salvar é rascunho; publicar é outro botão — você só põe no ar quando estiver pronto.
+O site da sua empresa montado de dentro do sistema, em poucos passos: serviços, destaques, produtos selecionados com foto, **preço e estoque vivos da base** (mudou no sistema, mudou no site), botão de WhatsApp e pedido de orçamento que cai direto no módulo, com protocolo e status pra acompanhar. E ele conversa com o resto: **campanha criada na TV Corporativa aparece no site** marcando uma opção, então a promoção da loja e a do site andam juntas. Salvar é rascunho; publicar é outro botão — você só põe no ar quando estiver pronto.
 
 ### 📡 DDNS
 Pra quem acessa a loja de fora e o IP muda toda hora: cada loja/filial ganha um domínio com chave própria, o roteador atualiza o IP sozinho e o Painel mostra IP atual, última atualização e alerta se algum lugar parar de atualizar.
@@ -127,6 +137,22 @@ Ensina a equipe a usar sem você precisar parar pra explicar: a tela escurece, d
 
 ### 🧪 Status do Painel (exemplo de expansão)
 Não é recurso de loja: é o exemplo mínimo e funcional de como criar uma expansão do Painel do zero, usando a API de conexão. Se você quer desenvolver seu próprio módulo, comece por ele e pelo guia em `core/docs/GUIA-NOVOS-MODULOS.md`.
+
+## 🤝 Os módulos trabalhando juntos
+
+Sozinho, cada módulo já resolve um problema. Juntos, eles fecham o ciclo da loja — porque todos conversam pelo Painel, um sabe o que o outro fez:
+
+- **📺 TV ↔ 🛒 PDV ↔ 🌐 Site** — campanha criada uma vez aparece na TV e no site; o caixa pede troco, ajuda ou emergência e a TV/supervisão recebe na hora; o cliente é chamado na TV quando a OS fica pronta; mensagem do administrador cai no caixa com confirmar/recusar. A playlist da TV ainda vira o protetor de tela do PDV.
+- **📦 Pedidos ↔ 🔧 Bancada ↔ 🛒 PDV** — o técnico pede a peça de dentro da Bancada, o pedido entra no fluxo de aprovação e, quando o cliente vem buscar, o PDV importa o pedido ou a OS pelo QR/código e fatura sem redigitar item nenhum. Crédito de troca é respeitado no caixa.
+- **💳 Crediário ↔ 🛒 PDV e 🧾 Faturamento** — o limite e o termômetro do cliente aparecem onde se fatura; vendeu no "pagar depois", o saldo baixa do limite e o recebimento libera de novo, com histórico completo.
+- **📱 Equipamentos ↔ OS e venda** — o aparelho vinculado aparece na aba da OS, o equipamento da empresa vendido vira do cliente automaticamente e o histórico acompanha o aparelho, não a pessoa.
+- **🛵 Entregas ↔ OS, venda e pedido** — botão de motinha gera a entrega já preenchida a partir de qualquer um deles; o acerto do entregador fecha com o que foi cobrado na porta.
+- **🛍️ Compras ↔ estoque e financeiro** — a nota que entra atualiza estoque e custo e já gera a conta a pagar; troca com fornecedor vira crédito pra próxima compra.
+- **📊 Relatórios centralizando tudo** — cada módulo com fluxo de dados declara seus relatórios e eles aparecem juntos no módulo de Relatórios, sem caçar número em tela separada.
+- **🔄 Importar/Exportar entre instalações** — OS, venda ou pedido sai de um MapOS e entra em outro com tudo dentro, inclusive os dados dos outros módulos (equipamento, laudo, financeiro). Se faltar módulo no destino, ele avisa em vez de importar pela metade.
+- **⚙️ Configurações e permissões num lugar só** — módulo novo aparece automaticamente na central de configurações e nas permissões; técnico, caixa e administrador veem só o que é deles.
+
+É esse o ponto do Painel: módulo não é ilha. Você instala só o que usa, e o que estiver instalado trabalha em conjunto.
 
 ## 🚀 Instalação (autoinstalação)
 
