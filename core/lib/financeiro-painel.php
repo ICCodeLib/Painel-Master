@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: financeiro-painel
  * Financeiro do próprio Painel (cobrança SaaS billing*, créditos credit*, frenteC*).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -15,7 +15,7 @@ declare(strict_types=1);
 
 /* =====================================================================
  * Frente C — Faturamento de módulos, expansões do Painel e API de
- * conexão (geração posterior à 1.0.1; ver docs/FATURAMENTO-MODULOS.md,
+ * conexão (geração posterior à 1.5.5m; ver docs/FATURAMENTO-MODULOS.md,
  * docs/EXPANSOES-PAINEL.md e docs/API-CONEXAO.md).
  *
  * Faturamento: preço por módulo (base e extra) com sobrescrita por
@@ -25,7 +25,7 @@ declare(strict_types=1);
  * desligável (financialControlEnabled): desligado, telas/rotas de
  * faturamento ficam inacessíveis e nada é cobrado nem bloqueado.
  * Inadimplência: aviso no Painel e, se o admin ligar
- * billing_block_on_overdue, bloqueio na API de módulos (1.0.1;
+ * billing_block_on_overdue, bloqueio na API de módulos (1.7.0m;
  * ver inadimplenciaEstado no fim deste arquivo).
  *
  * Expansões do Painel: módulo com "target": "painel" no manifesto.
@@ -41,7 +41,7 @@ declare(strict_types=1);
  * ===================================================================== */
 
 /* =====================================================================
- * Descrição humana de lançamento financeiro (geração 1.0.1)
+ * Descrição humana de lançamento financeiro (geração 1.6.25m)
  * ---------------------------------------------------------------------
  * Helper ÚNICO p/ montar a descrição visível de todo lançamento que o
  * Painel gera na base (POST lancamentos e vendas|os/{id}/faturar) e das
@@ -1034,7 +1034,7 @@ function creditLowBalanceWarning(LocalDbAdapter $db): ?array {
 }
 
 /* ---------------------------------------------------------------------
- * Inadimplência SaaS com bloqueio (1.0.1, decisão do Edgar)
+ * Inadimplência SaaS com bloqueio (1.7.0m, decisão do Edgar)
  * Cliente que não paga fica com módulo/base inacessível e vê pedido
  * de contato com o administrador. Vale só com controle financeiro
  * ligado E bloqueio ligado (billing_block_on_overdue). Escopo:

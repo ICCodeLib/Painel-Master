@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: modulos-instalacao
  * Importação/instalação de módulos e do Core: ZIP, jobs em segundo plano, patches, backup, compatibilidade, guarda de versão.
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -275,12 +275,26 @@ function moduleNativeFileCollisions(string $slug, string $rootReal): array {
     return array_values(array_unique($collisions));
 }
 
+/** Tamanho do ZIP do módulo no catálogo (bytes; 0 se não houver). */
+function modulePackageSizeBytes(string $slug): int {
+    $zipPath = dirname(__DIR__) . '/storage/modules/'
+        . preg_replace('/[^a-z0-9-]/', '-', strtolower($slug)) . '.zip';
+    clearstatcache(true, $zipPath);
+    return is_file($zipPath) ? (int)filesize($zipPath) : 0;
+}
+
 /** Arquivos do pacote salvo (files/ do ZIP): caminho relativo => SHA-256. */
 function modulePackageFileHashes(string $slug): array {
+    // Memo por requisição (1.8.5m): a página de Módulos conferia o
+    // mesmo pacote várias vezes (pendências + card de cada base),
+    // descompactando e hasheando tudo de novo a cada vez.
+    static $memo = [];
     $zipPath = dirname(__DIR__) . '/storage/modules/' . $slug . '.zip';
-    if (!is_file($zipPath) || !class_exists('ZipArchive')) return [];
+    $memoKey = $slug . '|' . (is_file($zipPath) ? filesize($zipPath) . ':' . filemtime($zipPath) : 'sem-zip');
+    if (isset($memo[$memoKey])) return $memo[$memoKey];
+    if (!is_file($zipPath) || !class_exists('ZipArchive')) return $memo[$memoKey] = [];
     $zip = new ZipArchive();
-    if ($zip->open($zipPath) !== true) return [];
+    if ($zip->open($zipPath) !== true) return $memo[$memoKey] = [];
     $out = [];
     for ($i = 0; $i < $zip->numFiles; $i++) {
         $entryName = str_replace('\\', '/', (string)$zip->getNameIndex($i));
@@ -294,7 +308,7 @@ function modulePackageFileHashes(string $slug): array {
     }
     $zip->close();
     ksort($out);
-    return $out;
+    return $memo[$memoKey] = $out;
 }
 
 /**
@@ -305,6 +319,54 @@ function modulePackageFileHashes(string $slug): array {
  * Retorna ok/total/divergentes[]/ausentes[]/fingerprint (hash do pacote).
  */
 function verifyModuleFilesOnBase(string $slug, string $rootReal): array {
+    // Cache do resultado (1.8.5m): conferir SHA-256 de todos os
+    // arquivos de todos os módulos em todas as bases a cada abertura
+    // da página de Módulos custava segundos (medido: ~0,5s por base
+    // local, 2x por página — pendências + card). O resultado fica
+    // guardado e só é refeito se algo mudar: pacote novo (tamanho/
+    // data do ZIP), arquivo da base alterado (tamanho/data/inode via
+    // stat, sem ler o conteúdo) ou cache com mais de 5 minutos
+    // (teto p/ edição manual no mesmo segundo/tamanho).
+    static $memo = [];
+    $memoKey = $slug . '|' . $rootReal;
+    if (isset($memo[$memoKey])) return $memo[$memoKey];
+
+    $zipPath = dirname(__DIR__) . '/storage/modules/' . $slug . '.zip';
+    $cacheFile = dirname(__DIR__) . '/storage/modules/.verify-cache/'
+        . sha1($memoKey) . '.json';
+    $statKey = null;
+    if (is_file($zipPath) && class_exists('ZipArchive')) {
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath) === true) {
+            $parts = ['zip:' . filesize($zipPath) . ':' . filemtime($zipPath)];
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $entryName = str_replace('\\', '/', (string)$zip->getNameIndex($i));
+                if (str_ends_with($entryName, '/') || str_contains($entryName, '..')) continue;
+                $pos = strpos($entryName, 'files/');
+                if ($pos === false) continue;
+                $rel = ltrim(substr($entryName, $pos + 6), '/');
+                if ($rel === '') continue;
+                $st = $zip->statIndex($i);
+                $dest = $rootReal . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+                clearstatcache(true, $dest);
+                $parts[] = $rel . ':' . (int)($st['size'] ?? 0) . ':' . (int)($st['crc'] ?? 0)
+                    . ':' . (is_file($dest)
+                        ? filesize($dest) . ':' . filemtime($dest) . ':' . filectime($dest) . ':' . fileinode($dest)
+                        : 'ausente');
+            }
+            $zip->close();
+            $statKey = hash('sha256', implode("\n", $parts));
+        }
+    }
+    if ($statKey !== null && is_file($cacheFile)) {
+        $cached = json_decode((string)@file_get_contents($cacheFile), true);
+        if (is_array($cached) && ($cached['key'] ?? '') === $statKey
+            && (int)($cached['ts'] ?? 0) > time() - 300
+            && isset($cached['result']) && is_array($cached['result'])) {
+            return $memo[$memoKey] = $cached['result'];
+        }
+    }
+
     $hashes = modulePackageFileHashes($slug);
     $divergentes = []; $ausentes = [];
     foreach ($hashes as $rel => $hash) {
@@ -318,9 +380,22 @@ function verifyModuleFilesOnBase(string $slug, string $rootReal): array {
         foreach ($hashes as $rel => $hash) $lines[] = $rel . ' ' . $hash;
         $fp = substr(hash('sha256', implode("\n", $lines)), 0, 12);
     }
-    return ['ok' => !empty($hashes) && empty($divergentes) && empty($ausentes),
+    $result = ['ok' => !empty($hashes) && empty($divergentes) && empty($ausentes),
         'total' => count($hashes), 'divergentes' => $divergentes,
         'ausentes' => $ausentes, 'fingerprint' => $fp];
+    if ($statKey !== null) {
+        $dir = dirname($cacheFile);
+        if (!is_dir($dir)) @mkdir($dir, 0750, true);
+        if (is_dir($dir)) {
+            $tmp = $cacheFile . '.' . getmypid() . '.tmp';
+            if (@file_put_contents($tmp, json_encode(
+                ['key' => $statKey, 'ts' => time(), 'result' => $result],
+                JSON_UNESCAPED_UNICODE)) !== false) {
+                @rename($tmp, $cacheFile);
+            }
+        }
+    }
+    return $memo[$memoKey] = $result;
 }
 
 function extractModuleFilesToMapos(string $slug, string $rootReal, string $backupBase): array {
@@ -649,7 +724,7 @@ function sanitizeJsonBomAndCommas(string $raw): string {
 }
 
 /**
- * Ordem de atualização (regra do Edgar, 1.0.1): ao atualizar o Painel
+ * Ordem de atualização (regra do Edgar, 1.6.20m): ao atualizar o Painel
  * junto com módulos, o Painel/Core SEMPRE primeiro e os módulos depois,
  * em sequência um a um — nunca módulo antes do Core, independente da
  * ordem dos arquivos no pacote/seleção. Se o Core falhar, módulo
@@ -723,14 +798,18 @@ function importModuleMinPanelVersion(string $zipPath): string {
         }
     }
     $zip->close();
-    if ($manifestRaw === null) return '';
+    if ($manifestRaw === null) {
+        $baseSite = function_exists('siteBaseInfoFromZip')
+            ? siteBaseInfoFromZip($zipPath) : null;
+        return $baseSite['min_panel_version'] ?? '';
+    }
     $manifest = json_decode(sanitizeJsonBomAndCommas($manifestRaw), true);
     if (!is_array($manifest)) return '';
     return trim((string)($manifest['minPanelVersion'] ?? ($manifest['compatibility']['panelMin'] ?? '')));
 }
 
 /**
- * Se o Painel não atualizou (ajuste do Edgar, 1.0.1): módulo compatível
+ * Se o Painel não atualizou (ajuste do Edgar, 1.6.20m): módulo compatível
  * com o Core que ficou instalado instala mesmo assim; só bloqueia o que
  * exigir Core mais novo. Retorna a causa do bloqueio ou '' se compatível.
  */
@@ -746,6 +825,8 @@ function importBundleInnerZips(string $zipPath): ?array {
     if (!class_exists('ZipArchive') || !is_file($zipPath)) return null;
     $zip = new ZipArchive();
     if ($zip->open($zipPath) !== true) return null;
+    // ZIP do Painel nunca é pacote, mesmo com .zip interno de build.
+    if (importZipCoreInfo($zip) !== null) { $zip->close(); return null; }
     $hasManifest = false;
     $innerZips = [];
     for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -779,7 +860,7 @@ function importCleanupExpanded(?string $tmpDir): void {
 
 /**
  * Instalação/atualização que NÃO cancela ao perder a conexão ou fechar
- * a tela (regra do Edgar, 1.0.1).
+ * a tela (regra do Edgar, 1.6.21m).
  *
  * A leva (importação de Core/módulos, pacote único/múltiplo, aplicar
  * nas bases pelo modal e instalar em bases) vira uma FILA PERSISTIDA
@@ -795,7 +876,7 @@ function importCleanupExpanded(?string $tmpDir): void {
  * versão continua valendo). Trava única (flock) impede duas levas
  * simultâneas: leva nova entra na fila e roda depois, em sequência.
  * Ordem preservada: Painel primeiro, módulos em sequência; módulo
- * compatível instala mesmo se o Painel falhar (1.0.1).
+ * compatível instala mesmo se o Painel falhar (1.6.20m).
  */
 function installJobsDir(): string {
     $dir = dirname(__DIR__) . '/storage/install-jobs';
@@ -856,9 +937,52 @@ function installJobIncomplete(): ?array {
 }
 
 function installJobLog(array &$job, string $level, string $message): void {
-    $job['log'][] = ['at' => date('H:i:s'), 'level' => $level, 'message' => $message];
-    if (count($job['log']) > 120) $job['log'] = array_slice($job['log'], -120);
+    $job['log'][] = ['at' => date('H:i:s'), 'ts' => time(), 'level' => $level, 'message' => $message];
+    if (count($job['log']) > 500) $job['log'] = array_slice($job['log'], -500);
     installJobSave($job);
+}
+
+/**
+ * Histórico completo do Console de Importação (1.8.23m): junta os
+ * registros da sessão com o log de TODAS as levas retidas no servidor
+ * (antes só a última leva entrava, cortada em 40 — as anteriores
+ * sumiam da tela). Retorna do mais antigo p/ o mais recente; a tela
+ * inverte (recentes no topo). $clearedJobIds são as levas já limpas
+ * pelo botão Limpar. Teto de exibição $limit (mais recentes) p/ a
+ * página não pesar; retenção em disco continua installJobsPrune()
+ * (10 levas concluídas) + 500 registros por leva/sessão.
+ */
+function importConsoleHistory(array $sessionEntries, array $jobs, array $clearedJobIds = [], int $limit = 500): array {
+    $cleared = array_fill_keys(array_map('strval', $clearedJobIds), true);
+    $all = [];
+    $seq = 0;
+    // Sessão antiga (sem ts) entra como a mais antiga; com ts, ordena
+    // no lugar certo entre as levas.
+    foreach ($sessionEntries as $e) {
+        if (!is_array($e) || !isset($e['message'])) continue;
+        $ts = (int)($e['ts'] ?? 0);
+        $all[] = ['at' => (string)($e['at'] ?? ''), 'dia' => $ts > 0 ? date('d/m', $ts) : '',
+            'level' => (string)($e['level'] ?? 'INFO'), 'message' => (string)$e['message'],
+            '_ts' => $ts, '_seq' => $seq++];
+    }
+    foreach ($jobs as $job) {
+        if (!is_array($job) || isset($cleared[(string)($job['id'] ?? '')])) continue;
+        // Log antigo sem ts: ancora no início da leva (data certa;
+        // a hora exibida continua a gravada em 'at').
+        $base = strtotime((string)($job['created_at'] ?? '')) ?: 0;
+        foreach ((array)($job['log'] ?? []) as $e) {
+            if (!is_array($e) || !isset($e['message'])) continue;
+            $ts = (int)($e['ts'] ?? 0);
+            $all[] = ['at' => (string)($e['at'] ?? ''), 'dia' => ($ts > 0 || $base > 0) ? date('d/m', $ts > 0 ? $ts : $base) : '',
+                'level' => (string)($e['level'] ?? 'INFO'), 'message' => (string)$e['message'],
+                '_ts' => $ts > 0 ? $ts : $base, '_seq' => $seq++];
+        }
+    }
+    usort($all, static fn(array $a, array $b): int => ($a['_ts'] <=> $b['_ts']) ?: ($a['_seq'] <=> $b['_seq']));
+    if ($limit > 0 && count($all) > $limit) $all = array_slice($all, -$limit);
+    foreach ($all as &$e) unset($e['_ts'], $e['_seq']);
+    unset($e);
+    return $all;
 }
 
 /** Progresso [concluídos, total] contando done+error como concluídos. */
@@ -868,6 +992,79 @@ function installJobProgress(array $job): array {
         if (in_array((string)($it['status'] ?? ''), ['done', 'error'], true)) $done++;
     }
     return [$done, count((array)($job['items'] ?? []))];
+}
+
+
+/** Passo atual da leva p/ rodapé fixo: importando/instalando/extraindo/validando + arquivos. */
+function installJobStep(array &$job, string $step, string $label, string $file = '', int $filesTotal = 0): void {
+    $job['step'] = $step; $job['step_label'] = $label;
+    if ($file !== '') $job['current_file'] = $file;
+    if ($filesTotal > 0) $job['files_total'] = $filesTotal;
+    [$done, $total] = installJobProgress($job);
+    $job['files_done'] = $done; $job['items_total'] = $total;
+    $job['updated_at'] = date('c');
+    installJobSave($job);
+}
+function installJobZipFiles(string $zipPath): int {
+    if (!is_file($zipPath) || !class_exists('ZipArchive')) return 0;
+    $z = new ZipArchive(); if ($z->open($zipPath) !== true) return 0;
+    $n = 0; for ($i=0;$i<$z->numFiles;$i++){ $name=(string)$z->getNameIndex($i); if($name!=='' && !str_ends_with($name,'/')) $n++; }
+    $z->close(); return $n;
+}
+
+/** Rótulo curto do item em andamento/próximo da leva (andamento na tela). */
+function installJobCurrentLabel(array $job): string {
+    foreach ((array)($job['items'] ?? []) as $it) {
+        if (($it['status'] ?? '') !== 'running') continue;
+        $name = trim((string)($it['name'] ?? $it['label'] ?? ''));
+        $inst = trim((string)($it['inst_name'] ?? ''));
+        if ($name !== '' && $inst !== '') return $name . ' em ' . $inst;
+        return $name;
+    }
+    return '';
+}
+
+/**
+ * Plano de instalação em várias bases de uma vez (1.8.24m): combina os
+ * módulos e as bases marcados (inclusive base sem nenhum módulo),
+ * base por base e dependência antes do dependente, pulando o que já
+ * está na mesma versão (ou mais novo) na base. Retorna
+ * ['items' => itens da fila, 'skipped' => quantos já estavam ok].
+ */
+function bulkInstallPlan(array $modules, array $bases, array $deployments): array {
+    $mods = array_values(array_filter($modules, static fn(array $m): bool => !moduleTargetIsPainel($m)));
+    usort($mods, static function (array $a, array $b): int {
+        $d = count(moduleRequiredSlugs($a)) <=> count(moduleRequiredSlugs($b));
+        return $d !== 0 ? $d : strcmp(moduleDisplayName($a), moduleDisplayName($b));
+    });
+    $installed = [];
+    foreach ($deployments as $d) {
+        if (($d['status'] ?? 'active') === 'active') {
+            $installed[(int)$d['module_id'] . '#' . (int)$d['installation_id']] = (string)($d['installed_version'] ?? '');
+        }
+    }
+    $items = [];
+    $skipped = 0;
+    foreach ($bases as $base) {
+        foreach ($mods as $mod) {
+            $key = (int)$mod['id'] . '#' . (int)$base['id'];
+            $current = $installed[$key] ?? null;
+            if ($current !== null && !moduleCatalogVersionIsNewer((string)$mod['version'], $current)) {
+                $skipped++;
+                continue;
+            }
+            $items[] = [
+                'kind' => 'apply',
+                'apply_kind' => $current === null ? 'install' : 'update',
+                'slug' => (string)$mod['slug'],
+                'name' => moduleDisplayName($mod),
+                'version' => (string)$mod['version'],
+                'installation_id' => (int)$base['id'],
+                'inst_name' => (string)$base['name'],
+            ];
+        }
+    }
+    return ['items' => $items, 'skipped' => $skipped];
 }
 
 /**
@@ -996,6 +1193,7 @@ function installJobProcessImportItem(LocalDbAdapter $db, array $cfg, array &$job
         }
         installJobLog($job, 'WARN', '"' . $origName . '" é compatível com o Core v' . PAINEL_MASTER_VERSION . ' e segue mesmo sem o Painel atualizar.');
     }
+    installJobStep($job, 'validando', 'Validando ' . $origName, $origName, installJobZipFiles($zipFilePath));
     installJobLog($job, 'INFO', ($type === 'core'
         ? 'Atualizando o Painel primeiro: '
         : 'Módulo ' . $moduleSeq . ' de ' . $moduleTotal . ' em sequência: ')
@@ -1013,6 +1211,7 @@ function installJobProcessImportItem(LocalDbAdapter $db, array $cfg, array &$job
             $job['core_failed'] = 'atualização do Core exige Super Admin.';
             return [false, $origName . ': ' . $job['core_failed']];
         }
+        installJobStep($job, 'extraindo', 'Extraindo e instalando o Painel', $origName);
         $upd = applyCoreUpdateZip($db, $cfg, $zipFilePath, $user);
         if (empty($upd['ok'])) {
             $job['core_failed'] = (string)($upd['error'] ?? 'Falha ao atualizar o Core.');
@@ -1023,14 +1222,33 @@ function installJobProcessImportItem(LocalDbAdapter $db, array $cfg, array &$job
     if ($type === 'unknown') {
         return [false, $origName . ': ' . (string)($item['label'] ?? 'pacote não identificado.')];
     }
+    if ($type === 'base') {
+        installJobStep($job, 'importando', 'Registrando base Site Pro', $origName);
+        $resBase = siteBaseRegistrarImportacao($db, $cfg, $zipFilePath, $origName, $user);
+        if (empty($resBase['ok'])) {
+            return [false, $origName . ': ' . (string)($resBase['erro'] ?? 'Falha ao registrar a base site.')];
+        }
+        foreach ((array)($resBase['avisos'] ?? []) as $avisoBase) {
+            $job['has_warn'] = true;
+            installJobLog($job, 'WARN', (string)$avisoBase);
+        }
+        $txtBase = 'Base Site Pro "' . ($resBase['name'] ?? '') . '" v'
+            . ($resBase['version'] ?? '') . ' registrada em Ambientes'
+            . (!empty($resBase['atualizacao']['mensagem'])
+                ? '; ' . (string)$resBase['atualizacao']['mensagem'] : '')
+            . '. Confira URL, vínculo e token em Ambientes.';
+        return [true, $txtBase];
+    }
+    installJobStep($job, 'extraindo', 'Extraindo ' . $origName, $origName);
     $res = importSingleModuleZipToDb($db, $zipFilePath, $origName, $user, $cfg);
     if (empty($res['ok'])) {
         return [false, $origName . ': ' . (string)($res['error'] ?? 'Falha ao importar.')];
     }
     if (!empty($res['bundle']) || !empty($res['pack'])) {
+        installJobStep($job, 'importando', 'Importando módulos do pacote', $origName);
         $pending = pendingModuleBaseActions($db, null);
         installJobMergePending($job, $pending);
-        $txt = 'Pacote "' . $origName . '": '
+        $txt = 'Pacote "' . $origName . '" (ZIP de ' . formatBytesHuman((float)@filesize($zipFilePath)) . '): '
             . (!empty($res['coreVersion']) ? 'Painel atualizado primeiro para v' . $res['coreVersion'] . '; ' : '')
             . (int)($res['count'] ?? 0) . ' módulo(s) no catálogo em sequência.';
         if (!empty($res['coreFailed'])) {
@@ -1048,17 +1266,19 @@ function installJobProcessImportItem(LocalDbAdapter $db, array $cfg, array &$job
         }
         return [true, $txt];
     }
+    installJobStep($job, 'importando', 'Importando ' . (string)($res['name'] ?? $origName), $origName);
     $pending = pendingModuleBaseActions($db, (string)($res['slug'] ?? ''));
     installJobMergePending($job, $pending);
     $expRow = frenteCDbOne($db, 'SELECT * FROM ext_modules WHERE slug = ? LIMIT 1', 's', [(string)($res['slug'] ?? '')]);
     if ($expRow && moduleTargetIsPainel($expRow)) {
         $expRes = painelExpansionInstall($db, $expRow, $user);
         $txt = 'Expansão do Painel "' . ($res['name'] ?? '') . '" v' . ($res['version'] ?? '')
+            . ' (ZIP de ' . formatBytesHuman((float)($res['zipBytes'] ?? @filesize($zipFilePath))) . ')'
             . (!empty($expRes['ok']) ? ' instalada/atualizada em Módulos → Expansões do Painel.' : ' importada, mas a instalação falhou: ' . (string)($expRes['error'] ?? ''));
         if (!empty($expRes['warnings'])) { $job['has_warn'] = true; $txt .= ' Avisos: ' . implode('; ', (array)$expRes['warnings']); }
         return [!empty($expRes['ok']), $txt];
     }
-    $txt = 'Módulo "' . ($res['name'] ?? '') . '" v' . ($res['version'] ?? '') . ' importado.';
+    $txt = 'Módulo "' . ($res['name'] ?? '') . '" v' . ($res['version'] ?? '') . ' importado (ZIP de ' . formatBytesHuman((float)($res['zipBytes'] ?? @filesize($zipFilePath))) . ').';
     if (!empty($pending)) $txt .= ' Compatibilidade verificada: ' . count($pending) . ' instalação(ões)/atualização(ões) em base(s) aguardando confirmação no modal.';
     $secImp = is_array($res['security'] ?? null) ? $res['security'] : [];
     if (!empty($secImp['newRisks'])) {
@@ -1082,6 +1302,7 @@ function installJobProcessImportItem(LocalDbAdapter $db, array $cfg, array &$job
 /** Processa 1 item de aplicar/instalar numa base. Retorna [ok, mensagem]. */
 function installJobProcessApplyItem(LocalDbAdapter $db, array $cfg, array &$job, array $item, int $seq, int $total): array {
     $user = (array)$job['user'];
+    installJobStep($job, 'instalando', 'Instalando ' . (string)($item['name'] ?? $item['slug'] ?? '') . ' em ' . (string)($item['inst_name'] ?? 'base'), (string)($item['name'] ?? ''));
     installJobLog($job, 'INFO', 'Aplicando nas bases em sequência ' . $seq . ' de ' . $total
         . ': "' . (string)($item['name'] ?? $item['slug'] ?? '') . '" v' . (string)($item['version'] ?? '')
         . ' em ' . (string)($item['inst_name'] ?? ('base #' . (int)($item['installation_id'] ?? 0))) . '.');
@@ -1196,9 +1417,10 @@ function installJobsRun(LocalDbAdapter $db, array $cfg): string {
                 if (($it['message'] ?? '') !== '') $messages[] = (string)$it['message'];
                 if (($it['status'] ?? '') === 'done') $doneCount++;
             }
+            $job['step'] = 'concluido'; $job['step_label'] = 'Concluído';
             $job['status'] = 'done';
             $job['finished_at'] = date('c');
-            // Resumo curto (1.0.1): detalhe item a item fica no log/console.
+            // Resumo curto (1.7.1m): detalhe item a item fica no log/console.
             $job['summary'] = $doneCount . ' de ' . $totalItems . ' item(ns) concluído(s). Detalhes no console.';
             $job['result_type'] = !empty($job['has_error'])
                 ? ($doneCount > 0 ? 'warning' : 'error')
@@ -1216,6 +1438,21 @@ function installJobsRun(LocalDbAdapter $db, array $cfg): string {
 }
 
 function importSingleModuleZipToDb(LocalDbAdapter $db, string $zipFilePath, string $originalName, array $currentUser, ?array $cfg = null): array {
+    // Base site dentro de pacote único (ou chamada direta): registra
+    // como módulo base, nunca como módulo da base MapOS.
+    if ($cfg !== null && function_exists('siteBaseInfoFromZip')
+        && siteBaseInfoFromZip($zipFilePath) !== null) {
+        $resBase = siteBaseRegistrarImportacao($db, $cfg, $zipFilePath, $originalName, $currentUser);
+        if (empty($resBase['ok'])) {
+            return ['ok' => false, 'error' => (string)($resBase['erro'] ?? 'Falha ao registrar a base site.')];
+        }
+        return ['ok' => true, 'base' => true, 'moduleId' => 0,
+            'installationId' => (int)$resBase['installationId'],
+            'slug' => (string)$resBase['slug'], 'name' => (string)$resBase['name'],
+            'version' => (string)$resBase['version'],
+            'notes' => (array)($resBase['avisos'] ?? []),
+            'zipBytes' => (int)($resBase['zipBytes'] ?? 0)];
+    }
     $notes = [];
     if (!is_file($zipFilePath) || filesize($zipFilePath) === 0) {
         return ['ok' => false, 'error' => 'Arquivo .zip vazio ou não encontrado.'];
@@ -1256,11 +1493,11 @@ function importSingleModuleZipToDb(LocalDbAdapter $db, string $zipFilePath, stri
     }
 
     // Pacote único (ZIP com ZIPs dentro): Painel/Core PRIMEIRO e os
-    // módulos depois, em sequência um a um (regra do Edgar, 1.0.1),
+    // módulos depois, em sequência um a um (regra do Edgar, 1.6.20m),
     // independente da ordem interna do pacote. Se o Core falhar, os
     // compatíveis com o Core atual seguem; só bloqueia quem exige
     // Core mais novo (minPanelVersion).
-    if ($manifestRaw === null && !empty($innerZips)) {
+    if ($manifestRaw === null && !empty($innerZips) && importZipCoreInfo($zip) === null) {
         $importedMany = [];
         $errorsMany = [];
         $orderMany = [];
@@ -1447,6 +1684,8 @@ function importSingleModuleZipToDb(LocalDbAdapter $db, string $zipFilePath, stri
         @mkdir($modStorageDir, 0750, true);
     }
     @copy($zipFilePath, $modStorageDir . '/' . $slug . '.zip');
+    // Cofre de pacotes: última versão guardada p/ reinstalar/baixar.
+    try { cofrePacotesGuardar($db, $slug, $name, $version, $zipFilePath, 'importacao', (string)($currentUser['name'] ?? '')); } catch (Throwable $e) {}
 
     $stmt = $db->prepare(
         "INSERT INTO ext_modules (slug, name, description, category, author, license, version, status, manifest_json, config_json, readme_md)
@@ -1465,7 +1704,7 @@ function importSingleModuleZipToDb(LocalDbAdapter $db, string $zipFilePath, stri
     $modId = (int)($savedRow['id'] ?? 0);
 
     if ($modId > 0) {
-        appendPhpModuleConsole($db, $modId, 'OK', 'importar', 'Módulo "' . $name . '" v' . $version . ' importado de "' . $originalName . '" (' . $validFiles . ' arquivos).');
+        appendPhpModuleConsole($db, $modId, 'OK', 'importar', 'Módulo "' . $name . '" v' . $version . ' importado de "' . $originalName . '" (' . $validFiles . ' arquivos, ZIP de ' . formatBytesHuman((float)@filesize($zipFilePath)) . ').');
         foreach ($notes as $n) {
             appendPhpModuleConsole($db, $modId, 'INFO', 'tratativa', $n);
         }
@@ -1484,8 +1723,8 @@ function importSingleModuleZipToDb(LocalDbAdapter $db, string $zipFilePath, stri
         }
         // Atualização sem brecha nova (ex.: só visual): silêncio, sem aviso.
     }
-    recordAudit($db, 'SUCCESS', 'modulo', 'import.zip', 'Módulo "' . $name . '" v' . $version . ' importado.', $currentUser);
-    return ['ok' => true, 'moduleId' => $modId, 'slug' => $slug, 'name' => $name, 'version' => $version, 'notes' => $notes, 'security' => $security];
+    recordAudit($db, 'SUCCESS', 'modulo', 'import.zip', 'Módulo "' . $name . '" v' . $version . ' importado (ZIP de ' . formatBytesHuman((float)@filesize($zipFilePath)) . ').', $currentUser);
+    return ['ok' => true, 'moduleId' => $modId, 'slug' => $slug, 'name' => $name, 'version' => $version, 'notes' => $notes, 'security' => $security, 'zipBytes' => (int)@filesize($zipFilePath)];
 }
 
 function applyModuleCodePatchesOnDisk(array $moduleRow, array $installationRow, string $tablePrefix = 'app_'): array {
@@ -1639,6 +1878,40 @@ function applyModuleCodePatchesOnDisk(array $moduleRow, array $installationRow, 
         // dentro de um array PHP, por isso ele nao e usado aqui.
         $isPhpConfigPatch = (($patch['patchType'] ?? '') === 'php_config');
         if ($isPhpConfigPatch) {
+            // Cura de snippet aninhado (permissions_map): lista de
+            // permissões sem fechar o "]" antes da próxima rota
+            // ('rota' => ['pmX', 'cSistema', 'outra' => [...]) é PHP
+            // válido, mas as rotas seguintes viram chaves DENTRO da
+            // anterior — fora do mapa, a base nega a rota e o ajax
+            // cai na home HTML 200 ("Resposta inválida do servidor
+            // (HTTP 200)"; visto Faturamento/Entregadores 3.2.9 e
+            // Compras/Equipamentos/Inventário/PDV). Fecha a lista
+            // antes da rota aninhada; 'todas' => [...] é forma
+            // legítima e não é tocada. O snippet malformado costuma
+            // compensar com um "]" a mais no fim (total balanceado,
+            // por isso passava na sintaxe): se após fechar a lista
+            // sobrar "]" no balanço, tira um do fim.
+            $reparosSnippet = 0;
+            for ($volta = 0; $volta < 50; $volta++) {
+                $reparado = preg_replace(
+                    '/(=>\s*\[(?:\s*\'[^\']*\'\s*,)*\s*\'[^\']*\')'
+                    . '(?!\s*,\s*\'todas\'\s*=>)'
+                    . '(\s*,\s*\'[A-Za-z0-9_]+\'\s*=>\s*\[)/',
+                    '$1]$2', $innerSnippet, 1, $fezReparo);
+                if (!$fezReparo || $reparado === null) break;
+                $innerSnippet = $reparado;
+                $semStrings = (string)preg_replace("/'[^']*'/", "''", $innerSnippet);
+                if (substr_count($semStrings, ']') > substr_count($semStrings, '[')) {
+                    $innerSnippet = (string)preg_replace('/\](\s*,?\s*)$/', '$1', $innerSnippet, 1);
+                }
+                $reparosSnippet++;
+            }
+            if ($reparosSnippet > 0) {
+                $info[] = 'Snippet de permissões do módulo tinha rota(s) aninhada(s) '
+                    . 'sem fechar a lista anterior; corrigido ao implantar em '
+                    . $effectiveRel . ' (' . $reparosSnippet . ' reparo(s)). '
+                    . 'Atualize o manifesto do módulo.';
+            }
             // Cura de duplicata legada: entrada antiga da mesma chave sem
             // marcadores (deploy antigo/manual) ficaria DEPOIS do bloco
             // novo e, em array PHP, a última chave vence — as rotas novas
@@ -1786,6 +2059,26 @@ function removeModuleCodePatchesOnDisk(array $moduleRow, array $installationRow)
 }
 
 /**
+ * Marcador do Core dentro do ZIP (raiz ou pasta única): lib.php com
+ * PAINEL_MASTER_VERSION. ZIP interno qualquer (ex.: res.zip de build
+ * do app Android dentro do pacote do Painel, 1.8.3m) NÃO transforma
+ * o Painel em "pacote de ZIPs" — foi isso que fez o ZIP do Painel
+ * ser expandido p/ só o res.zip e recusado como não reconhecido.
+ * Retorna ['prefix' => '', 'version' => 'x.y.z'] ou null.
+ */
+function importZipCoreInfo(ZipArchive $zip): ?array {
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $e = str_replace('\\', '/', (string)$zip->getNameIndex($i));
+        if (!preg_match('#^(.*?)(?:^|/)lib\.php$#i', $e, $m)) continue;
+        $src = (string)$zip->getFromIndex($i);
+        if (!preg_match('/PAINEL_MASTER_VERSION\s*=\s*[^0-9]*([0-9]+\.[0-9]+\.[0-9]+)/', $src, $vm)) continue;
+        $dir = trim($m[1], '/');
+        return ['prefix' => $dir === '' ? '' : ($dir . '/'), 'version' => $vm[1]];
+    }
+    return null;
+}
+
+/**
  * Identifica o que foi importado pelo botão único de importação:
  * core (atualização do Painel), module (um módulo), pack (pacote de
  * módulos) ou unknown.
@@ -1800,25 +2093,30 @@ function identifyImportPackage(string $zipPath): array {
     }
     $manifests = 0;
     $innerZips = 0;
-    $corePrefix = null;
-    $coreVersion = '';
     for ($i = 0; $i < $zip->numFiles; $i++) {
         $e = str_replace('\\', '/', (string)$zip->getNameIndex($i));
         $lower = strtolower($e);
         if (str_ends_with($lower, 'mapos-module.json')) $manifests++;
         if (str_ends_with($lower, '.zip')) $innerZips++;
-        if (preg_match('#^(.*?)(?:^|/)lib\.php$#i', $e, $m)) {
-            $dir = trim($m[1], '/');
-            $corePrefix = $dir === '' ? '' : ($dir . '/');
-            $src = (string)$zip->getFromIndex($i);
-            if (preg_match('/PAINEL_MASTER_VERSION\s*=\s*[^0-9]*([0-9]+\.[0-9]+\.[0-9]+)/', $src, $vm)) {
-                $coreVersion = $vm[1];
-            }
-        }
     }
+    $core = importZipCoreInfo($zip);
     $zip->close();
-    if ($corePrefix !== null && $manifests === 0) {
-        return ['type' => 'core', 'version' => $coreVersion, 'detail' => 'Atualização do Módulo Core (Painel Master' . ($coreVersion !== '' ? ' v' . $coreVersion : '') . ')'];
+    // Core manda mesmo com ZIP interno no pacote (build/artefato).
+    if ($core !== null && $manifests === 0) {
+        return ['type' => 'core', 'version' => $core['version'], 'detail' => 'Atualização do Módulo Core (Painel Master v' . $core['version'] . ')'];
+    }
+    // Base site (Site Pro, 1.10.7m): base.json tipo "base" + API do
+    // site, sem mapos-module.json/lib.php — antes caía em "não
+    // reconhecido". ZIP de instalação limpa (FTP) é o mesmo pacote.
+    if ($manifests === 0 && $innerZips === 0
+        && function_exists('siteBaseInfoFromZip')) {
+        $baseSite = siteBaseInfoFromZip($zipPath);
+        if ($baseSite !== null) {
+            return ['type' => 'base', 'slug' => $baseSite['slug'],
+                'version' => $baseSite['versao'],
+                'detail' => 'Módulo base Site Pro: ' . $baseSite['nome']
+                    . ' v' . $baseSite['versao']];
+        }
     }
     if ($manifests === 1 && $innerZips === 0) {
         return ['type' => 'module', 'detail' => 'Módulo individual'];
@@ -1826,7 +2124,7 @@ function identifyImportPackage(string $zipPath): array {
     if ($manifests > 1 || $innerZips > 0) {
         return ['type' => 'pack', 'detail' => 'Pacote de módulos (' . max($manifests, $innerZips) . ' itens)'];
     }
-    return ['type' => 'unknown', 'detail' => 'Pacote não reconhecido: não é atualização do Core nem módulo (sem lib.php do Core e sem mapos-module.json).'];
+    return ['type' => 'unknown', 'detail' => 'Não reconhecido: faltou o mapos-module.json (módulo), o lib.php do Painel (Core) ou o base.json (base Site Pro). Importe o ZIP do Painel, de um módulo, do site ou o pacote de módulos.'];
 }
 
 /** Aplica atualização do Core a partir de ZIP, preservando config.php e storage/. */
@@ -1838,18 +2136,11 @@ function applyCoreUpdateZip(LocalDbAdapter $db, array $cfg, string $zipPath, arr
     if ($zip->open($zipPath) !== true) {
         return ['ok' => false, 'error' => 'Arquivo .zip inválido ou corrompido.'];
     }
-    $rootPrefix = null;
-    for ($i = 0; $i < $zip->numFiles; $i++) {
-        $e = str_replace('\\', '/', (string)$zip->getNameIndex($i));
-        if (preg_match('#^(.*?)(?:^|/)lib\.php$#i', $e, $m)) {
-            $dir = trim($m[1], '/');
-            $rootPrefix = $dir === '' ? '' : ($dir . '/');
-            break;
-        }
-    }
+    $coreInfo = importZipCoreInfo($zip);
+    $rootPrefix = $coreInfo['prefix'] ?? null;
     if ($rootPrefix === null) {
         $zip->close();
-        return ['ok' => false, 'error' => 'O .zip não contém o núcleo do Painel Master (lib.php).'];
+        return ['ok' => false, 'error' => 'Não é o ZIP do Painel: faltou o lib.php do Core. Importe o ZIP do Painel (painel-master-vX.Y.Zm.zip).'];
     }
     try {
         createAutomaticBackupZip($db, $cfg, 'Backup pré-upgrade do Core (importação unificada)', 'full', 'pre_update', null, null, $currentUser);
@@ -1988,6 +2279,12 @@ function uninstallModuleFromBase(LocalDbAdapter $db, array $moduleRow, array $in
 
     revokeModuleInstallationKeys($db, (int)($installationRow['id'] ?? 0), $slug);
     removeModulePainelConfig($installationRow, $slug);
+    // Desinstalou: libera a cota de uso desta base p/ outra.
+    if (function_exists('pmstoreCotaLiberar')
+            && (int)($installationRow['id'] ?? 0) > 0) {
+        pmstoreCotaLiberar($db, (string)($moduleRow['slug'] ?? $slug),
+            (int)$installationRow['id'], 'Desinstalado da base');
+    }
     return ['removed' => array_values(array_unique($removed)), 'warnings' => $warnings];
 }
 
@@ -2054,6 +2351,25 @@ function checkImportVersionGuard(LocalDbAdapter $db, string $zipPath): array {
     }
     $zip->close();
     if ($manifestCount > 1) return ['ok' => true, 'kind' => 'pack'];
+    if ($manifestRaw === null && function_exists('siteBaseInfoFromZip')) {
+        $baseSite = siteBaseInfoFromZip($zipPath);
+        if ($baseSite !== null) {
+            $catalogo = siteBaseCatalogo($db, $baseSite['slug']);
+            $atual = $catalogo['versao'] ?? null;
+            if ($atual !== null
+                && version_compare($baseSite['versao'], (string)$atual, '<')) {
+                return ['ok' => false, 'kind' => 'base', 'name' => $baseSite['nome'],
+                    'version' => $baseSite['versao'], 'current' => (string)$atual,
+                    'error' => 'Importação bloqueada: "' . $baseSite['nome'] . '" v'
+                        . $baseSite['versao'] . ' é mais antiga que a v' . $atual
+                        . ' já no catálogo. Nada foi extraído ou alterado.'];
+            }
+            return ['ok' => true, 'kind' => 'base', 'name' => $baseSite['nome'],
+                'version' => $baseSite['versao'], 'current' => $atual,
+                'sameVersion' => $atual !== null
+                    && version_compare($baseSite['versao'], (string)$atual, '==')];
+        }
+    }
     if ($manifestRaw !== null) {
         $manifest = json_decode($manifestRaw, true) ?: [];
         $slug = (string)($manifest['slug'] ?? '');
@@ -2064,7 +2380,7 @@ function checkImportVersionGuard(LocalDbAdapter $db, string $zipPath): array {
         $st->execute();
         $current = $st->get_result()->fetch_assoc();
         $st->close();
-        if ($current && version_compare($version, (string)$current['version'], '<')) {
+        if ($current && version_compare($version, (string)$current['version'], '<') && !(($manifest['versionLineage'] ?? '') === 'pro' && preg_match('/^1\.[0-9]+\.[0-9]+$/', $version))) {
             $currentName = formatModuleDisplayName((string)$current['name'], $slug);
             return ['ok' => false, 'kind' => 'module', 'name' => $currentName, 'version' => $version, 'current' => (string)$current['version'],
                 'error' => 'Importação bloqueada: "' . $currentName . '" v' . $version . ' é mais antiga que a v' . $current['version'] . ' já no catálogo. Nada foi extraído ou alterado.'];
@@ -2084,7 +2400,7 @@ function checkImportVersionGuard(LocalDbAdapter $db, string $zipPath): array {
 }
 
 /**
- * Atualização por GitHub (1.0.1): baixa os .zip da última release do
+ * Atualização por GitHub (1.7.0m): baixa os .zip da última release do
  * repositório configurado e importa na ordem certa — Painel primeiro,
  * módulos depois, um por vez. Módulo que não está instalado é pulado.
  * Versão/compatibilidade passam pela guarda de importação de sempre;
@@ -2156,6 +2472,14 @@ function githubUpdateApply(LocalDbAdapter $db, array $cfg, string $repoUrl, arra
         if ($item['path'] === '' || $item['type'] === 'unknown' || $item['type'] === 'erro') {
             $itens[] = $item['name'] . ': pulado (' . ($item['detail'] ?: 'pacote não reconhecido') . ')';
             continue;
+        }
+        if ($item['type'] === 'base') {
+            $infoBase = siteBaseInfoFromZip($item['path']);
+            if (!$infoBase || !siteBasePorSlug($db, $infoBase['slug'])) {
+                $itens[] = $item['name'] . ': pulado (base site não registrada; importe o ZIP em Módulos)';
+                @unlink($item['path']);
+                continue;
+            }
         }
         if ($item['type'] === 'module') {
             // Só atualiza módulo já instalado.

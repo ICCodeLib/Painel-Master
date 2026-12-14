@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: modulos-menu
  * Menu Extras da base: rótulos, itens/subitens, permissões de módulo na base.
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -294,7 +294,7 @@ function registerModuleExtrasMenuItems(string $rootReal, string $slug, string $m
     removeMaposExtrasMenuSubitems($rootReal, $slug, $backupBase);
     $extraMenuMain = is_array($manifest['extraMenu'] ?? null) ? $manifest['extraMenu'] : [];
     $items = moduleMenuAdditionalItems($manifest);
-    // Menu consistente (regra do Edgar, 1.0.1, revisa a 1.0.1):
+    // Menu consistente (regra do Edgar, 1.6.25m, revisa a 1.6.19m):
     // módulo de UMA tela só = UM item direto no Extras, sem submenu
     // nem subitem de mesmo nome (acabou Compras > Compras); módulo
     // com VÁRIAS telas = submenu (details/summary nativo, fechado,

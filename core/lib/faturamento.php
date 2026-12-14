@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: faturamento
  * Faturamento (faturas de vendas/OS/pedidos, API).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -15,7 +15,7 @@ declare(strict_types=1);
 
 /* =====================================================================
  * Faturamento em lote via Painel (backend das rotas faturamento/*) —
- * módulo Faturamento v1.0.0 (Core 1.0.1). Fatura várias vendas, OS
+ * módulo Faturamento v1.0.0 (Core 1.6.19m). Fatura várias vendas, OS
  * e pedidos de uma vez, reaproveitando o faturamento nativo da base
  * (POST vendas|os/{id}/faturar da APIv2 via Painel — um lançamento por
  * registro, forma/vencimento/recebido; a base não parcela o faturar).
@@ -160,6 +160,38 @@ function ensureFaturamentoSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_')
       PRIMARY KEY (`id`), UNIQUE KEY `uq_fat_terc_pag_uuid` (`uuid`),
       KEY `idx_fat_terc_pag` (`terceirizado_id`,`created_at`))
       ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Terceirizado na OS: serviço externo vinculado a uma OS (custo
+    // do terceirizado x valor cobrado do cliente), com ciclo
+    // solicitada -> aceita -> em_execucao -> concluida (ou
+    // cancelada) e pagamento só após concluída, gerando pagamento
+    // de terceirizado + conta a pagar (pagamento_id). Espelho
+    // próprio do Painel; a OS continua sendo da base (validada via
+    // APIv2 ao salvar, quando possível).
+    $conn->query("CREATE TABLE IF NOT EXISTS `{$p}faturamento_os_terceirizados` (
+      `id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `uuid` VARCHAR(64) NOT NULL,
+      `os_id` INT NOT NULL,
+      `cliente_id` INT NULL, `cliente_nome` VARCHAR(180) NOT NULL DEFAULT '',
+      `terceirizado_id` INT UNSIGNED NULL,
+      `terceirizado_nome` VARCHAR(160) NOT NULL DEFAULT '',
+      `servico` VARCHAR(255) NOT NULL DEFAULT '',
+      `valor_custo` DECIMAL(12,2) NOT NULL DEFAULT 0,
+      `valor_cobrado` DECIMAL(12,2) NOT NULL DEFAULT 0,
+      `status` VARCHAR(20) NOT NULL DEFAULT 'solicitada',
+      `prazo` DATE NULL, `observacoes` TEXT NULL,
+      `concluida_em` DATETIME NULL, `cancelada_em` DATETIME NULL,
+      `cancelado_motivo` VARCHAR(500) NOT NULL DEFAULT '',
+      `pagamento_id` INT UNSIGNED NULL,
+      `usuarios_id` INT NULL, `usuario_nome` VARCHAR(120) NOT NULL DEFAULT '',
+      `atualizado_usuarios_id` INT NULL,
+      `atualizado_usuario_nome` VARCHAR(120) NOT NULL DEFAULT '',
+      `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (`id`), UNIQUE KEY `uq_fat_os_terc_uuid` (`uuid`),
+      KEY `idx_fat_os_terc_os` (`os_id`,`status`),
+      KEY `idx_fat_os_terc_status` (`status`,`prazo`),
+      KEY `idx_fat_os_terc_terceirizado` (`terceirizado_id`,`status`),
+      KEY `idx_fat_os_terc_pagamento` (`pagamento_id`))
+      ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     // Essenciais 2026-12-12: cobrança/promessa, recorrentes, vales,
     // anexos (NF da despesa) e operações idempotentes (renegociar etc).
     $conn->query("CREATE TABLE IF NOT EXISTS `{$p}faturamento_cobrancas` (
@@ -228,7 +260,7 @@ function ensureFaturamentoSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_')
         'faturamento_holerites' => ['tipo' => "VARCHAR(20) NOT NULL DEFAULT 'mensal'"],
         'faturamento_terceirizados_pagamentos' => ['status' => "VARCHAR(20) NOT NULL DEFAULT 'gerado'",
             'cancelado_motivo' => "VARCHAR(500) NOT NULL DEFAULT ''"],
-        // Funcionário vinculado ao usuário da base (1.0.1): ficha RH
+        // Funcionário vinculado ao usuário da base (1.8.0m): ficha RH
         // 1:1 com o login, sem cadastro duplicado.
         'faturamento_funcionarios' => ['comissao_percentual' => 'DECIMAL(5,2) NOT NULL DEFAULT 0',
             'demissao' => 'DATE NULL'],
@@ -339,6 +371,12 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
         'faturamento/terceirizado_pagar' => ['POST'],
         'faturamento/terceirizado_pagamentos' => ['GET'],
         'faturamento/terceirizado_financeiro_gerar' => ['POST'],
+        // Terceirizado na OS (operar: financeiro/faturar/admin;
+        // listar geral e pagar: só financeiro/admin).
+        'faturamento/os_terceirizados' => ['GET'],
+        'faturamento/os_terceirizado_salvar' => ['POST'],
+        'faturamento/os_terceirizado_status' => ['POST'],
+        'faturamento/os_terceirizado_pagar' => ['POST'],
         // Essenciais 2026-12-12.
         'faturamento/lote_detalhe' => ['GET'], 'faturamento/lote_desfazer' => ['POST'],
         'faturamento/parcial_prorrogar' => ['POST'],
@@ -354,6 +392,26 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
         'faturamento/vales' => ['GET'], 'faturamento/vale_registrar' => ['POST'],
         'faturamento/vale_cancelar' => ['POST'],
         'faturamento/terceirizado_cancelar' => ['POST'],
+        // 1.8.11m: pagamento + conferência do entregador moram no
+        // Financeiro; delegam ao backend de Entregas (cálculo e
+        // histórico únicos, sem duplicar).
+        'faturamento/entregadores' => ['GET'],
+        'faturamento/entregadores/tabela' => ['GET'],
+        'faturamento/entregadores/tabela_salvar' => ['POST'],
+        'faturamento/entregadores/tabela_excluir' => ['POST'],
+        'faturamento/entregadores/listar' => ['GET'],
+        'faturamento/entregadores/gerar' => ['POST'],
+        'faturamento/entregadores/financeiro_gerar' => ['POST'],
+        'faturamento/entregadores/pagamentos' => ['GET'],
+        'faturamento/entregadores/acerto' => ['GET'],
+        'faturamento/entregadores/acertos' => ['GET'],
+        'faturamento/entregadores/acerto_fechar' => ['POST'],
+        'faturamento/entregadores/acerto_financeiro' => ['POST'],
+        'faturamento/entregadores/vale_gerar' => ['POST'],
+        'faturamento/entregadores/vales' => ['GET'],
+        'faturamento/entregadores/vale_cancelar' => ['POST'],
+        'faturamento/entregadores/vale_responder' => ['POST'],
+        'faturamento/entregadores/vale_financeiro' => ['POST'],
     ];
     if (!isset($metodos[$route])) {
         return [404, ['code' => 'NOT_FOUND', 'message' => 'Rota de Faturamento não encontrada.']];
@@ -390,6 +448,11 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
     $podeRelatorios = $ehAdminBase || $podeRelatorios;
     $podeFinanceiro = $ehAdminBase
         || inventarioUsuarioTemPermissao($conn, $usuarioId, 'pmFaturamentoFinanceiro');
+    // Terceirizado na OS: quem opera a OS (pmFaturamentoFaturar) ou
+    // o financeiro cria/edita/muda status e lista os da OS aberta
+    // (vê o custo porque é quem lança); listar geral (sem os_id) e
+    // pagar continuam só financeiro/admin.
+    $podeOsTerceirizado = $podeFinanceiro || $podeFaturar;
     // Permissões por ação (essenciais 2026-12-12): baixar/cobrar/
     // estornar/exportar não vêm junto com ver/faturar.
     $podeBaixar = $ehAdminBase || inventarioUsuarioTemPermissao($conn, $usuarioId, 'pmFaturamentoBaixar');
@@ -900,6 +963,30 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
         'status' => (string)($r['status'] ?? 'gerado'),
         'observacoes' => (string)($r['observacoes'] ?? ''),
         'usuario_nome' => (string)$r['usuario_nome'], 'created_at' => $r['created_at']];
+    $osTerceirizadoOut = fn(array $r): array => [
+        'id' => (int)$r['id'], 'uuid' => (string)$r['uuid'],
+        'os_id' => (int)$r['os_id'],
+        'cliente_id' => $r['cliente_id'] === null ? null : (int)$r['cliente_id'],
+        'cliente_nome' => (string)$r['cliente_nome'],
+        'terceirizado_id' => $r['terceirizado_id'] === null ? null : (int)$r['terceirizado_id'],
+        'terceirizado_nome' => (string)$r['terceirizado_nome'],
+        'servico' => (string)$r['servico'],
+        'valor_custo' => round((float)$r['valor_custo'], 2),
+        'valor_cobrado' => round((float)$r['valor_cobrado'], 2),
+        'margem' => round((float)$r['valor_cobrado'] - (float)$r['valor_custo'], 2),
+        'status' => (string)$r['status'], 'prazo' => $r['prazo'],
+        'observacoes' => (string)($r['observacoes'] ?? ''),
+        'concluida_em' => $r['concluida_em'] ?? null,
+        'cancelada_em' => $r['cancelada_em'] ?? null,
+        'cancelado_motivo' => (string)($r['cancelado_motivo'] ?? ''),
+        'pagamento_id' => $r['pagamento_id'] === null ? null : (int)$r['pagamento_id'],
+        'pago' => !empty($r['pagamento_id']),
+        'usuarios_id' => $r['usuarios_id'] === null ? null : (int)$r['usuarios_id'],
+        'usuario_nome' => (string)$r['usuario_nome'],
+        'atualizado_usuarios_id' => ($r['atualizado_usuarios_id'] ?? null) === null
+            ? null : (int)$r['atualizado_usuarios_id'],
+        'atualizado_usuario_nome' => (string)($r['atualizado_usuario_nome'] ?? ''),
+        'created_at' => $r['created_at'], 'updated_at' => $r['updated_at']];
     $sincronizarFinanceiro = function (string $tabela, array $rows)
         use ($db, $cfg, $ctxFull, $conn, $p): array {
         foreach ($rows as &$r) {
@@ -1022,6 +1109,49 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
 
     try {
     ensureFaturamentoSchema($conn, $p);
+    // Entregadores no Financeiro: só quem tem o financeiro; exige
+    // Entregas ativo na base e delega (permissão reconferida lá).
+    if (str_starts_with($route, 'faturamento/entregadores')) {
+        if (!$podeFinanceiro) {
+            return $err('Sem permissão para o Financeiro (pmFaturamentoFinanceiro). Peça a um administrador.', 403);
+        }
+        $stEnt = $db->prepare("SELECT d.id FROM ext_module_deployments d
+            JOIN ext_modules m ON m.id = d.module_id
+            WHERE d.installation_id = ? AND d.status = 'active'
+              AND m.slug IN ('mapos-entregas','mapos-entregas-delivery','mapos-delivery')
+            LIMIT 1");
+        $stEnt->bind_param('i', $instId);
+        $stEnt->execute();
+        $entregasAtivo = (bool)$stEnt->get_result()->fetch_assoc();
+        $stEnt->close();
+        if (!$entregasAtivo) {
+            return [403, ['code' => 'FORBIDDEN',
+                'message' => 'Entregas e Delivery não está ativo nesta base: pagamento de entregador precisa dele.']];
+        }
+        $mapaEntregadores = [
+            'faturamento/entregadores' => 'entregas/entregadores',
+            'faturamento/entregadores/tabela' => 'entregas/pagamento/tabela',
+            'faturamento/entregadores/tabela_salvar' => 'entregas/pagamento/tabela_salvar',
+            'faturamento/entregadores/tabela_excluir' => 'entregas/pagamento/tabela_excluir',
+            'faturamento/entregadores/listar' => 'entregas/pagamento/listar',
+            'faturamento/entregadores/gerar' => 'entregas/pagamento/gerar',
+            'faturamento/entregadores/financeiro_gerar' => 'entregas/pagamento/financeiro_gerar',
+            'faturamento/entregadores/pagamentos' => 'entregas/pagamentos',
+            'faturamento/entregadores/acerto' => 'entregas/acerto',
+            'faturamento/entregadores/acertos' => 'entregas/acertos',
+            'faturamento/entregadores/acerto_fechar' => 'entregas/acerto/fechar',
+            'faturamento/entregadores/acerto_financeiro' => 'entregas/acerto/financeiro_gerar',
+            'faturamento/entregadores/vale_gerar' => 'entregas/pagamento/vale_gerar',
+            'faturamento/entregadores/vales' => 'entregas/pagamento/vales',
+            'faturamento/entregadores/vale_cancelar' => 'entregas/pagamento/vale_cancelar',
+            'faturamento/entregadores/vale_responder' => 'entregas/pagamento/vale_responder',
+            'faturamento/entregadores/vale_financeiro' => 'entregas/pagamento/vale_financeiro_gerar',
+        ];
+        $ctxEntregas = array_merge($ctx, ['module_slug' => 'mapos-entregas']);
+        return moduleApiEntregas($db, $cfg, $ctxEntregas,
+            $mapaEntregadores[$route], $method, $body, $query)
+            ?? [404, ['code' => 'NOT_FOUND', 'message' => 'Rota de entregadores não encontrada.']];
+    }
     switch ($route) {
     case 'faturamento/config': {
         if (!$podeVer) return $err('Sem permissão para Faturamento (pmFaturamento). Peça a um administrador para liberar no grupo do usuário.', 403);
@@ -1210,7 +1340,8 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
         $where = $busca !== '' ? 'WHERE (u.nome LIKE ? OR u.email LIKE ?)' : '';
         $params = $busca !== '' ? ['%' . $busca . '%', '%' . $busca . '%'] : [];
         $rows = pdvDbAll($conn, "SELECT u.idUsuarios, u.nome, u.email, u.cpf,
-                u.situacao, u.permissoes_id, g.nome AS grupo_nome,
+                u.telefone, u.celular, u.situacao, u.permissoes_id,
+                g.nome AS grupo_nome,
                 f.id AS funcionario_id, t.id AS terceirizado_id
             FROM usuarios u
             LEFT JOIN permissoes g ON g.idPermissao = u.permissoes_id
@@ -1220,6 +1351,8 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
         $usuarios = array_map(fn(array $u): array => [
             'id' => (int)$u['idUsuarios'], 'nome' => (string)$u['nome'],
             'email' => (string)$u['email'], 'cpf' => (string)($u['cpf'] ?? ''),
+            'telefone' => trim((string)($u['celular'] ?? ''))
+                ?: (string)($u['telefone'] ?? ''),
             'ativo' => !empty($u['situacao']),
             'permissoes_id' => (int)$u['permissoes_id'],
             'grupo_nome' => (string)($u['grupo_nome'] ?? ''),
@@ -1663,6 +1796,381 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
             !empty($body['pago']));
         $row = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_terceirizados_pagamentos` WHERE id = ? LIMIT 1", [$pid]);
         return [200, ['pagamento' => $pagTerceirizadoOut($row), 'avisos' => $g['avisos']]];
+    }
+    case 'faturamento/os_terceirizados': {
+        // Com os_id é a lista da OS aberta (quem opera); sem os_id é
+        // a lista geral do financeiro.
+        $osId = (int)($query['os_id'] ?? 0);
+        if ($osId > 0 && !$podeOsTerceirizado) {
+            return $err('Terceirizado na OS exige pmFaturamentoFaturar, financeiro ou administrador.', 403);
+        }
+        if ($osId <= 0 && !$podeFinanceiro) {
+            return $err('Lista geral de terceirizados na OS exige financeiro (pmFaturamentoFinanceiro) ou administrador. Informe os_id p/ ver os de uma OS.', 403);
+        }
+        $statusFiltro = $textoFat($query['status'] ?? '', 20);
+        $statusValidos = ['solicitada', 'aceita', 'em_execucao', 'concluida', 'cancelada'];
+        if ($statusFiltro !== '' && !in_array($statusFiltro, $statusValidos, true)) {
+            return $err('Status inválido: use ' . implode(', ', $statusValidos) . '.');
+        }
+        $terceirizadoId = (int)($query['terceirizado_id'] ?? 0);
+        $limite = max(1, min(200, (int)($query['limite'] ?? 100)));
+        $where = []; $params = [];
+        if ($osId > 0) { $where[] = 'os_id = ?'; $params[] = $osId; }
+        if ($statusFiltro !== '') { $where[] = 'status = ?'; $params[] = $statusFiltro; }
+        if ($terceirizadoId > 0) { $where[] = 'terceirizado_id = ?'; $params[] = $terceirizadoId; }
+        $rows = pdvDbAll($conn, "SELECT * FROM `{$p}faturamento_os_terceirizados`"
+            . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
+            . ' ORDER BY id DESC LIMIT ' . $limite, $params);
+        // Seletor: só id/nome/serviço dos ativos (sem documento nem
+        // chave de pagamento p/ quem só opera a OS).
+        $ativos = pdvDbAll($conn, "SELECT id, nome, servico FROM `{$p}faturamento_terceirizados`
+            WHERE ativo = 1 ORDER BY nome LIMIT 100");
+        $resumo = ['quantidade' => count($rows), 'por_status' => [],
+            'total_custo' => 0.0, 'total_cobrado' => 0.0, 'total_margem' => 0.0];
+        foreach ($rows as $r) {
+            $resumo['por_status'][$r['status']] = ($resumo['por_status'][$r['status']] ?? 0) + 1;
+            if ($r['status'] !== 'cancelada') {
+                $resumo['total_custo'] = round($resumo['total_custo'] + (float)$r['valor_custo'], 2);
+                $resumo['total_cobrado'] = round($resumo['total_cobrado'] + (float)$r['valor_cobrado'], 2);
+            }
+        }
+        $resumo['total_margem'] = round($resumo['total_cobrado'] - $resumo['total_custo'], 2);
+        return [200, ['os_terceirizados' => array_map($osTerceirizadoOut, $rows),
+            'terceirizados' => array_map(fn($t) => ['id' => (int)$t['id'],
+                'nome' => (string)$t['nome'], 'servico' => (string)$t['servico'],
+                'ativo' => true], $ativos),
+            'resumo' => $resumo,
+            'permissoes' => ['pode_operar' => $podeOsTerceirizado,
+                'pode_financeiro' => $podeFinanceiro, 'pode_pagar' => $podeFinanceiro]]];
+    }
+    case 'faturamento/os_terceirizado_salvar': {
+        if (!$podeOsTerceirizado) {
+            return $err('Terceirizado na OS exige pmFaturamentoFaturar, financeiro ou administrador.', 403);
+        }
+        $id = (int)($body['id'] ?? $body['os_terceirizado_id'] ?? 0);
+        $uuid = $textoFat($body['uuid'] ?? '', 64);
+        $atual = $id ? pdvDbOne($conn,
+            "SELECT * FROM `{$p}faturamento_os_terceirizados` WHERE id = ? LIMIT 1", [$id]) : null;
+        if ($id && !$atual) return $err('Terceirizado na OS não encontrado.', 404);
+        if ($uuid !== '') {
+            $porUuid = pdvDbOne($conn,
+                "SELECT * FROM `{$p}faturamento_os_terceirizados` WHERE uuid = ? LIMIT 1", [$uuid]);
+            if ($porUuid && !$id) {
+                // Reenvio da criação (clique duplo/retry): devolve o
+                // já gravado, sem duplicar nem sobrescrever.
+                return [200, ['os_terceirizado' => $osTerceirizadoOut($porUuid),
+                    'item' => $osTerceirizadoOut($porUuid), 'ja_existia' => true,
+                    'avisos' => ['Este terceirizado na OS já estava gravado: nada foi duplicado.']]];
+            }
+            if ($porUuid && (int)$porUuid['id'] !== $id) {
+                return $err('Este uuid já pertence a outro terceirizado na OS (#'
+                    . (int)$porUuid['id'] . ').', 409);
+            }
+        }
+        if ($atual && (in_array((string)$atual['status'], ['concluida', 'cancelada'], true)
+                || !empty($atual['pagamento_id']))) {
+            return $err('Terceirizado na OS ' . $atual['status']
+                . (!empty($atual['pagamento_id']) ? ' e já pago' : '')
+                . ' não pode ser editado. Lance um novo se precisar corrigir.', 409);
+        }
+        $avisos = [];
+        $osId = array_key_exists('os_id', $body) ? (int)$body['os_id']
+            : (int)($atual['os_id'] ?? 0);
+        if ($osId <= 0) return $err('Informe a OS do serviço terceirizado.');
+        $clienteId = array_key_exists('cliente_id', $body)
+            ? ((int)$body['cliente_id'] ?: null) : ($atual['cliente_id'] ?? null);
+        $clienteNome = array_key_exists('cliente_nome', $body)
+            ? $textoFat($body['cliente_nome'], 180) : (string)($atual['cliente_nome'] ?? '');
+        // Valida a OS na base quando possível e completa o cliente
+        // com o dela (a OS manda). 404 = OS inexistente barra; API
+        // fora do ar não trava o lançamento, só avisa.
+        if (!$atual || $osId !== (int)$atual['os_id'] || $clienteNome === '') {
+            $detOs = maposApiRequest($db, $cfg, $ctxFull, 'GET', 'os/' . $osId);
+            if ($detOs['ok']) {
+                $dOs = is_array($detOs['data']['data'] ?? null) ? $detOs['data']['data'] : [];
+                if (!empty($dOs['cliente']['id'])) $clienteId = (int)$dOs['cliente']['id'];
+                if (!empty($dOs['cliente']['nome'])) {
+                    $clienteNome = $textoFat($dOs['cliente']['nome'], 180);
+                }
+            } elseif ((int)($detOs['status'] ?? 0) === 404) {
+                return $err('OS #' . $osId . ' não encontrada na base.', 404);
+            } else {
+                $avisos[] = 'Não foi possível confirmar a OS #' . $osId
+                    . ' na base agora (HTTP ' . (int)($detOs['status'] ?? 0)
+                    . '); gravado com os dados informados.';
+            }
+        }
+        // Terceirizado: pelo id ou cadastro rápido pelo nome
+        // (reaproveita nome igual, sem duplicar cadastro).
+        $terceirizadoId = array_key_exists('terceirizado_id', $body)
+            ? ((int)$body['terceirizado_id'] ?: null)
+            : ($atual['terceirizado_id'] ?? null);
+        $terc = $terceirizadoId ? pdvDbOne($conn,
+            "SELECT * FROM `{$p}faturamento_terceirizados` WHERE id = ? LIMIT 1",
+            [$terceirizadoId]) : null;
+        if ($terceirizadoId && !$terc) return $err('Terceirizado não encontrado.', 404);
+        $nomeRapido = $textoFat($body['terceirizado_nome'] ?? $body['nome'] ?? '', 160);
+        if (!$terc && $nomeRapido !== '') {
+            $terc = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_terceirizados`
+                WHERE nome = ? LIMIT 1", [$nomeRapido]);
+            if ($terc && empty($terc['ativo'])) {
+                pdvDbExec($conn, "UPDATE `{$p}faturamento_terceirizados` SET ativo = 1 WHERE id = ?",
+                    [(int)$terc['id']]);
+                $avisos[] = 'Terceirizado "' . $terc['nome'] . '" estava inativo e foi reativado.';
+            }
+            if (!$terc) {
+                $novoTercId = pdvDbExec($conn, "INSERT INTO `{$p}faturamento_terceirizados`
+                    (nome, servico, chave_pagamento) VALUES (?,?,?)",
+                    [$nomeRapido, $textoFat($body['servico'] ?? '', 140),
+                     $textoFat($body['chave_pagamento'] ?? '', 190)]);
+                $terc = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_terceirizados`
+                    WHERE id = ? LIMIT 1", [$novoTercId]);
+                $avisos[] = 'Terceirizado "' . $nomeRapido . '" cadastrado.';
+            }
+        }
+        if (!$terc) return $err('Selecione o terceirizado ou informe o nome p/ cadastrar.');
+        if (empty($terc['ativo'])
+                && (!$atual || (int)($atual['terceirizado_id'] ?? 0) !== (int)$terc['id'])) {
+            return $err('Terceirizado "' . $terc['nome'] . '" está inativo: reative no Financeiro ou escolha outro.', 409);
+        }
+        $servico = array_key_exists('servico', $body)
+            ? $textoFat($body['servico'], 255)
+            : (string)($atual['servico'] ?? '');
+        if ($servico === '') $servico = $textoFat($terc['servico'] ?? '', 255);
+        if ($servico === '') return $err('Informe o serviço terceirizado.');
+        $valorCusto = array_key_exists('valor_custo', $body)
+            ? max(0, $dinheiroFat($body['valor_custo']))
+            : round((float)($atual['valor_custo'] ?? 0), 2);
+        $valorCobrado = array_key_exists('valor_cobrado', $body)
+            ? max(0, $dinheiroFat($body['valor_cobrado']))
+            : ($atual ? round((float)$atual['valor_cobrado'], 2) : $valorCusto);
+        $prazo = $atual['prazo'] ?? null;
+        if (array_key_exists('prazo', $body)) {
+            $prazoBruto = trim((string)($body['prazo'] ?? ''));
+            $prazo = $prazoBruto === '' ? null : $dataValida($prazoBruto);
+            if ($prazoBruto !== '' && $prazo === null) {
+                return $err('Prazo inválido: use AAAA-MM-DD.');
+            }
+        }
+        $observacoes = array_key_exists('observacoes', $body)
+            ? $textoFat($body['observacoes'], 2000)
+            : (string)($atual['observacoes'] ?? '');
+        // Status nasce solicitada/aceita/em_execucao; concluir ou
+        // cancelar é pela rota de status (com data/motivo).
+        $statusNovo = $textoFat($body['status'] ?? '', 20);
+        if ($atual) {
+            if ($statusNovo !== '' && $statusNovo !== (string)$atual['status']) {
+                return $err('Mude o status pela ação de status (concluir/cancelar registra data e motivo).', 409);
+            }
+            $statusNovo = (string)$atual['status'];
+        } elseif ($statusNovo === '') {
+            $statusNovo = 'solicitada';
+        } elseif (!in_array($statusNovo, ['solicitada', 'aceita', 'em_execucao'], true)) {
+            return $err('Status inicial inválido: use solicitada, aceita ou em_execucao (concluir/cancelar é pela ação de status).');
+        }
+        $valores = [$osId, $clienteId, $clienteNome, (int)$terc['id'],
+            $textoFat($terc['nome'], 160), $servico, $valorCusto, $valorCobrado,
+            $statusNovo, $prazo, $observacoes !== '' ? $observacoes : null];
+        if ($atual) {
+            pdvDbExec($conn, "UPDATE `{$p}faturamento_os_terceirizados` SET os_id = ?,
+                    cliente_id = ?, cliente_nome = ?, terceirizado_id = ?,
+                    terceirizado_nome = ?, servico = ?, valor_custo = ?,
+                    valor_cobrado = ?, status = ?, prazo = ?, observacoes = ?,
+                    atualizado_usuarios_id = ?, atualizado_usuario_nome = ?
+                WHERE id = ?",
+                array_merge($valores, [$usuarioId ?: null, $usuarioNome, $id]));
+        } else {
+            if ($uuid === '') $uuid = 'os-terc-req-' . bin2hex(random_bytes(10));
+            try {
+                $id = pdvDbExec($conn, "INSERT INTO `{$p}faturamento_os_terceirizados`
+                    (uuid, os_id, cliente_id, cliente_nome, terceirizado_id,
+                     terceirizado_nome, servico, valor_custo, valor_cobrado,
+                     status, prazo, observacoes, usuarios_id, usuario_nome,
+                     atualizado_usuarios_id, atualizado_usuario_nome)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    array_merge([$uuid], $valores,
+                        [$usuarioId ?: null, $usuarioNome, $usuarioId ?: null, $usuarioNome]));
+            } catch (Throwable $e) {
+                // Corrida no uuid único: devolve o que entrou.
+                $ja = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_os_terceirizados`
+                    WHERE uuid = ? LIMIT 1", [$uuid]);
+                if (!$ja) throw $e;
+                return [200, ['os_terceirizado' => $osTerceirizadoOut($ja),
+                    'item' => $osTerceirizadoOut($ja), 'ja_existia' => true,
+                    'avisos' => array_merge($avisos,
+                        ['Este terceirizado na OS já estava gravado: nada foi duplicado.'])]];
+            }
+        }
+        $row = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_os_terceirizados`
+            WHERE id = ? LIMIT 1", [$id]);
+        return [$atual ? 200 : 201, ['os_terceirizado' => $osTerceirizadoOut($row),
+            'item' => $osTerceirizadoOut($row), 'ja_existia' => false,
+            'avisos' => $avisos]];
+    }
+    case 'faturamento/os_terceirizado_status': {
+        if (!$podeOsTerceirizado) {
+            return $err('Terceirizado na OS exige pmFaturamentoFaturar, financeiro ou administrador.', 403);
+        }
+        $id = (int)($body['id'] ?? $body['os_terceirizado_id'] ?? 0);
+        $row = $id ? pdvDbOne($conn,
+            "SELECT * FROM `{$p}faturamento_os_terceirizados` WHERE id = ? LIMIT 1", [$id]) : null;
+        if (!$row) return $err('Terceirizado na OS não encontrado.', 404);
+        $novo = $textoFat($body['status'] ?? $body['novo_status'] ?? '', 20);
+        $transicoes = [
+            'solicitada' => ['aceita', 'em_execucao', 'cancelada'],
+            'aceita' => ['em_execucao', 'concluida', 'cancelada'],
+            'em_execucao' => ['aceita', 'concluida', 'cancelada'],
+            'concluida' => [], 'cancelada' => []];
+        if (!isset($transicoes[$novo])) {
+            return $err('Status inválido: use ' . implode(', ', array_keys($transicoes)) . '.');
+        }
+        if ($novo === (string)$row['status']) {
+            return [200, ['os_terceirizado' => $osTerceirizadoOut($row),
+                'item' => $osTerceirizadoOut($row), 'ja_existia' => true,
+                'avisos' => ['Já estava como ' . $novo . ': nada mudou.']]];
+        }
+        if (!in_array($novo, $transicoes[(string)$row['status']] ?? [], true)) {
+            return $err('Não dá p/ ir de ' . $row['status'] . ' p/ ' . $novo
+                . ($row['status'] === 'concluida'
+                    ? ': serviço concluído não reabre (lance um novo se precisar).'
+                    : ($row['status'] === 'cancelada' ? ': serviço cancelado não reabre.' : '.')), 409);
+        }
+        $motivo = $textoFat($body['motivo'] ?? $body['cancelado_motivo'] ?? '', 500);
+        if ($novo === 'cancelada') {
+            if (!empty($row['pagamento_id'])) {
+                return $err('Serviço já pago não cancela por aqui: trate o pagamento no Financeiro.', 409);
+            }
+            if ($motivo === '') return $err('Informe o motivo do cancelamento.');
+        }
+        pdvDbExec($conn, "UPDATE `{$p}faturamento_os_terceirizados` SET status = ?,
+                concluida_em = CASE WHEN ? = 'concluida'
+                    THEN COALESCE(concluida_em, NOW()) ELSE concluida_em END,
+                cancelada_em = CASE WHEN ? = 'cancelada' THEN NOW() ELSE cancelada_em END,
+                cancelado_motivo = CASE WHEN ? = 'cancelada' THEN ? ELSE cancelado_motivo END,
+                atualizado_usuarios_id = ?, atualizado_usuario_nome = ?
+            WHERE id = ?",
+            [$novo, $novo, $novo, $novo, $motivo, $usuarioId ?: null, $usuarioNome, $id]);
+        $row = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_os_terceirizados`
+            WHERE id = ? LIMIT 1", [$id]);
+        return [200, ['os_terceirizado' => $osTerceirizadoOut($row),
+            'item' => $osTerceirizadoOut($row), 'ja_existia' => false, 'avisos' => []]];
+    }
+    case 'faturamento/os_terceirizado_pagar': {
+        // Pagar é só financeiro/admin, e só serviço concluído:
+        // gera o pagamento do terceirizado + conta a pagar na base,
+        // idempotente pelo pagamento_id e pelo uuid determinístico
+        // os-terc-<id> do pagamento (repetir retoma, não duplica).
+        if (!$podeFinanceiro) {
+            return $err('Pagar terceirizado da OS exige financeiro (pmFaturamentoFinanceiro) ou administrador.', 403);
+        }
+        $id = (int)($body['id'] ?? $body['os_terceirizado_id'] ?? 0);
+        $row = $id ? pdvDbOne($conn,
+            "SELECT * FROM `{$p}faturamento_os_terceirizados` WHERE id = ? LIMIT 1", [$id]) : null;
+        if (!$row) return $err('Terceirizado na OS não encontrado.', 404);
+        $uuidPagamento = 'os-terc-' . $id;
+        $pagamento = !empty($row['pagamento_id'])
+            ? pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_terceirizados_pagamentos`
+                WHERE id = ? LIMIT 1", [(int)$row['pagamento_id']])
+            : pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_terceirizados_pagamentos`
+                WHERE uuid = ? LIMIT 1", [$uuidPagamento]);
+        if ($pagamento) {
+            if (empty($row['pagamento_id'])) {
+                pdvDbExec($conn, "UPDATE `{$p}faturamento_os_terceirizados`
+                    SET pagamento_id = ? WHERE id = ?", [(int)$pagamento['id'], $id]);
+            }
+            $g = $lancamentoDespesa('faturamento_terceirizados_pagamentos', (int)$pagamento['id'],
+                pmDescricaoLancamento(['origem' => 'Pagamento terceirizado',
+                    'numero' => (string)$pagamento['codigo'],
+                    'forma' => (string)$pagamento['forma_pagamento'],
+                    'detalhe' => (string)$pagamento['descricao'],
+                    'operador' => (string)($pagamento['usuario_nome'] ?? ''),
+                    'contraparte' => (string)$pagamento['terceirizado_nome']]),
+                (string)$pagamento['terceirizado_nome'], (float)$pagamento['valor'],
+                (string)($pagamento['vencimento'] ?: date('Y-m-d')),
+                (string)$pagamento['forma_pagamento'],
+                (string)($pagamento['observacoes'] ?? ''), !empty($body['pago']));
+            $pagamento = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_terceirizados_pagamentos`
+                WHERE id = ? LIMIT 1", [(int)$pagamento['id']]);
+            $row = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_os_terceirizados`
+                WHERE id = ? LIMIT 1", [$id]);
+            return [200, ['os_terceirizado' => $osTerceirizadoOut($row),
+                'item' => $osTerceirizadoOut($row),
+                'pagamento' => $pagTerceirizadoOut($pagamento),
+                'lancamento_id' => $g['lancamento_id'], 'ja_existia' => true,
+                'avisos' => array_merge(
+                    ['Este serviço já tinha pagamento gerado: nada foi duplicado.'],
+                    $g['avisos'])]];
+        }
+        if ((string)$row['status'] !== 'concluida') {
+            return $err('Só paga serviço concluído (atual: ' . $row['status']
+                . '). Conclua o serviço antes de pagar.', 409);
+        }
+        if (empty($row['terceirizado_id'])) {
+            return $err('Serviço sem terceirizado vinculado: edite e vincule antes de pagar.', 409);
+        }
+        $valor = array_key_exists('valor', $body)
+            ? max(0, $dinheiroFat($body['valor']))
+            : round((float)$row['valor_custo'], 2);
+        if ($valor <= 0) {
+            return $err('Valor de custo zerado: informe o valor do pagamento.');
+        }
+        $forma = (string)($body['forma_pagamento'] ?? $body['forma'] ?? $config['forma_padrao']);
+        if (!in_array($forma, $formasLanc, true)) $forma = 'Pix';
+        $vencimento = $dataValida($body['vencimento'] ?? null)
+            ?: date('Y-m-d', strtotime('+' . $config['vencimento_dias'] . ' days'));
+        $descricao = $textoFat('OS #' . (int)$row['os_id'] . ' - ' . $row['servico'], 180);
+        $obs = '[Painel Master · Faturamento · Terceirizado na OS] OS #'
+            . (int)$row['os_id'] . ' · Cliente: ' . ($row['cliente_nome'] ?: '-')
+            . ' · Terceirizado: ' . $row['terceirizado_nome']
+            . ' · Serviço: ' . $row['servico']
+            . ' · Custo: R$ ' . number_format((float)$row['valor_custo'], 2, ',', '.')
+            . ' · Cobrado do cliente: R$ '
+            . number_format((float)$row['valor_cobrado'], 2, ',', '.')
+            . (!empty($row['concluida_em'])
+                ? ' · Concluído em ' . date('d/m/Y H:i', strtotime((string)$row['concluida_em'])) : '');
+        $obsExtra = $textoFat($body['observacoes'] ?? '', 500);
+        if ($obsExtra !== '') $obs .= ' · ' . $obsExtra;
+        try {
+            $pid = pdvDbExec($conn, "INSERT INTO `{$p}faturamento_terceirizados_pagamentos`
+                (uuid, terceirizado_id, terceirizado_nome, descricao, inicio, fim, valor,
+                 forma_pagamento, vencimento, observacoes, usuarios_id, usuario_nome)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                [$uuidPagamento, (int)$row['terceirizado_id'],
+                 (string)$row['terceirizado_nome'], $descricao, null,
+                 !empty($row['concluida_em'])
+                     ? substr((string)$row['concluida_em'], 0, 10) : null,
+                 $valor, $forma, $vencimento, $obs, $usuarioId ?: null, $usuarioNome]);
+        } catch (Throwable $e) {
+            $ja = pdvDbOne($conn, "SELECT id FROM `{$p}faturamento_terceirizados_pagamentos`
+                WHERE uuid = ? LIMIT 1", [$uuidPagamento]);
+            if (!$ja) throw $e;
+            $pid = (int)$ja['id'];
+        }
+        $codigo = 'TER-' . str_pad((string)$pid, 6, '0', STR_PAD_LEFT);
+        pdvDbExec($conn, "UPDATE `{$p}faturamento_terceirizados_pagamentos`
+            SET codigo = ? WHERE id = ? AND codigo = ''", [$codigo, $pid]);
+        // Vincula antes da conta a pagar: se ela falhar, repetir a
+        // rota retoma pelo pagamento_id sem gerar outro pagamento.
+        pdvDbExec($conn, "UPDATE `{$p}faturamento_os_terceirizados`
+            SET pagamento_id = ?, atualizado_usuarios_id = ?,
+                atualizado_usuario_nome = ? WHERE id = ?",
+            [$pid, $usuarioId ?: null, $usuarioNome, $id]);
+        $g = $lancamentoDespesa('faturamento_terceirizados_pagamentos', $pid,
+            pmDescricaoLancamento(['origem' => 'Pagamento terceirizado',
+                'numero' => $codigo, 'forma' => $forma, 'detalhe' => $descricao,
+                'operador' => $usuarioNome,
+                'contraparte' => (string)$row['terceirizado_nome']]),
+            (string)$row['terceirizado_nome'], $valor, $vencimento, $forma, $obs,
+            !empty($body['pago']));
+        $pagamento = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_terceirizados_pagamentos`
+            WHERE id = ? LIMIT 1", [$pid]);
+        $row = pdvDbOne($conn, "SELECT * FROM `{$p}faturamento_os_terceirizados`
+            WHERE id = ? LIMIT 1", [$id]);
+        return [201, ['os_terceirizado' => $osTerceirizadoOut($row),
+            'item' => $osTerceirizadoOut($row),
+            'pagamento' => $pagTerceirizadoOut($pagamento),
+            'lancamento_id' => $g['lancamento_id'], 'ja_existia' => false,
+            'avisos' => $g['avisos']]];
     }
     case 'faturamento/relatorios': {
         if (!$podeRelatorios) return $err('Relatórios de Faturamento exigem pmFaturamentoRelatorios. Peça a um administrador.', 403);
@@ -2639,7 +3147,7 @@ function moduleApiFaturamento(LocalDbAdapter $db, array $cfg, array $ctx, string
     }
     case 'faturamento/financeiro_config': {
         // Configurações financeiras dos módulos FORA da central
-        // (regra do Edgar 1.0.1): tela própria Extras -> Financeiro,
+        // (regra do Edgar 1.6.19m): tela própria Extras -> Financeiro,
         // só admin da base (reconferido), mesmos valores/auditoria da
         // central (ext_module_config_values/audit) — nada se perde e
         // nada duplica: a central não mostra a seção Financeiro

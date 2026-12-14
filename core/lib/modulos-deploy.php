@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: modulos-deploy
  * Deploy de módulos nas bases: chaves de instalação, conexões, atualização automática, dispatch interno da API de módulos.
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -22,7 +22,31 @@ declare(strict_types=1);
  * a chamada à APIv2 do MapOS com a credencial guardada na instalação.
  * ===================================================================== */
 
+/**
+ * Controle de versão (1.8.15m): só é atualização pendente quando a
+ * versão do catálogo é MAIOR que a instalada na base. Mesma versão
+ * reimportada não é pendência, e base com versão maior que o catálogo
+ * também não (nunca oferecer "atualizar" para trás). O sufixo
+ * "-parcial" do registro de deploy conta como a própria versão.
+ */
+function moduleCatalogVersionIsNewer(string $catalogVersion, string $installedVersion): bool {
+    $catalog = ltrim(trim($catalogVersion), 'vV');
+    $installed = ltrim(trim($installedVersion), 'vV');
+    $installed = (string)preg_replace('/-parcial$/i', '', $installed);
+    if ($catalog === '') return false;
+    if ($installed === '') return true;
+    // Módulos Pro renumerados (Edgar): linha Pro 1.1.0 sucede a 3.2.x.
+    if (preg_match('/^1\.[0-9]+\.[0-9]+$/', $catalog) && preg_match('/^3\.2\.[0-9]+$/', $installed)) return true;
+    if (preg_match('/^3\.2\.[0-9]+$/', $catalog) && preg_match('/^1\.[0-9]+\.[0-9]+$/', $installed)) return false;
+    return version_compare($catalog, $installed, '>');
+}
+
 function ensureModuleApiSchema(LocalDbAdapter $db): void {
+    // Uma vez por requisição (1.8.5m): DDL repetido a cada chamada.
+    static $done = [];
+    $doneKey = spl_object_id($db);
+    if (!empty($done[$doneKey])) return;
+    $done[$doneKey] = true;
     if ($db->driver === 'sqlite') {
         $db->query("CREATE TABLE IF NOT EXISTS ext_module_keys (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,7 +91,7 @@ function ensureModuleApiSchema(LocalDbAdapter $db): void {
             KEY idx_module_nonces_epoch (created_epoch)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
-    // 1.0.1: colunas HMAC em instalações já existentes.
+    // 1.6.25m: colunas HMAC em instalações já existentes.
     foreach ([
         "ALTER TABLE ext_module_keys ADD COLUMN key_hmac VARCHAR(64) NULL",
         "ALTER TABLE ext_module_keys ADD COLUMN last_auth_mode VARCHAR(10) NULL",
@@ -122,7 +146,7 @@ function moduleKeyContextRow(LocalDbAdapter $db, string $where, string $types, a
                 k.last_auth_mode,
                 i.name AS installation_name, i.url AS installation_url, i.status AS installation_status,
                 i.api_token_enc, i.mapos_login_email, i.mapos_login_pass_enc, i.mapos_root_path, i.url,
-                i.tls_inseguro, i.hmac_required,
+                i.tls_inseguro, i.hmac_required, i.last_test_status, i.last_tested_at,
                 m.id AS module_id, m.name AS module_name, m.version AS module_version,
                 d.id AS deployment_id, d.installed_version, d.status AS deployment_status,
                 d.connection_status AS deployment_connection
@@ -148,13 +172,28 @@ function moduleKeyRecordAuthMode(LocalDbAdapter $db, array $ctx, string $mode): 
         $st->bind_param('si', $mode, $keyId);
         $st->execute();
         $st->close();
+        // Prova de vida (1.8.5m): módulo da base falando com o Painel
+        // = base online, mesmo se o último teste manual falhou dias
+        // atrás. Atualiza o estado (no máximo 1x/hora por base p/
+        // não gravar a cada chamada) e o alerta some sozinho.
+        $testStatus = (string)($ctx['last_test_status'] ?? '');
+        $testedAt = strtotime((string)($ctx['last_tested_at'] ?? '')) ?: 0;
+        if (!in_array($testStatus, ['ok', 'online'], true) || $testedAt < time() - 3600) {
+            $up = $db->prepare("UPDATE ext_installations SET last_test_status = 'ok',
+                last_test_message = 'Base respondendo (uso recente de módulo)',
+                last_tested_at = CURRENT_TIMESTAMP WHERE id = ?");
+            $instId = (int)$ctx['installation_id'];
+            $up->bind_param('i', $instId);
+            $up->execute();
+            $up->close();
+        }
         if ($mode === 'legado'
             && (string)($ctx['last_auth_mode'] ?? '') !== 'legado'
             && !empty($ctx['module_id'])
             && function_exists('appendPhpModuleConsole')) {
             appendPhpModuleConsole($db, (int)$ctx['module_id'], 'WARN', 'autenticacao',
                 'Chamada sem assinatura HMAC (legado) em ' . (string)($ctx['installation_name'] ?? '')
-                . ': atualize/reimplante o módulo pelo Painel para assinar (1.0.1).',
+                . ': atualize/reimplante o módulo pelo Painel para assinar (1.6.25m).',
                 (string)($ctx['installation_name'] ?? ''));
         }
     } catch (Throwable $e) { /* registro nunca derruba a chamada */ }
@@ -207,7 +246,7 @@ function moduleHmacMultipartHash(array $fields, string $arquivoHash): string {
 }
 
 /**
- * Autenticação da API de módulos (1.0.1):
+ * Autenticação da API de módulos (1.6.25m):
  * - Assinada (X-PM-Key-Id/Timestamp/Nonce/Signature): janela de
  *   300 s, nonce único anti-replay (ext_module_nonces c/ limpeza),
  *   hash_equals; a chave NÃO viaja. Relógio fora da janela devolve
@@ -301,7 +340,7 @@ function authenticateModuleRequest(LocalDbAdapter $db, array $req): array {
 }
 
 /**
- * Gate de slug por família de rota (1.0.1): chave de um módulo não
+ * Gate de slug por família de rota (1.6.25m): chave de um módulo não
  * chama rota de outro. Compartilhadas explícitas (termômetro do
  * crediário, impressora padrão, TV p/ PDV, comunicação, mapos/*
  * leitura p/ módulos nossos). Slug vazio = despacho interno da
@@ -312,6 +351,22 @@ function moduleRouteSlugGate(string $route, string $slug): ?array {
     if ($slug === '') return null;
     // Bancada cria pedido a partir da OS (fluxo legítimo conhecido).
     if ($route === 'pedidos/criar' && $slug === 'mapos-bancada') return null;
+    // Tela de pedido alerta o entregador (mesma fila das Entregas);
+    // permissão é reconferida no backend de Entregas.
+    if ($slug === 'mapos-pedidos-trocas' && in_array($route,
+        ['entregas/alerta_enviar', 'entregas/alertas',
+         'entregas/entregadores'], true)) {
+        return null;
+    }
+    // Orçamentos (tela + botão na OS + Funções extras) usa só as
+    // rotas de orçamento do Site e as de funções extras.
+    if ($slug === 'mapos-orcamentos' && (in_array($route, [
+        'site/orcamentos', 'site/orcamentos/exportar',
+        'site/orcamentos_resumo', 'site/orcamento_criar',
+        'site/orcamento_status', 'site/orcamento_converter'], true)
+        || str_starts_with($route, 'funcoes/'))) {
+        return null;
+    }
     $familias = [
         'entregas/' => ['mapos-entregas', 'mapos-entregas-delivery', 'mapos-delivery'],
         'etiquetas/' => ['mapos-etiquetas'],
@@ -327,7 +382,15 @@ function moduleRouteSlugGate(string $route, string $slug): ?array {
         'cadastros/' => ['mapos-pedidos-trocas', 'mapos-bancada', 'mapos-pdv'],
         'bancada/' => ['mapos-bancada'],
         'tutorial/' => ['mapos-tutorial'],
-        'site/' => ['mapos-site'],
+        'site/' => ['mapos-site', 'mapos-orcamentos'],
+        'integracoes/' => ['mapos-integracoes-externas'],
+        'funcoes/' => ['mapos-orcamentos'],
+        'cliente/' => ['mapos-pagar-depois'],
+        'multifiliais/' => ['mapos-multifiliais'],
+        'precos_estoque/' => ['mapos-precos-estoque'],
+        'franquia/' => ['mapos-franquia'],
+        'rh/' => ['mapos-rh'],
+        'contratos/' => ['mapos-contratos'],
         'midia/' => ['mapos-tv-corporativa', 'mapos-pdv', 'mapos-etiquetas', 'mapos-entregas'],
     ];
     $permitidos = null;
@@ -377,7 +440,7 @@ function moduleRouteSlugGate(string $route, string $slug): ?array {
 }
 
 /**
- * Reconferência de usuário/admin no banco da base (1.0.1): a flag
+ * Reconferência de usuário/admin no banco da base (1.6.25m): a flag
  * usuario_admin do corpo não basta nas rotas sensíveis. Se o banco da
  * base responde e o usuário não é admin ativo (id 1, grupo 1 ou
  * cSistema), a flag é rebaixada no corpo/query e o handler decide
@@ -431,10 +494,54 @@ function moduleReconferirUsuarioAdmin(LocalDbAdapter $db, array $ctx,
 }
 
 /**
- * Conexões possíveis de um módulo base (MapOS) com o Core e quais estão
+ * Conexões possíveis de um ambiente/base com o Core e quais estão
  * ativas, para as flags do card da base. Não expõe segredos: só estados.
  */
 function baseModuleConnections(array $installation, array $deploymentsForInstallation = [], int $activeModuleKeys = 0): array {
+    if (function_exists('ambienteEhGenerico') && ambienteEhGenerico($installation)) {
+        $resumo = ambienteConectorResumo($installation);
+        $verificado = $resumo['status'] === 'verificado';
+        return [
+            ['id' => 'conector', 'label' => 'Arquivo integrador',
+             'description' => 'Arquivo assinado na URL do ambiente, verificado pelo Painel sem a chave trafegar',
+             'active' => $verificado,
+             'detail' => $verificado
+                 ? 'verificado em ' . ($resumo['caminho'] ?: '/painel-conector.php')
+                     . ($resumo['ultimo_contato'] !== '' ? ' · último contato ' . $resumo['ultimo_contato'] : '')
+                 : ($resumo['tem_chave'] ? 'baixe o arquivo, suba na raiz e verifique pela URL' : 'gere a chave em Ambientes'),
+             'confirmed' => $verificado],
+            ['id' => 'capacidades', 'label' => 'Capacidades',
+             'description' => 'O que o sistema informou pelo conector (painel-conector-info.json)',
+             'active' => $resumo['capacidades'] !== [],
+             'detail' => $resumo['capacidades'] !== []
+                 ? implode(', ', $resumo['capacidades']) : 'aguardando verificação',
+             'confirmed' => $verificado],
+        ];
+    }
+    if (function_exists('siteBaseEhSite') && siteBaseEhSite($installation)) {
+        $hasToken = !empty($installation['api_token_enc']);
+        $hasUrl = trim((string)($installation['url'] ?? '')) !== '';
+        $vinculada = (int)($installation['linked_installation_id'] ?? 0) > 0;
+        $lastTestOk = in_array((string)($installation['last_test_status'] ?? ''), ['ok', 'online'], true);
+        return [
+            ['id' => 'api', 'label' => 'API do site',
+             'description' => 'Pedidos, clientes, artes e empresa transitando pelo Core',
+             'active' => $hasUrl && $hasToken,
+             'detail' => !$hasUrl ? 'informe a URL do site'
+                 : ($hasToken ? 'token gerenciado pelo Painel' : 'sem token'),
+             'confirmed' => $lastTestOk],
+            ['id' => 'vinculo', 'label' => 'Vínculo com a base',
+             'description' => 'Empresa e pedidos fluem pelo Core p/ a base vinculada',
+             'active' => $vinculada,
+             'detail' => $vinculada ? 'vinculado' : 'vincule em Ambientes',
+             'confirmed' => $vinculada],
+            ['id' => 'atualizacao', 'label' => 'Atualização remota',
+             'description' => 'Nova versão do site aplicada pelo Painel, com backup',
+             'active' => $hasUrl && $hasToken,
+             'detail' => $hasUrl && $hasToken ? 'pronta (importe o ZIP novo)' : 'aguardando URL/token',
+             'confirmed' => $lastTestOk],
+        ];
+    }
     $root = trim((string)($installation['mapos_root_path'] ?? ''));
     $rootOk = $root !== '' && is_dir($root);
     $dbConfigFound = false;
@@ -697,13 +804,20 @@ function autoUpdateModuleDeployments(LocalDbAdapter $db, array $cfg, ?string $sl
         if (!$inst) continue;
         if ($onlyInstallationIds !== null && !in_array($instId, $onlyInstallationIds, true)) continue;
         $baseLabel = basePluginLabel($inst) . ' — ' . $inst['name'];
+        if (!moduleCatalogVersionIsNewer((string)$mod['version'], (string)$mod['installed_version'])
+            && version_compare(ltrim(trim((string)$mod['version']), 'vV'), (string)preg_replace('/-parcial$/i', '', ltrim(trim((string)$mod['installed_version']), 'vV')), '<')) {
+            // Base com versão maior que o catálogo: nunca "atualizar"
+            // para trás (1.8.15m).
+            $summary['details'][] = $baseLabel . ': base já está na v' . $mod['installed_version'] . ', acima do catálogo v' . $mod['version'] . ' (nada a atualizar)';
+            continue;
+        }
         if ((string)$mod['installed_version'] === (string)$mod['version']) {
             // Mesma versão mas arquivo divergente na base: reimplanta.
             $rootReal = resolveEffectiveMaposRoot((string)($inst['mapos_root_path'] ?? ''));
             $vNow = $rootReal ? verifyModuleFilesOnBase((string)$mod['slug'], $rootReal) : ['ok' => false, 'total' => 0, 'divergentes' => [], 'ausentes' => []];
             if ($vNow['total'] > 0 && $vNow['ok']) {
                 // Módulo igual não pula a central: Core novo atualiza
-                // os arquivos embutidos da base mesmo assim (1.0.1).
+                // os arquivos embutidos da base mesmo assim (1.8.0m).
                 $centralRes = installPainelConfigCentral($db, $inst);
                 foreach ((array)($centralRes['warnings'] ?? []) as $cw) {
                     $summary['warnings'][] = $baseLabel . ' (' . $cw . ')';
@@ -807,6 +921,16 @@ function deactivateModuleOnBase(LocalDbAdapter $db, array $moduleRow, array $ins
 }
 
 function reactivateModuleOnBase(LocalDbAdapter $db, array $moduleRow, array $installationRow): array {
+    // Cota de uso: reativar consome/confere como instalar (desativar
+    // não liberou; se a cota foi liberada, precisa de saldo).
+    if (function_exists('pmstoreCotaPodeInstalar')) {
+        $cotaCheck = pmstoreCotaPodeInstalar($db, (string)$moduleRow['slug'],
+            (int)$installationRow['id']);
+        if (empty($cotaCheck['ok'])) {
+            return ['ok' => false, 'blocked' => true, 'patched' => [],
+                'warnings' => [(string)($cotaCheck['erro'] ?? 'Sem cota de uso.')]];
+        }
+    }
     $res = applyModuleCodePatchesOnDisk($moduleRow, $installationRow, getMaposTablePrefix($db));
     $cfgResRe = writeModulePainelConfig($db, $installationRow, (string)$moduleRow['slug']);
     if (empty($cfgResRe['ok'])) $res['warnings'][] = (string)($cfgResRe['warning'] ?? 'Configuração do Painel não gravada na base.');
@@ -819,6 +943,10 @@ function reactivateModuleOnBase(LocalDbAdapter $db, array $moduleRow, array $ins
     $sd->bind_param('ssii', $conn, $moduleRow['version'], $moduleRow['id'], $installationRow['id']);
     $sd->execute();
     $sd->close();
+    if (function_exists('pmstoreCotaConsumir')) {
+        pmstoreCotaConsumir($db, (string)$moduleRow['slug'],
+            (int)$installationRow['id']);
+    }
     return $res;
 }
 
@@ -847,17 +975,13 @@ function pendingModuleBaseUpdates(LocalDbAdapter $db, ?string $slug): array {
     $st->close();
     // Expansão do Painel não vai para base: fora do modal pós-importação.
     $rows = array_values(array_filter($rows, static fn(array $r): bool => !moduleTargetIsPainel($r)));
-    // Mesmo com versão igual, arquivo divergente na base volta ao modal
-    // (layout velho não fica escondido atrás do "instalado vX").
-    $rows = array_values(array_filter($rows, static function (array $r): bool {
-        if ((string)$r['installed_version'] !== (string)$r['version']) return true;
-        $rootReal = resolveEffectiveMaposRoot((string)($r['inst_root_path'] ?? ''));
-        // TV v2.0.3: sem raiz localizada, volta ao modal — silêncio
-        // aqui escondia deploy não aplicado/layout velho na base.
-        if (!$rootReal) return true;
-        $v = verifyModuleFilesOnBase((string)$r['slug'], $rootReal);
-        return $v['total'] === 0 || !$v['ok'];
-    }));
+    // Controle de versão (1.8.15m, Edgar): pendente só quando o
+    // catálogo é maior que o instalado na base. Mesma versão
+    // reimportada (mesmo com arquivo divergente/raiz não localizada)
+    // não volta ao modal como atualização; a reimplantação de mesma
+    // versão acontece na própria importação (autoUpdate).
+    $rows = array_values(array_filter($rows, static fn(array $r): bool =>
+        moduleCatalogVersionIsNewer((string)$r['version'], (string)$r['installed_version'])));
     foreach ($rows as &$r) {
         $compat = evaluatePhpModuleCompatibility($r);
         $r['compatible'] = ($compat['status'] ?? '') !== 'incompatible';
@@ -878,7 +1002,7 @@ function pendingModuleBaseUpdates(LocalDbAdapter $db, ?string $slug): array {
 
 /**
  * Reavalia pendências guardadas (sessão/fila) contra a versão REAL do
- * Painel e o catálogo atual (1.0.1): pendência criada antes de
+ * Painel e o catálogo atual (1.8.1m): pendência criada antes de
  * atualizar o Core não fica "Incompatível" para sempre — ao abrir o
  * modal/aplicar, compatibilidade, detalhe, segurança e versões são
  * recalculados; item que já não é pendente sai da lista.
@@ -928,6 +1052,18 @@ function deployModuleToInstallation(LocalDbAdapter $db, array $cfg, array $mod, 
     if (financialControlEnabled($db) && ($sub['status'] ?? '') === 'suspenso') {
         appendPhpModuleConsole($db, $moduleId, 'WARN', 'instalar', 'Bloqueado por suspensão financeira.', (string)$inst['name']);
         return ['ok' => false, 'blocked' => true, 'warnings' => [$inst['name'] . ': bloqueado por suspensão financeira'], 'patched' => []];
+    }
+    // Cota de uso PM Store: 1 cota = módulo em 1 MapOS/base. Base
+    // nova sem cota disponível não instala; já instalada não consome
+    // de novo (atualizar/reimplantar é livre).
+    if (function_exists('pmstoreCotaPodeInstalar')) {
+        $cotaCheck = pmstoreCotaPodeInstalar($db, (string)$mod['slug'], $instId);
+        if (empty($cotaCheck['ok'])) {
+            appendPhpModuleConsole($db, $moduleId, 'WARN', 'cota', (string)($cotaCheck['erro'] ?? 'Sem cota de uso.'), (string)$inst['name']);
+            return ['ok' => false, 'blocked' => true, 'codigo' => 'sem_cota',
+                'warnings' => [$inst['name'] . ': ' . (string)($cotaCheck['erro'] ?? 'sem cota de uso na PM Store')],
+                'patched' => []];
+        }
     }
     $bkpUid = 'bkp_' . date('YmdHis');
     try {
@@ -1001,6 +1137,18 @@ function deployModuleToInstallation(LocalDbAdapter $db, array $cfg, array $mod, 
     $um->bind_param('i', $moduleId);
     $um->execute();
     $um->close();
+    // Instalou: consome 1 cota p/ esta base (idempotente).
+    if (function_exists('pmstoreCotaConsumir')) {
+        $cotaUso = pmstoreCotaConsumir($db, (string)$mod['slug'], $instId, $currentUser);
+        if (empty($cotaUso['ok'])) {
+            $warnings[] = $inst['name'] . ': ' . (string)($cotaUso['erro'] ?? 'cota de uso não consumida');
+        } elseif (empty($cotaUso['ja_usava']) && !empty($cotaUso['cotas_resumo'])) {
+            appendPhpModuleConsole($db, $moduleId, 'INFO', 'cota',
+                '1 cota de uso consumida nesta base ('
+                . (int)$cotaUso['cotas_resumo']['disponiveis'] . ' disponível(is)).',
+                (string)$inst['name']);
+        }
+    }
     return ['ok' => $verifyOk, 'blocked' => false, 'warnings' => $warnings, 'patched' => $patched, 'verify' => $patchRes['verify'] ?? null];
 }
 
@@ -1034,6 +1182,16 @@ function pendingModuleBaseActions(LocalDbAdapter $db, ?string $slug): array {
     $st->close();
     // Expansão do Painel não vai para base: fora do modal pós-importação.
     $installs = array_values(array_filter($installs, static fn(array $r): bool => !moduleTargetIsPainel($r)));
+    // Base sem nenhum módulo instalado (1.8.24m): o modal marca/filtra
+    // essas bases de uma vez. Deployment em qualquer módulo conta.
+    $depCountByInst = [];
+    foreach ($db->query('SELECT installation_id, COUNT(*) AS c FROM ext_module_deployments GROUP BY installation_id')->fetch_all(MYSQLI_ASSOC) as $dc) {
+        $depCountByInst[(int)$dc['installation_id']] = (int)$dc['c'];
+    }
+    foreach ($rows as &$r) $r['base_empty'] = empty($depCountByInst[(int)$r['installation_id']]);
+    unset($r);
+    foreach ($installs as &$r) $r['base_empty'] = empty($depCountByInst[(int)$r['installation_id']]);
+    unset($r);
     // Dependencias tambem pendentes na mesma base satisfazem o vinculo
     // quando aplicadas juntas (ordem de aplicacao: dependencia primeiro).
     $pendingInstallKeys = [];
@@ -1100,7 +1258,7 @@ function pmPainelHelperSource(): string {
  * na base: a próxima implantação sobrescreve. Controller de módulo só
  * delega p/ pm_painel_chamar() mantendo a assinatura painel() dele.
  *
- * Segurança (geração 1.0.1):
+ * Segurança (geração 1.6.25m):
  * - Assinatura HMAC v1 quando a config tem key_id: headers
  *   X-PM-Key-Id/Timestamp/Nonce/Signature e a chave NÃO viaja.
  *   Canônica: v1|método|rota|query ordenada|sha256(corpo)|
@@ -1249,7 +1407,7 @@ function pm_painel_url_variantes(array $cfg, string $slugEsperado = ''): array
         $hostBase = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
         if ($hostBase !== '') $hosts[] = $hostBase;
         $paths = array_unique([$path, $path . '/app', '/app', '']);
-        // https sempre; http só localhost (1.0.1: chave não viaja
+        // https sempre; http só localhost (1.6.25m: chave não viaja
         // sem criptografia p/ host público, nem em variante).
         $esquemas = ['https'];
         $local = in_array($host, ['localhost', '127.0.0.1', '::1'], true)
@@ -1566,7 +1724,7 @@ function pm_painel_chamar(?array $cfg, string $route, string $method = 'GET',
     }
     // GET (sem corpo) leva o usuário da sessão na query por padrão:
     // sem isso o backend recebia usuario_id=0 e negava até o admin
-    // (bug Faturamento/Financeiro 1.0.1). Opt-out explícito só p/
+    // (bug Faturamento/Financeiro 1.8.0m). Opt-out explícito só p/
     // rota pública/sem usuário.
     $usuarioNaQuery = $opts['usuario_na_query']
         ?? (strtoupper($method) === 'GET' || $body === null);
@@ -1647,7 +1805,7 @@ PM_HELPER_SRC;
 
 /**
  * Instala/atualiza na base o helper único + deny em application/cache
- * (1.0.1), mesmo padrão da central: backup prévio, sintaxe conferida,
+ * (1.6.25m), mesmo padrão da central: backup prévio, sintaxe conferida,
  * atualizado a cada deploy. O deny (.htaccess + index.html) só é criado
  * se ainda não existir — nunca sobrescreve o da base. A config JSON da
  * chave fica 0640 (writeModulePainelConfig).
@@ -1861,6 +2019,32 @@ PM_ENTREGADOR_INDEX;
 }
 
 function moduleApiDispatchInterno(LocalDbAdapter $db, array $cfg, array $ctx, string $route, string $method, array $body, array $query): ?array {
+    // Modulo licenciado (sem MIT): sem licenca valida neste servidor,
+    // o backend nao responde. MIT nunca trava aqui.
+    $slugLicenca = (string)($ctx['slug'] ?? $ctx['module_slug'] ?? '');
+    if ($slugLicenca !== '' && function_exists('licencaModuloValida')
+        && !licencaModuloValida($db, $slugLicenca)) {
+        $estadoLicenca = licencaModuloEstado($db, $slugLicenca);
+        return ['ok' => false, 'status' => 403,
+            'error' => $estadoLicenca['mensagem'] ?? 'Modulo aguardando ativacao da licenca.',
+            'codigo' => $estadoLicenca['codigo'] ?? 'licenca_invalida'];
+    }
+    // Cota de uso PM Store: backend só responde p/ base com cota
+    // (1 cota = 1 MapOS/base). Sem base identificada, não trava.
+    $instCota = (int)($ctx['installation_id'] ?? 0);
+    if ($slugLicenca !== '' && $instCota > 0
+            && function_exists('pmstoreCotaPodeInstalar')) {
+        $cotaCheck = pmstoreCotaPodeInstalar($db, $slugLicenca, $instCota);
+        if (empty($cotaCheck['ok'])
+                || (!empty($cotaCheck['precisa_cota']) && empty($cotaCheck['ja_usa']))) {
+            return ['ok' => false, 'status' => 403,
+                'error' => (string)($cotaCheck['erro']
+                    ?? 'Sem cota de uso p/ esta base. Compre cotas na PM Store.'),
+                'codigo' => 'sem_cota'];
+        }
+        // Deployment ativo já conferido acima; uso legado registrado
+        // na conferência. Uso comprado é consumido na instalação.
+    }
     return moduleApiEntregas($db, $cfg, $ctx, $route, $method, $body, $query)
         ?? moduleApiEtiquetas($db, $cfg, $ctx, $route, $method, $body, $query)
         ?? moduleApiCompras($db, $cfg, $ctx, $route, $method, $body, $query)
@@ -1871,8 +2055,16 @@ function moduleApiDispatchInterno(LocalDbAdapter $db, array $cfg, array $ctx, st
         ?? moduleApiTransferir($db, $cfg, $ctx, $route, $method, $body, $query)
         ?? moduleApiRelatorios($db, $cfg, $ctx, $route, $method, $body, $query)
         ?? moduleApiCrediario($db, $cfg, $ctx, $route, $method, $body, $query)
+        ?? moduleApiClientePagamentos($db, $cfg, $ctx, $route, $method, $body, $query)
         ?? moduleApiTv($db, $cfg, $ctx, $route, $method, $body, $query)
         ?? moduleApiComunicacao($db, $cfg, $ctx, $route, $method, $body, $query)
         ?? moduleApiTutorial($db, $cfg, $ctx, $route, $method, $body, $query)
-        ?? moduleApiPedidosBancada($db, $cfg, $ctx, $route, $method, $body, $query);
+        ?? moduleApiFuncoesExtras($db, $cfg, $ctx, $route, $method, $body, $query)
+        ?? moduleApiIntegracoesExternas($db, $cfg, $ctx, $route, $method, $body, $query)
+        ?? moduleApiMultifiliais($db, $cfg, $ctx, $route, $method, $body, $query)
+    ?? moduleApiPrecosEstoque($db, $cfg, $ctx, $route, $method, $body, $query)
+    ?? moduleApiFranquia($db, $cfg, $ctx, $route, $method, $body, $query)
+    ?? moduleApiRh($db, $cfg, $ctx, $route, $method, $body, $query)
+    ?? moduleApiContratos($db, $cfg, $ctx, $route, $method, $body, $query)
+    ?? moduleApiPedidosBancada($db, $cfg, $ctx, $route, $method, $body, $query);
 }

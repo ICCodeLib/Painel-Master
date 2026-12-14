@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: modulos-seguranca
  * Análise de segurança de pacotes de módulos (riscos, HTML do relatório).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -35,6 +35,11 @@ declare(strict_types=1);
  * ===================================================================== */
 
 function ensureModuleSecuritySchema(LocalDbAdapter $db): void {
+    // Uma vez por requisição (1.8.5m): era DDL a cada módulo da tela.
+    static $done = [];
+    $doneKey = spl_object_id($db);
+    if (!empty($done[$doneKey])) return;
+    $done[$doneKey] = true;
     frenteCExecDdl($db, [
         "CREATE TABLE IF NOT EXISTS ext_module_security_analyses (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,7 +75,7 @@ function moduleSecurityRiskLabel(string $risk): string {
     return ['limpo' => 'Limpo', 'baixo' => 'Baixo', 'medio' => 'Médio', 'alto' => 'Alto', 'critico' => 'Crítico'][$risk] ?? $risk;
 }
 /**
- * Confirmação de risco na instalação (1.0.1, regra do Edgar):
+ * Confirmação de risco na instalação (1.7.1m, regra do Edgar):
  * padrão é NÃO perguntar — instala direto e só registra no
  * console/auditoria. Só pergunta se o admin ligar em
  * Administração → Segurança na instalação de módulos:
@@ -272,7 +277,7 @@ function analyzeModulePackageSecurity(string $zipPath): array {
 
         $isJs = str_ends_with($lower, '.js');
         $content = $isJs ? $raw : moduleSecurityStripPhpComments($raw);
-        // Calibração (1.0.1): caminho montado só com constante da base
+        // Calibração (1.7.1m): caminho montado só com constante da base
         // + literal conhecido não é código perigoso — ex. helper único
         // do Painel (APPPATH . 'helpers/pm_painel_helper.php', padrão de
         // todos os módulos) e CSS/JS próprio da tela. Variável que
@@ -600,6 +605,11 @@ function moduleSecurityNewRisks(?array $previous, array $current): array {
  * versão instalada/anterior, quando informada.
  */
 function moduleSecurityForDisplay(LocalDbAdapter $db, string $slug, string $version, string $previousVersion = ''): array {
+    // Memo por requisição (1.8.5m): pendências + modal de cada módulo
+    // pediam a mesma análise várias vezes na mesma página.
+    static $memo = [];
+    $memoKey = spl_object_id($db) . '|' . $slug . '|' . $version . '|' . $previousVersion;
+    if (isset($memo[$memoKey])) return $memo[$memoKey];
     $current = getModuleSecurityAnalysis($db, $slug, $version);
     if ($current === null) {
         $zipPath = dirname(__DIR__) . '/storage/modules/' . preg_replace('/[^a-z0-9-]/', '-', strtolower($slug)) . '.zip';
@@ -623,7 +633,7 @@ function moduleSecurityForDisplay(LocalDbAdapter $db, string $slug, string $vers
         ? max(0, ...array_map(static fn($f) => moduleSecurityRiskRank((string)$f['risk']), $newRisks ?: [['risk' => 'limpo']]))
         : moduleSecurityRiskRank((string)$current['risk']);
     $current['requiresAck'] = $ackRank >= 3;
-    return $current;
+    return $memo[$memoKey] = $current;
 }
 
 /** Versão enxuta da segurança p/ linha do modal (sessão): só achados relevantes. */
