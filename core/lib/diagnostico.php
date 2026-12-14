@@ -5,15 +5,15 @@ declare(strict_types=1);
  * PAINEL Master — domínio: diagnostico
  * Diagnóstico: teste de velocidade (speedTest*).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
 
 
-// ---- Teste de velocidade (Core 1.0.1) ----
+// ---- Teste de velocidade (Core 1.6.22m) ----
 // Latência/download/upload entre navegador e servidor do Painel +
 // tempo de resposta de cada base. Payload descartável gerado em
 // memória/stream, com teto de tamanho — nada gravado no servidor.

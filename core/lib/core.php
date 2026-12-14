@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: core
  * Núcleo: sessão/CSRF, banco local (LocalDb*), config, schema, settings, servidor, tokens, auditoria, HTTP/JSON.
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -210,7 +210,7 @@ class LocalDbAdapter {
 }
 
 /**
- * Chave(s) da aplicação (1.0.1, endurecimento):
+ * Chave(s) da aplicação (1.6.25m, endurecimento):
  * - NUNCA derivar de caminho/constante (fallback previsível antigo foi
  *   removido): sem app_key, gera forte (random_bytes) e persiste em
  *   config.php na 1ª execução; se não der p/ persistir, erro claro.
@@ -363,7 +363,7 @@ function ensurePainelSchema(LocalDbAdapter $db): void {
         "ALTER TABLE ext_module_deployments ADD COLUMN connection_status VARCHAR(40) NOT NULL DEFAULT 'connected'",
         "ALTER TABLE ext_module_deployments ADD COLUMN compatibility_note TEXT NULL",
         "ALTER TABLE ext_backups ADD COLUMN summary_json TEXT NULL",
-        // 1.0.1: TLS inseguro só por exceção auditada da instalação
+        // 1.6.25m: TLS inseguro só por exceção auditada da instalação
         // (certificado autoassinado/expirado da base) e corte do
         // legado sem assinatura HMAC quando o admin ligar.
         "ALTER TABLE ext_installations ADD COLUMN tls_inseguro TINYINT(1) NOT NULL DEFAULT 0",
@@ -396,7 +396,7 @@ function ensurePainelSchema(LocalDbAdapter $db): void {
     } catch (Throwable $e) {
     }
     try {
-        // Telemetria anônima (1.0.1): tabela do receptor; vazia e
+        // Telemetria anônima (1.6.24m): tabela do receptor; vazia e
         // sem uso enquanto o módulo privado não estiver ativo.
         ensureTelemetrySchema($db);
     } catch (Throwable $e) {
@@ -411,13 +411,35 @@ function ensurePainelSchema(LocalDbAdapter $db): void {
     } catch (Throwable $e) {
     }
     try {
-        // Site (1.0.1): config/orçamentos/visitas do site público
+        // Base Site Pro (1.10.7m): colunas de vínculo/manifesto +
+        // dedupe da sincronização de pedidos (sob demanda também).
+        if (function_exists('ensureSiteBaseSchema')) ensureSiteBaseSchema($db);
+    } catch (Throwable $e) {
+    }
+    try {
+        // Ambientes genéricos + arquivo integrador (1.10.10m).
+        if (function_exists('ensureAmbientesSchema')) ensureAmbientesSchema($db);
+    } catch (Throwable $e) {
+    }
+    try {
+        // Ambientes genéricos + arquivo integrador (1.10.10m).
+        if (function_exists('ensureAmbientesSchema')) ensureAmbientesSchema($db);
+    } catch (Throwable $e) {
+    }
+    try {
+        // Site (1.7.2m): config/orçamentos/visitas do site público
         // (também criadas sob demanda nas próprias funções).
         if (function_exists('ensureSiteSchema')) ensureSiteSchema($db);
     } catch (Throwable $e) {
     }
     try {
-        // 1.0.1: recifra credenciais das bases p/ o formato v2/kid
+        // Integrações Externas: estado/pareamento/OAuth (sob demanda
+        // também nas próprias funções).
+        if (function_exists('ensureIntegracoesExternasSchema')) ensureIntegracoesExternasSchema($db);
+    } catch (Throwable $e) {
+    }
+    try {
+        // 1.6.25m: recifra credenciais das bases p/ o formato v2/kid
         // atual (idempotente; só roda quando o kid muda).
         $cfgAtual = painelCfgAtual();
         if ($cfgAtual) appKeyRotateCredentials($db, $cfgAtual);
@@ -427,12 +449,20 @@ function ensurePainelSchema(LocalDbAdapter $db): void {
 }
 
 function getSetting(LocalDbAdapter $db, string $key, string $default = ''): string {
+    // Cache por requisição (1.8.5m): telas como Módulos liam a mesma
+    // configuração dezenas de vezes (uma consulta por módulo/card).
+    $cacheKey = spl_object_id($db) . '|' . $key;
+    if (isset($GLOBALS['pm_settings_cache']) && array_key_exists($cacheKey, $GLOBALS['pm_settings_cache'])) {
+        return $GLOBALS['pm_settings_cache'][$cacheKey] ?? $default;
+    }
     $stmt = $db->prepare('SELECT setting_value FROM ext_settings WHERE setting_key = ? LIMIT 1');
     $stmt->bind_param('s', $key);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    return $row ? (string)$row['setting_value'] : $default;
+    $value = $row ? (string)$row['setting_value'] : null;
+    $GLOBALS['pm_settings_cache'][$cacheKey] = $value;
+    return $value ?? $default;
 }
 
 function setSetting(LocalDbAdapter $db, string $key, string $value): void {
@@ -444,10 +474,11 @@ function setSetting(LocalDbAdapter $db, string $key, string $value): void {
     $stmt->bind_param('ss', $key, $value);
     $stmt->execute();
     $stmt->close();
+    $GLOBALS['pm_settings_cache'][spl_object_id($db) . '|' . $key] = $value;
 }
 
 /**
- * ID único desta instalação do Painel (1.0.1): gerado uma vez,
+ * ID único desta instalação do Painel (1.7.3m): gerado uma vez,
  * guardado nas configurações e estável entre atualizações. Serve
  * p/ suporte e p/ identificar o Painel nas rotas do app Windows e
  * na telemetria (só com consentimento) — é um UUID aleatório, sem
@@ -485,7 +516,7 @@ function painelIdRegenerar(LocalDbAdapter $db, array $actor): string {
 }
 
 /**
- * Versão REAL instalada do Painel (1.0.1): após atualizar o Core, o
+ * Versão REAL instalada do Painel (1.8.1m): após atualizar o Core, o
  * OPcache pode servir a constante antiga por um tempo e a pendência
  * guardada na sessão dizia "requer v1.7.7 (atual: v1.7.5)" mesmo com
  * Painel novo. version.txt é lido na hora (sem cache) e vale a maior
@@ -563,7 +594,7 @@ function collectServerInfo(array $cfg, string $tablePrefix): array {
 }
 
 /**
- * Formato cifrado v2 (1.0.1): "v2.<kid>.<base64url(iv|tag|cipher)>",
+ * Formato cifrado v2 (1.6.25m): "v2.<kid>.<base64url(iv|tag|cipher)>",
  * AES-256-GCM com AAD "pm1|v2|<kid>|<contexto>". O formato antigo
  * (v1: base64 puro, sem versão/AAD) continua decifrando com qualquer
  * chave do anel — dado existente nunca se perde na troca de formato.
@@ -807,7 +838,7 @@ function validateSafeUrl(string $url): array {
 }
 
 /**
- * TLS Painel→base (1.0.1): verificar certificado é o padrão em
+ * TLS Painel→base (1.6.25m): verificar certificado é o padrão em
  * TODA chamada; só a exceção auditada da instalação
  * (ext_installations.tls_inseguro=1, p/ certificado autoassinado/
  * expirado) desliga — e mesmo assim registrada em log.

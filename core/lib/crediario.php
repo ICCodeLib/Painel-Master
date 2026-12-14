@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: crediario
  * Crediário do Cliente (limite, termômetro, movimentos, API).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -92,6 +92,10 @@ function crediarioConfigPadrao(): array {
         'prazo_padrao_dias' => 30,
         'baixar_lancamento_recebimento' => true,
         'juros_mes_pct' => 1, 'multa_pct' => 2, 'pix_chave' => '',
+        // Pagamentos na área do cliente (mine): ligado por padrão;
+        // desligado, cliente/pendencias e enviar recusam (fila da
+        // equipe continua) — gate em lib/cliente-pagamentos.php.
+        'area_cliente_ativa' => true,
         'themeMode' => 'auto',
     ];
 }
@@ -118,6 +122,7 @@ function crediarioConfig(LocalDbAdapter $db, array $inst): array {
     $config['juros_mes_pct'] = max(0, min(30, (float)str_replace(',', '.', (string)($config['juros_mes_pct'] ?? 1))));
     $config['multa_pct'] = max(0, min(30, (float)str_replace(',', '.', (string)($config['multa_pct'] ?? 2))));
     $config['pix_chave'] = mb_substr(trim((string)($config['pix_chave'] ?? '')), 0, 140);
+    $config['area_cliente_ativa'] = !empty($config['area_cliente_ativa']);
     // Tema segue a base (themeMode antigo salvo é ignorado).
     $config['themeMode'] = 'auto';
     return $config;
@@ -215,7 +220,7 @@ function crediarioSaldoCentavos(mysqli|PmBaseDb $conn, string $p, int $clienteId
 }
 
 /**
- * Dois saldos SEPARADOS (regra do Edgar, troca simples 1.0.1):
+ * Dois saldos SEPARADOS (regra do Edgar, troca simples 1.6.19m):
  * - limite (pagar depois): uso/pagamento/ajuste consomem e liberam o
  *   limite; é a dívida do cliente;
  * - saldo de troca: credito_troca entra e uso_saldo sai, sem tocar

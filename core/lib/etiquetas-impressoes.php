@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: etiquetas-impressoes
  * Etiquetas e Gerenciador de Impressões (modelos, layouts, API).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -213,7 +213,7 @@ function ensureEtiquetasSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_'): 
       PRIMARY KEY (`id`), UNIQUE KEY `uq_etq_chave_padrao` (`chave_padrao`),
       KEY `idx_etq_situacao` (`situacao`,`padrao`))
       ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    // Editor visual de etiqueta (Core 1.0.1): layout arrastável do
+    // Editor visual de etiqueta (Core 1.6.17m): layout arrastável do
     // modelo (elementos em % da etiqueta). Base antiga ganha a coluna
     // sem perder modelos; layout vazio = layout padrão gerado na leitura.
     $colsEtq = [];
@@ -424,7 +424,7 @@ function etiquetasConfig(LocalDbAdapter $db, array $inst, array $ctx): array {
         preg_replace('/[^a-z0-9_,]/', '', strtolower((string)$padrao['os_automatica_ordem'])), 0, 120)
         ?: 'termica,etiqueta_os,a4';
     $padrao['log_retencao_dias'] = max(7, min(3650, (int)$padrao['log_retencao_dias']));
-    // Impressora padrão (QR/impressão 1.0.1): tipo que filtra os botões
+    // Impressora padrão (QR/impressão 1.6.9m): tipo que filtra os botões
     // só-ícone (só aparece o que sai naquela impressora) + lista
     // selecionável no modal de etiqueta ("Nome|tipo" por linha; tipo
     // a4|termica|etiqueta|codigo_barras). O navegador não enumera nem
@@ -468,7 +468,7 @@ function etiquetasEanValido(string $codigo): bool {
 }
 
 /**
- * Layout visual da etiqueta (Core 1.0.1, editor arrastável):
+ * Layout visual da etiqueta (Core 1.6.17m, editor arrastável):
  * modelo.layout = {versao:1, elementos:[{id, tipo:'campo'|'codigo'|
  * 'imagem'|'texto', campo?, texto?, src?, x, y, largura, altura
  * (percentuais 0–100 da etiqueta), alinhamento:'left'|'center'|'right',
@@ -1509,7 +1509,7 @@ function moduleApiEtiquetas(LocalDbAdapter $db, array $cfg, array $ctx, string $
             'botoes' => $botoesContexto([$situacao])]];
     }
     case 'etiquetas/qr': {
-        // Botão QR da barra de pesquisa (1.0.1): resolve o conteúdo
+        // Botão QR da barra de pesquisa (1.6.9m): resolve o conteúdo
         // lido (câmera/leitor/digitado) p/ a rota que abre o registro
         // na base — OS direto na visualização, pedido na lista aberta,
         // lote no detalhe do balanço. Valida formato e base aqui; quem

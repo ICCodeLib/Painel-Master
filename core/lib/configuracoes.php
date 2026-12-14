@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: configuracoes
  * Configurações centrais de módulos (schema, central na base, permissões, ajuda, controller/view/JS gerados).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -122,7 +122,11 @@ function moduleConfigSchemaNormalize(array $manifest): array {
         if ($key === 'themeMode'
                 && trim((string)($manifest['slug'] ?? '')) !== 'mapos-pdv') continue;
         $type = strtolower(trim((string)($item['type'] ?? 'text')));
-        if (!in_array($type, ['text', 'number', 'boolean', 'select', 'textarea'], true)) continue;
+        // Segredo (chave de API etc.): cifrado ao salvar, mascarado
+        // em toda leitura/tela, auditoria sem o valor. 'password' é
+        // alias aceito do manifesto.
+        if ($type === 'password') $type = 'secret';
+        if (!in_array($type, ['text', 'number', 'boolean', 'select', 'textarea', 'secret'], true)) continue;
         $seen[$key] = true;
         $options = [];
         $rawOptions = $item['options'] ?? ($item['opcoes'] ?? []);
@@ -147,6 +151,7 @@ function moduleConfigSchemaNormalize(array $manifest): array {
             'help' => trim((string)($item['help'] ?? ($item['ajuda'] ?? ($item['description'] ?? '')))),
             'defaultValue' => $item['defaultValue'] ?? ($item['default'] ?? ($item['padrao'] ?? null)),
             'options' => $options,
+            'secret' => $type === 'secret',
         ];
         foreach (['min', 'max', 'step'] as $numKey) {
             if (isset($item[$numKey]) && is_numeric($item[$numKey])) {
@@ -556,13 +561,15 @@ function moduleConfigCoerceValue(array $field, $value): array {
                 return [true, trim((string)$value), ''];
             }
             return [false, null, $label . ': escolha uma das opções da lista.'];
+        case 'secret':
         case 'textarea':
         case 'text':
         default:
             if ($value === null) $value = '';
             if (!is_scalar($value)) return [false, null, $label . ': texto inválido.'];
             $text = trim((string)$value);
-            $limit = ($field['type'] ?? '') === 'textarea' ? 10000 : 2000;
+            $limit = ($field['type'] ?? '') === 'textarea' ? 10000
+                : (($field['type'] ?? '') === 'secret' ? 500 : 2000);
             if (mb_strlen($text) > $limit) {
                 return [false, null, $label . ': texto muito longo (máx. ' . $limit . ' caracteres).'];
             }
@@ -572,6 +579,8 @@ function moduleConfigCoerceValue(array $field, $value): array {
 
 /** Valor padrão do campo já convertido (null se o padrão for inválido). */
 function moduleConfigDefaultValue(array $field) {
+    // Segredo nunca tem padrão do manifesto (chave não mora no código).
+    if (($field['type'] ?? '') === 'secret') return '';
     if (($field['defaultValue'] ?? null) === null) {
         return match ((string)($field['type'] ?? 'text')) {
             'boolean' => false,
@@ -622,11 +631,14 @@ function moduleConfigLegacyMap(): array {
               // central nunca chegava ao app_pdv_config do backend.
               'consumidor_final_cliente_id',
               // Tecla de chamada do caixa (PDV v1.5.0).
-              'chamada_tecla'] as $k) {
+              'chamada_tecla',
+              // Caixa automático + malote (1.8.6m).
+              'caixa_numero_padrao', 'caixa_nome_padrao',
+              'malote_obrigatorio'] as $k) {
         $pdv[$k] = 'tabela:pdv_config:' . $k;
     }
     return [
-        'mapos-pdv' => $pdv,
+        'mapos-pdv' => $pdv + ['caixaNomePadrao' => 'tabela:pdv_config:caixa_nome_padrao'],
         'mapos-equipamentos' => [
             'garantia_meses' => 'tabela:equipamentos_config:garantia_meses',
             'garantiaMesesPadrao' => 'tabela:equipamentos_config:garantia_meses',
@@ -873,6 +885,18 @@ function moduleConfigEffective(LocalDbAdapter $db, array $installation, array $m
     $values = [];
     foreach ($schema as &$field) {
         $key = $field['key'];
+        // Segredo: leitura devolve só a máscara (configurado ou
+        // vazio) — o valor cifrado nunca sai daqui p/ tela/API do
+        // módulo. Quem precisa do claro usa moduleConfigSecretValue
+        // no servidor do Painel.
+        if (($field['type'] ?? '') === 'secret') {
+            $gravado = $stored[$key] ?? '';
+            $value = is_string($gravado) && $gravado !== ''
+                ? moduleConfigSecretMask() : '';
+            $field['value'] = $value;
+            $values[$key] = $value;
+            continue;
+        }
         $value = moduleConfigDefaultValue($field);
         foreach ([$stored, $legacy] as $source) {
             if (array_key_exists($key, $source)) {
@@ -890,6 +914,28 @@ function moduleConfigEffective(LocalDbAdapter $db, array $installation, array $m
     // a configuração própria dele.
     if ($slug !== 'mapos-pdv') $values['themeMode'] = 'auto';
     return [$schema, $values];
+}
+
+
+/** Máscara devolvida no lugar de um segredo configurado. */
+function moduleConfigSecretMask(): string { return '••••••••'; }
+
+/**
+ * Valor claro de um segredo da central — SÓ no servidor do Painel
+ * (ex.: chamar a IA). Guardado cifrado com a app_key (contexto
+ * config:<slug>:<chave>); valor fora do formato cifrado ou que não
+ * decifra volta vazio (nunca trata texto puro gravado como chave).
+ */
+function moduleConfigSecretValue(LocalDbAdapter $db, array $cfg,
+        int $installationId, string $slug, string $key): string {
+    try {
+        $stored = moduleConfigStoredValues($db, $installationId, $slug);
+        $raw = $stored[$key] ?? '';
+        if (!is_string($raw) || !str_starts_with($raw, 'v2.')) return '';
+        return decryptTokenCfg($raw, $cfg, 'config:' . $slug . ':' . $key);
+    } catch (Throwable $e) {
+        return '';
+    }
 }
 
 /** Linha do módulo no catálogo pelo slug (null se não existir). */
@@ -1095,6 +1141,9 @@ function moduleApiConfig(LocalDbAdapter $db, array $cfg, array $ctx, string $rou
             'relatorios' => relatoriosCentralizadosEstado($db, $installation, $slug, $values),
             // Ajuda embutida (botão "?") do manifesto do módulo.
             'ajuda' => moduleAjudaNormalizar($moduleRow),
+            // Wiki do módulo (manual completo, 1.8.26m).
+            'wiki' => function_exists('wikiModuloPayload')
+                ? wikiModuloPayload($moduleRow, function_exists('pm_painel_url_base') ? pm_painel_url_base($cfg) : '') : [],
         ]];
     }
 
@@ -1122,7 +1171,7 @@ function moduleApiConfig(LocalDbAdapter $db, array $cfg, array $ctx, string $rou
         $st->close();
         $modules = [];
         // Configurações financeiras fora da central (regra do Edgar,
-        // 1.0.1): com o Faturamento ativo na base, a seção
+        // 1.6.19m): com o Faturamento ativo na base, a seção
         // Financeiro sai da central e vive na tela própria
         // Extras -> Financeiro (faturamento/financeiro_config),
         // mesmos valores/auditoria. Sem o Faturamento, a central
@@ -1150,6 +1199,10 @@ function moduleApiConfig(LocalDbAdapter $db, array $cfg, array $ctx, string $rou
                 'connection_status' => (string)($row['deployment_connection'] ?? ''),
                 'has_config' => $schema !== [],
                 'ajuda' => moduleAjudaNormalizar($row),
+                // Wiki do módulo nas configurações dele (1.8.26m):
+                // seção Wiki no grupo do módulo, na central.
+                'wiki' => function_exists('wikiModuloPayload')
+                    ? wikiModuloPayload($row, function_exists('pm_painel_url_base') ? pm_painel_url_base($cfg) : '') : [],
                 // Ações/prévias declaradas no manifesto (instalador,
                 // token, cadastro, bobina): a central renderiza na
                 // seção declarada; itens dinâmicos resolvidos aqui.
@@ -1226,6 +1279,13 @@ function moduleApiConfig(LocalDbAdapter $db, array $cfg, array $ctx, string $rou
             $errors[$key] = $error;
             continue;
         }
+        // Segredo: campo vazio ou a própria máscara = manter o
+        // gravado (a tela nunca recebe o valor p/ reenviar).
+        // "REMOVER" apaga. Valor novo é cifrado na gravação.
+        if (($byKey[$key]['type'] ?? '') === 'secret'
+                && ($coerced === '' || $coerced === moduleConfigSecretMask())) {
+            continue;
+        }
         $clean[$key] = $coerced;
     }
     // PDV: formas de pagamento ativas são booleanos forma_* na
@@ -1253,7 +1313,20 @@ function moduleApiConfig(LocalDbAdapter $db, array $cfg, array $ctx, string $rou
     $updatedBy = $usuarioNome !== '' ? $usuarioNome : ($usuarioId ? 'usuario #' . $usuarioId : 'admin da base');
     $changed = [];
     foreach ($clean as $key => $value) {
-        $valueJson = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $ehSegredo = ($byKey[$key]['type'] ?? '') === 'secret';
+        if ($ehSegredo && $value === 'REMOVER') $value = '';
+        // Segredo grava cifrado (app_key); auditoria/resposta só
+        // registram configurado/removido, nunca valor nem cifrado.
+        $gravado = $value;
+        if ($ehSegredo && $value !== '') {
+            $gravado = encryptTokenCfg((string)$value, $cfg,
+                'config:' . $targetSlug . ':' . $key);
+            if ($gravado === '') {
+                return [500, ['code' => 'INTERNAL', 'message' =>
+                    'Não foi possível cifrar o segredo (app_key do Painel). Nada foi salvo nesta chave.']];
+            }
+        }
+        $valueJson = json_encode($gravado, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($db->driver === 'sqlite') {
             $st = $db->prepare(
                 'INSERT INTO ext_module_config_values (installation_id, module_slug, config_key, value_json, updated_by, updated_at)
@@ -1272,9 +1345,15 @@ function moduleApiConfig(LocalDbAdapter $db, array $cfg, array $ctx, string $rou
         $st->execute();
         $st->close();
         $old = $oldValues[$key] ?? null;
-        if ($old !== $value) {
+        $mudou = $ehSegredo ? true : $old !== $value;
+        if ($mudou) {
             $changed[] = $key;
-            $oldJson = json_encode($old, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $oldJson = $ehSegredo
+                ? json_encode($old === moduleConfigSecretMask() ? '[configurado]' : '[vazio]')
+                : json_encode($old, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if ($ehSegredo) {
+                $valueJson = json_encode($value === '' ? '[removido]' : '[configurado]');
+            }
             $st = $db->prepare(
                 'INSERT INTO ext_module_config_audit
                  (installation_id, module_slug, config_key, old_value_json, new_value_json, usuario_id, usuario_nome)
@@ -1321,7 +1400,10 @@ function moduleApiConfig(LocalDbAdapter $db, array $cfg, array $ctx, string $rou
             // Sincronização acessória: tvConfig lê os dois lados.
         }
     }
-    $warnings = moduleConfigSyncLegacy($db, $installation, $targetSlug, $clean);
+    // Segredo nunca sincroniza p/ legado/base.
+    $cleanSemSegredo = array_filter($clean,
+        fn($k) => ($byKey[$k]['type'] ?? '') !== 'secret', ARRAY_FILTER_USE_KEY);
+    $warnings = moduleConfigSyncLegacy($db, $installation, $targetSlug, $cleanSemSegredo);
     [$schemaNow, $valuesNow] = moduleConfigEffective($db, $installation, $moduleRow);
     $schemaNow = moduleConfigSchemaResolverOpcoes($db, $cfg, $installation, $moduleRow, $schemaNow, $valuesNow);
     return [200, [
@@ -2022,6 +2104,10 @@ $campoHtml = function (array $campo, string $slugModulo = '') use ($usaNativo, $
                 'selected' => is_scalar($valor) ? (string)$valor : null, 'help' => null]),
             'textarea' => (string)component('textarea', ['name' => $nome, 'id' => $idCampo, 'label' => $rotulo,
                 'value' => is_scalar($valor) ? (string)$valor : '', 'rows' => 5, 'help' => null]),
+            'secret' => (string)component('input', ['name' => $nome, 'id' => $idCampo, 'label' => $rotulo,
+                'type' => 'password', 'value' => '', 'help' => null,
+                'attrs' => ['autocomplete' => 'new-password',
+                    'placeholder' => $valor !== '' ? 'Configurado — deixe vazio p/ manter' : 'Cole a chave aqui']]),
             'number' => (string)component('input', ['name' => $nome, 'id' => $idCampo, 'label' => $rotulo,
                 'type' => 'number', 'value' => is_scalar($valor) ? (string)$valor : '', 'help' => null,
                 'attrs' => array_filter([
@@ -2056,6 +2142,12 @@ $campoHtml = function (array $campo, string $slugModulo = '') use ($usaNativo, $
         $html .= '<label for="' . $h($idCampo) . '">' . $h($rotulo) . '</label>'
             . '<textarea id="' . $h($idCampo) . '" name="' . $h($nome) . '" rows="5">'
             . $h(is_scalar($valor) ? $valor : '') . '</textarea>';
+    } elseif ($tipo === 'secret') {
+        // Segredo nunca volta p/ a tela: campo sempre vazio.
+        $html .= '<label for="' . $h($idCampo) . '">' . $h($rotulo) . '</label>'
+            . '<input type="password" id="' . $h($idCampo) . '" name="' . $h($nome) . '"'
+            . ' value="" autocomplete="new-password" placeholder="'
+            . ($valor !== '' ? 'Configurado — deixe vazio p/ manter' : 'Cole a chave aqui') . '">';
     } elseif ($tipo === 'number') {
         $html .= '<label for="' . $h($idCampo) . '">' . $h($rotulo) . '</label>'
             . '<input type="number" id="' . $h($idCampo) . '" name="' . $h($nome) . '"'
@@ -2138,7 +2230,7 @@ $campoHtml = function (array $campo, string $slugModulo = '') use ($usaNativo, $
 #pm-config-app .pm-campo{display:flex;flex-direction:column;gap:.375rem}
 #pm-config-app .pm-campo label{font-size:1rem;font-weight:500;line-height:1.5}
 #pm-config-app .pm-ajuda{color:var(--pm-muted);font-size:.875rem;line-height:1.43;margin:0}
-#pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=number],
+#pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=password],#pm-config-app .pm-campo input[type=number],
 #pm-config-app .pm-campo select,#pm-config-app .pm-campo textarea{
   width:100%;padding:.5rem .75rem;border:1px solid var(--pm-input-border);border-radius:.25rem;
   background:var(--pm-input-bg);color:var(--pm-text);font:inherit;font-size:1rem;line-height:1.5}
@@ -2221,7 +2313,7 @@ $campoHtml = function (array $campo, string $slugModulo = '') use ($usaNativo, $
   #pm-config-app .pm-grupo-corpo{padding:.625rem .75rem .75rem}
   #pm-config-app .pm-secao-corpo{padding:.75rem}
   #pm-config-app .pm-btn{height:2.75rem}
-  #pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=number],
+  #pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=password],#pm-config-app .pm-campo input[type=number],
   #pm-config-app .pm-campo select{min-height:2.75rem}
 }
 /*__PM_AJUDA_CSS__*/
@@ -2274,7 +2366,7 @@ $campoHtml = function (array $campo, string $slugModulo = '') use ($usaNativo, $
 #pm-config-app .pm-campo label,#pm-config-app .pm-acao-campo{display:block!important;font-size:1rem!important;font-weight:500!important;line-height:1.5!important;margin:0!important;padding:0!important;color:var(--pm-text)!important}
 #pm-config-app .pm-acao-campo{font-size:.875rem!important;font-weight:600!important}
 #pm-config-app .pm-ajuda{font-size:.875rem!important;line-height:1.43!important;margin:0!important;padding:0!important}
-#pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=number],#pm-config-app .pm-campo select,#pm-config-app .pm-campo textarea,#pm-config-app .pm-busca-input,#pm-config-app .pm-acao-campo input,#pm-config-app .pm-acao-campo select{display:block!important;width:100%!important;min-height:2.5rem!important;padding:.5rem .75rem!important;margin:0!important;border:1px solid var(--pm-input-border)!important;border-radius:.375rem!important;background:var(--pm-input-bg)!important;color:var(--pm-text)!important;font:inherit!important;font-size:1rem!important;line-height:1.5!important;appearance:auto!important;box-sizing:border-box!important}
+#pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=password],#pm-config-app .pm-campo input[type=number],#pm-config-app .pm-campo select,#pm-config-app .pm-campo textarea,#pm-config-app .pm-busca-input,#pm-config-app .pm-acao-campo input,#pm-config-app .pm-acao-campo select{display:block!important;width:100%!important;min-height:2.5rem!important;padding:.5rem .75rem!important;margin:0!important;border:1px solid var(--pm-input-border)!important;border-radius:.375rem!important;background:var(--pm-input-bg)!important;color:var(--pm-text)!important;font:inherit!important;font-size:1rem!important;line-height:1.5!important;appearance:auto!important;box-sizing:border-box!important}
 #pm-config-app .pm-acao-campo input,#pm-config-app .pm-acao-campo select{font-size:.875rem!important;font-weight:400!important}
 #pm-config-app .pm-switch{display:inline-flex!important;align-items:center!important;gap:.625rem!important;cursor:pointer!important;margin:0!important;padding:0!important}
 #pm-config-app .pm-switch input[type=checkbox]{appearance:none!important;-webkit-appearance:none!important;width:2.5rem!important;height:1.5rem!important;flex:0 0 auto!important;padding:0!important;margin:0!important;border:0!important;border-radius:999px!important;background:var(--pm-input-border)!important;position:relative!important;cursor:pointer!important}
@@ -2314,6 +2406,16 @@ $campoHtml = function (array $campo, string $slugModulo = '') use ($usaNativo, $
 #pm-config-app .pm-acao-campos{display:grid!important;gap:1rem!important;margin:0!important;padding:0!important}
 @media (min-width:640px){#pm-config-app .pm-acao-campos{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))!important}}
 #pm-config-app .pm-acao-check{display:flex!important;flex-direction:row!important;align-items:center!important;gap:.5rem!important}
+#pm-config-app .pm-wiki-corpo{font-size:.875rem!important;line-height:1.5!important}
+#pm-config-app .pm-wiki-resumo{margin:0 0 .5rem!important}
+#pm-config-app .pm-wiki-h{font-size:.9375rem!important;font-weight:700!important;margin:1rem 0 .375rem!important}
+#pm-config-app .pm-wiki-caso{font-weight:600!important;margin:.625rem 0 .25rem!important}
+#pm-config-app .pm-wiki-lista{margin:0 0 .5rem!important;padding:0 0 0 1.25rem!important}
+#pm-config-app .pm-wiki-lista li{margin:0 0 .375rem!important;overflow-wrap:anywhere!important}
+#pm-config-app .pm-wiki-galeria{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))!important;gap:.75rem!important;margin:.75rem 0!important}
+#pm-config-app .pm-wiki-figura{margin:0!important;padding:0!important}
+#pm-config-app .pm-wiki-figura img{display:block!important;max-width:100%!important;height:auto!important;border:1px solid var(--pm-border)!important;border-radius:.625rem!important}
+#pm-config-app .pm-wiki-figura figcaption{color:var(--pm-muted)!important;font-size:.75rem!important;margin:.375rem 0 0!important}
 #pm-config-app .pm-previa{display:block!important;border-top:1px solid var(--pm-border)!important;margin:1.25rem 0 0!important;padding:1rem 0 0!important}
 #pm-config-app .pm-rodape{font-size:.8125rem!important;text-align:center!important;margin:0!important;padding:0!important}
 #pm-config-app .mt-1{margin-top:.25rem!important}#pm-config-app .mt-4{margin-top:1rem!important}#pm-config-app .mb-4{margin-bottom:1rem!important}
@@ -2324,7 +2426,7 @@ $campoHtml = function (array $campo, string $slugModulo = '') use ($usaNativo, $
   #pm-config-app .pm-grupo-corpo{padding:.625rem .75rem .75rem!important}
   #pm-config-app .pm-secao-corpo{padding:.75rem!important}
   #pm-config-app .pm-btn{height:2.75rem!important}
-  #pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=number],#pm-config-app .pm-campo select{min-height:2.75rem!important}
+  #pm-config-app .pm-campo input[type=text],#pm-config-app .pm-campo input[type=password],#pm-config-app .pm-campo input[type=number],#pm-config-app .pm-campo select{min-height:2.75rem!important}
 }
 </style>
 <?php
@@ -2383,6 +2485,57 @@ $alvoRolagem = $moduloPedido !== '' ? 'pm-mod-' . $moduloPedido
           <?= $botaoAjuda(is_array($modulo['ajuda'] ?? null) ? $modulo['ajuda'] : [], 'Ajuda — como funciona este módulo') ?>
         </summary>
         <div class="pm-grupo-corpo">
+        <?php $pmWikiMod = is_array($modulo['wiki'] ?? null) ? $modulo['wiki'] : []; ?>
+        <?php if ($pmWikiMod): ?>
+          <details class="pm-secao pm-wiki" data-pm-secao
+                   data-pm-busca-texto="<?= $h('Wiki manual ' . ($modulo['name'] ?? '') . ' ' . (string)($pmWikiMod['resumo'] ?? '')) ?>">
+            <summary class="pm-secao-cabecalho"><span>📖 Wiki — como funciona</span></summary>
+            <div class="pm-secao-corpo pm-wiki-corpo">
+              <?php if (!empty($pmWikiMod['resumo'])): ?><p class="pm-wiki-resumo"><?= $h($pmWikiMod['resumo']) ?></p><?php endif; ?>
+              <?php if (!empty($pmWikiMod['onde'])): ?><p class="pm-meta"><strong>Onde fica:</strong> <?= $h($pmWikiMod['onde']) ?></p><?php endif; ?>
+              <?php $pmWikiImgs = !empty($pmWikiMod['imagens']) && is_array($pmWikiMod['imagens']) ? $pmWikiMod['imagens'] : (!empty($pmWikiMod['imagem_url']) ? [['url' => $pmWikiMod['imagem_url'], 'legenda' => $pmWikiMod['imagem_legenda'] ?? '']] : []); ?>
+              <?php if ($pmWikiImgs): ?>
+                <div class="pm-wiki-galeria">
+                  <?php foreach ($pmWikiImgs as $pmWikiImg): ?>
+                    <figure class="pm-wiki-figura">
+                      <img src="<?= $h($pmWikiImg['url'] ?? '') ?>" alt="<?= $h($pmWikiImg['legenda'] ?? 'Tela do módulo') ?>" loading="lazy">
+                      <figcaption><?= $h($pmWikiImg['legenda'] ?? '') ?> (modo escuro, marcações no que importa)</figcaption>
+                    </figure>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
+              <?php if (!empty($pmWikiMod['recursos'])): ?>
+                <h3 class="pm-wiki-h">Recursos</h3>
+                <ul class="pm-wiki-lista">
+                  <?php foreach ((array)$pmWikiMod['recursos'] as $pmRec): ?>
+                    <li><strong><?= $h($pmRec['titulo'] ?? '') ?>.</strong> <?= $h($pmRec['texto'] ?? '') ?></li>
+                  <?php endforeach; ?>
+                </ul>
+              <?php endif; ?>
+              <?php if (!empty($pmWikiMod['casos'])): ?>
+                <h3 class="pm-wiki-h">Casos de uso</h3>
+                <?php foreach ((array)$pmWikiMod['casos'] as $pmCaso): ?>
+                  <p class="pm-wiki-caso"><?= $h($pmCaso['titulo'] ?? '') ?></p>
+                  <ol class="pm-wiki-lista">
+                    <?php foreach ((array)($pmCaso['passos'] ?? []) as $pmPasso): ?><li><?= $h((string)$pmPasso) ?></li><?php endforeach; ?>
+                  </ol>
+                <?php endforeach; ?>
+              <?php endif; ?>
+              <?php if (!empty($pmWikiMod['configuracoes'])): ?>
+                <h3 class="pm-wiki-h">Configurações e permissões</h3>
+                <ul class="pm-wiki-lista">
+                  <?php foreach ((array)$pmWikiMod['configuracoes'] as $pmCfg): ?><li><?= $h((string)$pmCfg) ?></li><?php endforeach; ?>
+                </ul>
+              <?php endif; ?>
+              <?php if (!empty($pmWikiMod['atencao'])): ?>
+                <h3 class="pm-wiki-h">Atenção</h3>
+                <ul class="pm-wiki-lista">
+                  <?php foreach ((array)$pmWikiMod['atencao'] as $pmAt): ?><li><?= $h((string)$pmAt) ?></li><?php endforeach; ?>
+                </ul>
+              <?php endif; ?>
+            </div>
+          </details>
+        <?php endif; ?>
         <?php if (!$secoes): ?>
           <p class="pm-meta text-caption text-muted">Sem configurações.</p>
         <?php endif; ?>
@@ -3289,7 +3442,7 @@ PM_CENTRAL_JS;
 
 /**
  * Reaplica o menu Extras de TODOS os módulos ativos da base
- * (regra do Edgar, 1.0.1: uma tela = item direto; várias telas =
+ * (regra do Edgar, 1.6.25m: uma tela = item direto; várias telas =
  * submenu, um subitem por tela, sem duplicado — limpa o grupo
  * antigo de módulo de uma tela só, com backup). Roda junto da central —
  * ou seja, a cada deploy/atualização/reativação — para atualizar
@@ -3350,7 +3503,7 @@ function reapplyExtrasModuleSubmenus(LocalDbAdapter $db, array $installation, st
 
 /**
  * Subitens do item Configurações no Extras (regra do Edgar,
- * 1.0.1): UM subitem por módulo com configuração (configSchema
+ * 1.6.25m): UM subitem por módulo com configuração (configSchema
  * ou centralActions — inclui Relógio e Gerenciador de Impressões,
  * que não têm item próprio no Extras) apontando p/ a central já
  * aberta naquele módulo (?modulo=<slug>), mais o ÚNICO lugar de
@@ -3567,7 +3720,7 @@ function installPainelConfigCentral(LocalDbAdapter $db, array $installation, str
     if (is_file($menuFileAntes) && (string)@file_get_contents($menuFileAntes) !== $menuAntesReapply) {
         $patched[] = 'application/views/tema/menu.php (Extras: menu consistente por módulo)';
     }
-    // Item Configurações (submenu, 1.0.1): Permissões (único
+    // Item Configurações (submenu, 1.6.25m): Permissões (único
     // lugar) + um subitem por módulo com configuração. Subitens
     // antigos saem antes (módulo desinstalado não deixa órfão) e o
     // item direto antigo ("Config. do Painel") é regravado como

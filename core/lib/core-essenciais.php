@@ -883,6 +883,8 @@ function painelBackupRestaurar(LocalDbAdapter $db, array $cfg, string $uid, arra
     if ($db->driver === 'sqlite') { try { $db->query('PRAGMA foreign_keys = ON'); } catch (Throwable $e) {} }
     else { try { $db->query('SET FOREIGN_KEY_CHECKS = 1'); } catch (Throwable $e) {} }
     try { ensurePainelSchema($db); } catch (Throwable $e) {}
+    // Configurações restauradas valem já nesta requisição (1.8.5m).
+    $GLOBALS['pm_settings_cache'] = [];
     recordAudit($db, 'WARN', 'backup', 'backup.restore',
         'Backup "' . $linha['label'] . '" restaurado (' . array_sum($restauradas) . ' registros em '
         . count($restauradas) . ' tabelas). Pré-restauração: ' . $pre['backup_uid'] . '. Sessões encerradas.',
@@ -947,28 +949,52 @@ function painelAlertas(LocalDbAdapter $db, array $cfg, array $user): array
     $alertas = [];
     $isAdmin = isAdminRole((string)($user['role'] ?? ''));
 
-    // Bases offline / sem teste recente
+    // Bases offline / sem confirmação recente. Estado real (1.8.5m):
+    // módulo da base falando com o Painel (last_used_at da chave) é
+    // prova de vida — base em uso não ganha alerta de "offline"/
+    // "nunca testada" por teste manual velho, e o registro se
+    // corrige sozinho. Sem uso recente, teste falho antigo vira só
+    // "sem confirmação recente" (info), não "offline" (danger):
+    // offline só com falha recente e nenhum uso depois dela.
     try {
-        $bases = coreDbAll($db, "SELECT name, status, last_test_status, last_tested_at FROM ext_installations ORDER BY name");
+        if (function_exists('ensureModuleApiSchema')) ensureModuleApiSchema($db);
+        $bases = coreDbAll($db, "SELECT i.id, i.name, i.status, i.last_test_status, i.last_tested_at,
+                (SELECT MAX(k.last_used_at) FROM ext_module_keys k
+                  WHERE k.installation_id = i.id AND k.active = 1) AS last_module_use
+            FROM ext_installations i ORDER BY i.name");
         foreach ($bases as $b) {
             if (strtolower((string)$b['status']) === 'inativa') continue;
             $st = (string)($b['last_test_status'] ?? 'untested');
-            if ($st === 'error') {
+            $testedTs = !empty($b['last_tested_at']) ? (strtotime((string)$b['last_tested_at']) ?: 0) : 0;
+            $useTs = !empty($b['last_module_use']) ? (strtotime((string)$b['last_module_use']) ?: 0) : 0;
+            $aliveByUse = $useTs > 0 && $useTs >= $testedTs && $useTs > time() - 7 * 86400;
+            if ($aliveByUse) {
+                if (!in_array($st, ['ok', 'online'], true) || $testedTs < $useTs) {
+                    try {
+                        coreDbExec($db, "UPDATE ext_installations SET last_test_status = 'ok',
+                            last_test_message = 'Base respondendo (uso recente de módulo)',
+                            last_tested_at = ? WHERE id = ?",
+                            'si', [(string)$b['last_module_use'], (int)$b['id']]);
+                    } catch (Throwable $e) {}
+                }
+                continue;
+            }
+            $recent = $testedTs > time() - 86400;
+            if ($st === 'error' && $recent) {
                 $alertas[] = ['nivel' => 'danger', 'titulo' => 'Base offline: ' . $b['name'],
-                    'texto' => 'Último teste de conexão falhou' . ($b['last_tested_at'] ? ' em ' . $b['last_tested_at'] : '') . '.',
+                    'texto' => 'Teste de conexão falhou em ' . $b['last_tested_at'] . ' e nenhum módulo respondeu depois.',
                     'url' => '?page=installations', 'acao' => 'Testar base'];
-            } elseif ($st === 'auth_error') {
+            } elseif ($st === 'auth_error' && $recent) {
                 $alertas[] = ['nivel' => 'warning', 'titulo' => 'Base recusou o acesso: ' . $b['name'],
                     'texto' => 'A base respondeu, mas recusou o token/login (401/403).',
                     'url' => '?page=installations', 'acao' => 'Rever acesso'];
-            } elseif ($st === 'untested' || $st === '') {
-                $alertas[] = ['nivel' => 'info', 'titulo' => 'Base nunca testada: ' . $b['name'],
-                    'texto' => 'Teste a conexão p/ saber se está no ar.',
-                    'url' => '?page=installations', 'acao' => 'Testar base'];
-            } elseif (!empty($b['last_tested_at']) && strtotime((string)$b['last_tested_at']) !== false
-                && strtotime((string)$b['last_tested_at']) < time() - 7 * 86400) {
-                $alertas[] = ['nivel' => 'info', 'titulo' => 'Base sem teste recente: ' . $b['name'],
-                    'texto' => 'Último teste em ' . $b['last_tested_at'] . '.',
+            } elseif ($st === 'error' || $st === 'auth_error' || $st === 'untested' || $st === ''
+                || ($testedTs > 0 && $testedTs < time() - 7 * 86400)) {
+                $alertas[] = ['nivel' => 'info', 'titulo' => 'Base sem confirmação recente: ' . $b['name'],
+                    'texto' => ($b['last_tested_at']
+                        ? 'Último teste em ' . $b['last_tested_at'] . ', sem uso de módulo depois. '
+                        : 'Ainda sem teste nem uso de módulo registrado. ')
+                        . 'Teste a conexão p/ confirmar se está no ar.',
                     'url' => '?page=installations', 'acao' => 'Testar base'];
             }
         }
@@ -995,12 +1021,16 @@ function painelAlertas(LocalDbAdapter $db, array $cfg, array $user): array
 
         // Atualização de módulo esperando confirmação nas bases
         try {
-            $pend = coreDbOne($db,
-                "SELECT COUNT(*) AS c FROM ext_module_deployments d JOIN ext_modules m ON m.id = d.module_id
+            // Só conta catálogo MAIOR que o instalado (1.8.15m): mesma
+            // versão reimportada ou base acima do catálogo não é pendência.
+            $pendRows = coreDbAll($db,
+                "SELECT d.installed_version, m.version FROM ext_module_deployments d JOIN ext_modules m ON m.id = d.module_id
                  WHERE d.status = 'active' AND d.installed_version <> m.version");
-            if ((int)($pend['c'] ?? 0) > 0) {
+            $pendCount = count(array_filter($pendRows, static fn(array $r): bool =>
+                moduleCatalogVersionIsNewer((string)$r['version'], (string)$r['installed_version'])));
+            if ($pendCount > 0) {
                 $alertas[] = ['nivel' => 'warning',
-                    'titulo' => (int)$pend['c'] . ' atualização(ões) de módulo esperando',
+                    'titulo' => $pendCount . ' atualização(ões) de módulo esperando',
                     'texto' => 'Versão nova no catálogo ainda não confirmada nas bases.',
                     'url' => '?page=modules', 'acao' => 'Confirmar nas bases'];
             }

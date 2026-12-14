@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * PAINEL Master — domínio: ddns (1.0.1)
+ * PAINEL Master — domínio: ddns (1.7.0m)
  * DDNS é expansão do Painel, não da base: cada lugar (loja, casa,
  * filial) tem domínio/host próprio, chave própria e IP atual aqui.
  * O roteador chama index.php?api=ddns (hospedagem pode não servir
