@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: relatorios
  * Relatórios centralizados (catálogo, layouts, geradores, API).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -137,6 +137,64 @@ function relatoriosLayoutPlaceholders(): array {
  * módulo. Tabela/colunas conferidas; sem emitente, cai p/ o nome da
  * instalação e campos vazios (placeholder resolve p/ vazio, sem erro).
  */
+/**
+ * Dados da empresa já cadastrados na base (emitente do MapOS):
+ * nome, documento, telefone, WhatsApp, e-mail, endereço completo,
+ * cidade/UF/CEP, logo e URL. Fonte única p/ pré-preencher campo
+ * de módulo que hoje pede manual o que o sistema já sabe
+ * (endereço de saída da entrega, comprovante do PDV, nome na TV,
+ * cidade do clima, contato do Site...). Só preenche vazio: escolha
+ * manual salva nunca é sobrescrita por quem chama.
+ */
+function pmEmpresaBase(LocalDbAdapter $db, int $installationId): array {
+    $empresa = ['nome' => '', 'documento' => '', 'telefone' => '',
+        'whatsapp' => '', 'email' => '', 'endereco' => '', 'rua' => '',
+        'numero' => '', 'bairro' => '', 'cidade' => '', 'uf' => '',
+        'cep' => '', 'logo' => '', 'logo_url' => '', 'url' => ''];
+    try {
+        $inst = frenteCDbOne($db,
+            'SELECT * FROM ext_installations WHERE id = ? LIMIT 1',
+            'i', [$installationId]) ?: [];
+        $empresa['nome'] = trim((string)($inst['name'] ?? ''));
+        $empresa['url'] = rtrim(trim((string)($inst['url'] ?? '')), '/');
+        $conn = $inst && function_exists('baseDbConnection')
+            ? baseDbConnection($inst) : null;
+        if ($conn) {
+            try {
+                $e = relatoriosEmpresa($conn, $inst);
+                foreach (['nome', 'documento', 'telefone', 'email',
+                    'endereco', 'rua', 'numero', 'bairro', 'cidade',
+                    'uf', 'cep'] as $k) {
+                    if (trim((string)($e[$k] ?? '')) !== '') {
+                        $empresa[$k] = trim((string)$e[$k]);
+                    }
+                }
+                $empresa['logo'] = (string)($e['logo_url'] ?? '');
+                $empresa['logo_url'] = $empresa['logo'];
+                if (function_exists('equipColunas') && function_exists('pdvDbOne')) {
+                    $cols = equipColunas($conn, 'emitente');
+                    foreach (['whatsapp', 'celular'] as $col) {
+                        if (isset($cols[$col])) {
+                            $row = pdvDbOne($conn,
+                                'SELECT ' . $cols[$col] . ' AS v FROM emitente ORDER BY 1 LIMIT 1');
+                            if ($row && trim((string)($row['v'] ?? '')) !== '') {
+                                $empresa['whatsapp'] = trim((string)$row['v']);
+                                break;
+                            }
+                        }
+                    }
+                }
+            } finally {
+                $conn->close();
+            }
+        }
+    } catch (Throwable $e) {
+        // Pré-preenchimento é acessório: sem base, volta o que há.
+    }
+    if ($empresa['whatsapp'] === '') $empresa['whatsapp'] = $empresa['telefone'];
+    return $empresa;
+}
+
 function relatoriosEmpresa(mysqli|PmBaseDb $conn, array $inst): array {
     $empresa = [
         'nome' => trim((string)($inst['name'] ?? '')), 'documento' => '',
@@ -1656,7 +1714,7 @@ function relatoriosUsuarioTemPermissao(array $inst, int $usuarioId, string $codi
 
 /**
  * Estado dos relatórios centralizados de um módulo nesta instalação
- * (regra do Edgar, 1.0.1): com centralizar_relatorios ligado na
+ * (regra do Edgar, 1.6.25m): com centralizar_relatorios ligado na
  * configuração do módulo Relatórios E ele instalado/ativo na base,
  * os relatórios de TODOS os módulos aparecem SÓ na tela de
  * Relatórios — o módulo esconde botão/aba/tela de relatório
@@ -1792,7 +1850,7 @@ function relatoriosGerarDeModulo(LocalDbAdapter $db, array $cfg, array $ctx,
 }
 
 /**
- * Renderizador comum de relatórios (1.0.1): UMA tela p/ relatório
+ * Renderizador comum de relatórios (1.6.25m): UMA tela p/ relatório
  * de qualquer módulo. Distribuído pelo Core a cada deploy (igual à
  * ajuda embutida) como assets/js/pm_relatorios_comum.js +
  * assets/css/pm_relatorios_comum.css. Usado na tela de Relatórios
@@ -1860,7 +1918,7 @@ CSS;
 
 function relatoriosComumJsSource(): string {
     return <<<'JS'
-/* Relatórios — renderizador comum (Core, 1.0.1).
+/* Relatórios — renderizador comum (Core, 1.6.25m).
    window.PmRelatoriosComum.montar(el, {url, titulo, descricao,
    layout, empresa, inicio, fim}) — período + gerar + CSV/XLS/
    imprimir; dados em seções viram cards/tabelas. Sem framework. */

@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: pedidos-bancada
  * Pedidos/Insumos & Trocas + Bancada (schema, conversão, crédito de troca, anexos de OS, API).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -476,6 +476,10 @@ function moduleApiPedidosBancada(LocalDbAdapter $db, array $cfg, array $ctx, str
         'trocas/confirmar_fornecedor' => ['pmPedidosEditar', 'confirmar troca com fornecedor'],
         'pedidos/excluir' => ['pmPedidosExcluir', 'excluir pedido'],
         'pedidos/relatorios' => ['pmPedidosRelatorios', 'ver relatórios de pedidos'],
+        'pedidos/site_listar' => ['pmPedidos', 'ver pedidos do site'],
+        'pedidos/site_anexo' => ['pmPedidos', 'baixar anexo do pedido do site'],
+        'pedidos/site_converter' => ['pmPedidosConverter', 'converter pedido do site'],
+        'pedidos/site_status' => ['pmPedidosEditar', 'atender/arquivar pedido do site'],
         'pedidos/exportar' => ['pmPedidosRelatorios', 'exportar pedidos/relatórios'],
         'cadastros/cliente' => ['pmPedidosCriar', 'cadastrar cliente rápido'],
         'cadastros/produto' => ['pmPedidosCriar', 'cadastrar produto rápido'],
@@ -504,6 +508,116 @@ function moduleApiPedidosBancada(LocalDbAdapter $db, array $cfg, array $ctx, str
 
     try {
     switch ($route) {
+    case 'pedidos/site_listar': {
+        // Pedidos recebidos do site (Sites Pro): mesma fila do
+        // Site/Orçamentos, vista da tela de Pedidos. Só origem
+        // site/api (manual é do módulo Orçamentos); anexo só
+        // metadado aqui — conteúdo sai em pedidos/site_anexo.
+        if (!function_exists('siteOrcamentosComAnexos')) {
+            return [200, ['pedidos_site' => [], 'novos' => 0, 'total' => 0,
+                'avisos' => ['Site não disponível neste Painel.']]];
+        }
+        ensureSiteSchema($db);
+        $onde = ["installation_id = ?", "origem IN ('site', 'api')"];
+        $tipos = 'i'; $params = [$instId];
+        $statusSite = trim((string)($query['status'] ?? ''));
+        if (in_array($statusSite, ['novo', 'em_atendimento', 'atendido', 'arquivado'], true)) {
+            $onde[] = 'status = ?'; $tipos .= 's'; $params[] = $statusSite;
+        }
+        $buscaSite = trim((string)($query['busca'] ?? ''));
+        if ($buscaSite !== '') {
+            $onde[] = '(nome LIKE ? OR telefone LIKE ? OR email LIKE ?'
+                . ' OR servico LIKE ? OR mensagem LIKE ? OR CAST(id AS CHAR) = ?)';
+            $like = '%' . $buscaSite . '%';
+            $tipos .= 'ssssss';
+            array_push($params, $like, $like, $like, $like, $like, $buscaSite);
+        }
+        if (!empty($query['com_anexo'])) {
+            $onde[] = 'EXISTS (SELECT 1 FROM ext_site_orcamento_anexos a'
+                . ' WHERE a.orcamento_id = ext_site_orcamentos.id'
+                . ' AND a.installation_id = ext_site_orcamentos.installation_id)';
+        }
+        $ondeSql = implode(' AND ', $onde);
+        $totalSite = frenteCDbOne($db,
+            "SELECT COUNT(*) AS n FROM ext_site_orcamentos WHERE {$ondeSql}",
+            $tipos, $params);
+        $novosSite = frenteCDbOne($db,
+            'SELECT COUNT(*) AS n FROM ext_site_orcamentos'
+            . " WHERE installation_id = ? AND origem IN ('site', 'api')"
+            . " AND status = 'novo'", 'i', [$instId]);
+        $limiteSite = max(1, min(200, (int)($query['limite'] ?? 100)));
+        $rowsSite = frenteCDbAll($db,
+            "SELECT * FROM ext_site_orcamentos WHERE {$ondeSql}"
+            . " ORDER BY CASE WHEN status = 'novo' THEN 0"
+            . " WHEN status = 'em_atendimento' THEN 1 ELSE 2 END, id DESC"
+            . " LIMIT {$limiteSite}", $tipos, $params);
+        return [200, [
+            'pedidos_site' => siteOrcamentosComAnexos($db, $instId, $rowsSite),
+            'novos' => (int)($novosSite['n'] ?? 0),
+            'total' => (int)($totalSite['n'] ?? 0),
+        ]];
+    }
+    case 'pedidos/site_anexo': {
+        // Conteúdo do anexo (base64) só p/ usuário logado com
+        // pmPedidos, da própria instalação. Sem URL pública.
+        $anexoId = (int)($query['anexo_id'] ?? $body['anexo_id'] ?? 0);
+        if (!$anexoId || !function_exists('siteAnexoLinha')) {
+            return $err('anexo_id obrigatório.', 404);
+        }
+        $anexo = siteAnexoLinha($db, $instId, $anexoId);
+        if (!$anexo) return $err('Anexo não encontrado nesta base.', 404);
+        $conteudo = (string)@file_get_contents((string)$anexo['caminho']);
+        if ($conteudo === '') return $err('Anexo indisponível no Painel.', 404);
+        if (function_exists('siteHistoricoRegistrar')) {
+            siteHistoricoRegistrar($db, $instId, 'anexo_baixar',
+                (string)($body['usuario_nome'] ?? $query['usuario_nome'] ?? ''),
+                'anexo #' . $anexoId . ' do pedido do site #'
+                . (int)$anexo['orcamento_id']);
+        }
+        return [200, ['anexo' => [
+            'id' => (int)$anexo['id'],
+            'orcamento_id' => (int)$anexo['orcamento_id'],
+            'nome' => siteAnexoNomeSeguro((string)$anexo['nome_original']),
+            'mime' => (string)$anexo['mime'],
+            'tamanho_bytes' => (int)$anexo['tamanho_bytes'],
+            'conteudo_base64' => base64_encode($conteudo),
+        ]]];
+    }
+    case 'pedidos/site_converter': {
+        // Virar pedido/OS/venda (conversão única) ou cadastrar
+        // cliente/produto (idempotente), pela mesma regra do Site.
+        if (!function_exists('siteOrcamentoConverter')) {
+            return [502, ['code' => 'SITE_INDISPONIVEL',
+                'message' => 'Site não disponível neste Painel.']];
+        }
+        ensureSiteSchema($db);
+        return siteOrcamentoConverter($db, $cfg, $ctx, $instId, $body, false);
+    }
+    case 'pedidos/site_status': {
+        $idSite = (int)($body['id'] ?? 0);
+        $statusSite = trim((string)($body['status'] ?? ''));
+        if (!$idSite || !in_array($statusSite,
+                ['novo', 'em_atendimento', 'atendido', 'arquivado'], true)) {
+            return $err('Informe id e status (novo, em_atendimento, atendido ou arquivado).');
+        }
+        ensureSiteSchema($db);
+        $orcSite = frenteCDbOne($db,
+            'SELECT * FROM ext_site_orcamentos WHERE id = ? AND installation_id = ? LIMIT 1',
+            'ii', [$idSite, $instId]);
+        if (!$orcSite) return $err('Pedido do site não encontrado.', 404);
+        if ($statusSite === 'novo' && (!empty($orcSite['os_id'])
+                || !empty($orcSite['venda_id']) || !empty($orcSite['pedido_id']))) {
+            return [409, ['code' => 'JA_CONVERTIDO',
+                'message' => 'Pedido do site já convertido não volta para novo.']];
+        }
+        frenteCDbExec($db,
+            'UPDATE ext_site_orcamentos SET status = ?, atendido_por = ?'
+            . ' WHERE id = ? AND installation_id = ?',
+            'ssii', [$statusSite, (string)($body['usuario_nome'] ?? ''),
+                     $idSite, $instId]);
+        $orcSite['status'] = $statusSite;
+        return [200, ['orcamento' => siteOrcamentoComAnexos($db, $instId, $orcSite)]];
+    }
     case 'pedidos/listar': {
         // Filtros status/período/cliente/tipo/busca + paginação de
         // verdade (antes cortava em 200 calado). Sem pagina, mantém o
@@ -512,6 +626,7 @@ function moduleApiPedidosBancada(LocalDbAdapter $db, array $cfg, array $ctx, str
         if (!empty($query['tipo'])) { $where[] = 'tipo = ?'; $types .= 's'; $params[] = (string)$query['tipo']; }
         if (!empty($query['status'])) { $where[] = 'status = ?'; $types .= 's'; $params[] = (string)$query['status']; }
         if (!empty($query['os_id'])) { $where[] = "origem_tipo = 'os' AND origem_id = ?"; $types .= 'i'; $params[] = (int)$query['os_id']; }
+        if (!empty($query['origem'])) { $where[] = 'origem_tipo = ?'; $types .= 's'; $params[] = (string)$query['origem']; }
         if (!empty($query['clientes_id'])) { $where[] = 'clientes_id = ?'; $types .= 'i'; $params[] = (int)$query['clientes_id']; }
         if (!empty($query['fornecedor_id'])) { $where[] = '(fornecedor_id = ? OR clientes_id = ?)'; $types .= 'ii'; $params[] = (int)$query['fornecedor_id']; $params[] = (int)$query['fornecedor_id']; }
         $inicioFiltro = pmDataOuNull($query['inicio'] ?? null);
@@ -549,6 +664,20 @@ function moduleApiPedidosBancada(LocalDbAdapter $db, array $cfg, array $ctx, str
             $row = pedidosRowWithItems($conn, $p, $r);
             $row['alertas'] = pedidoAlertasPrazo($row);
             $row['valor_restante'] = max(0.0, round((float)$row['valor_liquido'] - (float)($row['valor_sinal'] ?? 0), 2));
+            // Pedido que nasceu do site: contato + anexos (metadado)
+            // p/ a tela baixar sem sair do Pedidos.
+            if (($row['origem_tipo'] ?? '') === 'site' && !empty($row['origem_id'])
+                    && function_exists('siteOrcamentoComAnexos')) {
+                try {
+                    ensureSiteSchema($db);
+                    $orcRow = frenteCDbOne($db,
+                        'SELECT * FROM ext_site_orcamentos'
+                        . ' WHERE id = ? AND installation_id = ? LIMIT 1',
+                        'ii', [(int)$row['origem_id'], $instId]);
+                    $row['site'] = $orcRow
+                        ? siteOrcamentoComAnexos($db, $instId, $orcRow) : null;
+                } catch (Throwable $e) { $row['site'] = null; }
+            }
             $rows[] = $row;
         }
         $st->close();
@@ -1219,13 +1348,19 @@ function moduleApiPedidosBancada(LocalDbAdapter $db, array $cfg, array $ctx, str
                     number_format((float)($ped['valor_frete'] ?? 0), 2, ',', '.'),
                     number_format((float)($ped['valor_sinal'] ?? 0), 2, ',', '.'),
                     number_format((float)$ped['valor_liquido'], 2, ',', '.'),
-                    !empty($ped['alertas']['atrasado']) ? 'ATRASADO' : ''];
+                    !empty($ped['alertas']['atrasado']) ? 'ATRASADO' : '',
+                    ($ped['origem_tipo'] ?? '') === 'site' ? 'Site' : ($ped['origem_tipo'] ?? ''),
+                    ($ped['origem_tipo'] ?? '') === 'site' ? (int)($ped['origem_id'] ?? 0) : '',
+                    !empty($ped['site']['anexos'])
+                        ? implode(', ', array_map(static fn(array $a): string =>
+                            (string)$a['nome'], $ped['site']['anexos'])) : ''];
             }
             $paginaExp++;
         } while (count($pedidosExp) === 200 && $paginaExp <= 25);
         $arquivo = pmExportarArquivo('pedidos-' . date('Y-m-d'),
             ['Código', 'Tipo', 'Status', 'Cliente/Fornecedor (id)', 'Criado em', 'Prazo', 'Validade',
-             'Bruto', 'Abatido', 'Desconto', 'Frete', 'Sinal', 'Líquido', 'Alerta'],
+             'Bruto', 'Abatido', 'Desconto', 'Frete', 'Sinal', 'Líquido', 'Alerta',
+             'Origem', 'Pedido do site (nº)', 'Anexos do site'],
             $linhas, (string)($query['formato'] ?? $body['formato'] ?? 'csv'));
         return [200, $arquivo + ['linhas' => count($linhas)]];
     }
@@ -2835,7 +2970,38 @@ function moduleApiPedidosBancada(LocalDbAdapter $db, array $cfg, array $ctx, str
             foreach ($r as $k => $v) if (is_numeric($v) && $k !== 'codigo' && $k !== 'dia') $r[$k] = $v + 0;
             return $r;
         }, $rows);
+        // Pedidos do site no período (fila do Painel, mesma do
+        // Site/Orçamentos): recebidos, com anexo e p/ onde foram.
+        $siteRel = ['recebidos' => 0, 'novos' => 0, 'com_anexo' => 0,
+            'viraram_pedido' => 0, 'viraram_os' => 0, 'viraram_venda' => 0,
+            'produto_cadastrado' => 0, 'arquivados' => 0];
+        try {
+            ensureSiteSchema($db);
+            $rowSite = frenteCDbOne($db,
+                'SELECT COUNT(*) AS recebidos,'
+                . " SUM(CASE WHEN status = 'novo' THEN 1 ELSE 0 END) AS novos,"
+                . ' SUM(CASE WHEN pedido_id IS NOT NULL THEN 1 ELSE 0 END) AS viraram_pedido,'
+                . ' SUM(CASE WHEN os_id IS NOT NULL THEN 1 ELSE 0 END) AS viraram_os,'
+                . ' SUM(CASE WHEN venda_id IS NOT NULL THEN 1 ELSE 0 END) AS viraram_venda,'
+                . ' SUM(CASE WHEN produto_id IS NOT NULL THEN 1 ELSE 0 END) AS produto_cadastrado,'
+                . " SUM(CASE WHEN status = 'arquivado' THEN 1 ELSE 0 END) AS arquivados"
+                . ' FROM ext_site_orcamentos WHERE installation_id = ?'
+                . " AND origem IN ('site', 'api') AND created_at BETWEEN ? AND ?",
+                'iss', [$instId, $inicioDt, $fimDt]);
+            foreach ($siteRel as $k => $v) {
+                if ($k !== 'com_anexo') $siteRel[$k] = (int)($rowSite[$k] ?? 0);
+            }
+            $rowAnexo = frenteCDbOne($db,
+                'SELECT COUNT(DISTINCT o.id) AS n FROM ext_site_orcamentos o'
+                . ' JOIN ext_site_orcamento_anexos a ON a.orcamento_id = o.id'
+                . ' AND a.installation_id = o.installation_id'
+                . ' WHERE o.installation_id = ?'
+                . " AND o.origem IN ('site', 'api') AND o.created_at BETWEEN ? AND ?",
+                'iss', [$instId, $inicioDt, $fimDt]);
+            $siteRel['com_anexo'] = (int)($rowAnexo['n'] ?? 0);
+        } catch (Throwable $e) { /* site é acessório do relatório */ }
         return [200, ['inicio' => $inicioDt, 'fim' => $fimDt,
+            'site' => $siteRel,
             'por_tipo_status' => $num($porTipoStatus), 'por_dia' => $num($porDia),
             'aprovacoes_pendentes' => $num($pendentes), 'trocas_por_tipo_status' => $num($trocas),
             'faturados_periodo' => $num($faturados)[0] ?? ['quantidade' => 0, 'liquido' => 0]]];

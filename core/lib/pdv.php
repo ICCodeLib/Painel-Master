@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: pdv
  * PDV/Frente de Caixa: schema, config, turnos, sync, login do operador, QR de OS/pedido.
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -141,6 +141,7 @@ function ensurePdvSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_'): void {
       `id` INT UNSIGNED NOT NULL AUTO_INCREMENT, `uuid` VARCHAR(64) NULL,
       `operador_id` INT NOT NULL, `caixa_nome` VARCHAR(80) NOT NULL DEFAULT 'Caixa 1',
       `fundo_troco_centavos` BIGINT NOT NULL DEFAULT 0,
+      `malote_numero` VARCHAR(60) NULL, `caixa_numero` VARCHAR(20) NULL,
       `aberto_em` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, `fechado_em` DATETIME NULL,
       `fechado_por` INT NULL, `status` VARCHAR(16) NOT NULL DEFAULT 'aberto',
       `conferencia` JSON NULL, `diferenca_centavos` BIGINT NULL,
@@ -154,6 +155,7 @@ function ensurePdvSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_'): void {
       `subtotal_centavos` BIGINT NOT NULL DEFAULT 0, `desconto_centavos` BIGINT NOT NULL DEFAULT 0,
       `total_centavos` BIGINT NOT NULL DEFAULT 0, `status` VARCHAR(16) NOT NULL DEFAULT 'finalizada',
       `origem_tipo` VARCHAR(20) NULL, `origem_id` INT NULL,
+      `origem_descricao` VARCHAR(500) NULL, `garantia_dias` INT NULL,
       `motivo_cancelamento` VARCHAR(255) NULL, `dispositivo` VARCHAR(120) NULL,
       `criado_em_local` VARCHAR(40) NULL,
       `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -347,8 +349,18 @@ function ensurePdvSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_'): void {
             'caixa_id' => 'INT UNSIGNED NULL', 'terminal_id' => 'INT UNSIGNED NULL',
             // Venda sincronizada apos fechamento administrativo (retaguarda).
             'ajuste_pos_fechamento' => 'TINYINT(1) NOT NULL DEFAULT 0',
-            'cliente_nome' => 'VARCHAR(160) NULL'],
+            'cliente_nome' => 'VARCHAR(160) NULL',
+            'comissao_centavos' => 'BIGINT NOT NULL DEFAULT 0',
+            'comissao_pct' => 'DECIMAL(6,2) NULL',
+            // OS importada: descrição do serviço + garantia da OS
+            // (somente leitura no PDV; snapshot do que veio da base).
+            'origem_descricao' => 'VARCHAR(500) NULL',
+            'garantia_dias' => 'INT NULL'],
         "{$p}pdv_turnos" => ['caixa_id' => 'INT UNSIGNED NULL', 'terminal_id' => 'INT UNSIGNED NULL',
+            // Abertura: malote (opcional) + número do caixa das
+            // configurações (snapshot; operador não troca).
+            'malote_numero' => 'VARCHAR(60) NULL',
+            'caixa_numero' => 'VARCHAR(20) NULL',
             // Fechamento: operador (no caixa) x retaguarda_offline (administrativo).
             'fechamento_tipo' => 'VARCHAR(32) NULL', 'fechamento_motivo' => 'VARCHAR(255) NULL'],
         "{$p}pdv_movimentacoes" => ['ajuste_pos_fechamento' => 'TINYINT(1) NOT NULL DEFAULT 0',
@@ -368,10 +380,8 @@ function ensurePdvSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_'): void {
             // Serial/IMEI e garantia por item (comprovante/consulta).
             'serial' => 'VARCHAR(120) NULL', 'garantia_meses' => 'INT NULL',
             'quantidade_devolvida' => 'DECIMAL(10,3) NOT NULL DEFAULT 0'],
-        "{$p}pdv_vendas" => ['comissao_centavos' => 'BIGINT NOT NULL DEFAULT 0',
-            'comissao_pct' => 'DECIMAL(6,2) NULL'],
-        // (cliente_nome entrou na entrada pdv_vendas acima — chave
-        // duplicada aqui apagaria caixa_id/terminal_id/ajuste.)
+        // (comissão/cliente_nome/origem entraram na entrada
+        // pdv_vendas acima — chave duplicada apagaria o restante.)
         // PDV offline (v1.1.0): desfecho da fila sincronizada.
         "{$p}pdv_sync_queue" => ['dispositivo' => 'VARCHAR(160) NULL',
             'terminal_id' => 'INT UNSIGNED NULL', 'caixa_id' => 'INT UNSIGNED NULL',
@@ -636,7 +646,7 @@ function pdvConfigPadrao(): array {
         // Tecla de chamada do caixa (PDV v1.5.0): F12 padrão,
         // escolhível na central/admin do PDV (sincronizado).
         'chamada_tecla' => 'F12',
-        // Atalho p/ minimizar o caixa (1.0.1): sem tecla F p/ não
+        // Atalho p/ minimizar o caixa (1.7.0m): sem tecla F p/ não
         // brigar com F2..F12 do caixa; F12 segue comunicação/fila.
         'minimizar_atalho' => 'Alt+M',
         // Formas declaradas por módulos de gateway futuros (v1.3.0):
@@ -654,6 +664,13 @@ function pdvConfigPadrao(): array {
         'orcamento_validade_dias' => 7,
         'vale_validade_dias' => 90,
         'gaveta_ativa' => false,
+        // Caixa automático (1.8.6m): número/nome vêm das
+        // configurações (central) ou do caixa/terminal cadastrado;
+        // o operador não troca na abertura (backend recusa).
+        'caixa_numero_padrao' => '1',
+        'caixa_nome_padrao' => '',
+        // Malote na abertura: opcional por padrão; admin pode exigir.
+        'malote_obrigatorio' => false,
     ];
 }
 
@@ -677,6 +694,39 @@ function pdvLerConfig(mysqli|PmBaseDb $conn, string $p): array {
     }
     if ($config['pix_chave'] === '' && trim((string)($config['comprovante_chave_pix'] ?? '')) !== '') {
         $config['pix_chave'] = trim((string)$config['comprovante_chave_pix']);
+    }
+    // Empresa do comprovante/protetor e recebedor Pix vazios vêm do
+    // emitente da base (MapOS já tem); preenchido manual fica.
+    $camposEmpresa = ['comprovante_empresa_nome', 'comprovante_empresa_documento',
+        'comprovante_empresa_endereco', 'comprovante_empresa_telefone',
+        'comprovante_empresa_logo_url', 'protetor_nome_empresa',
+        'pix_nome', 'pix_cidade'];
+    $faltaEmpresa = false;
+    foreach ($camposEmpresa as $kEmp) {
+        if (trim((string)($config[$kEmp] ?? '')) === '') $faltaEmpresa = true;
+    }
+    if ($faltaEmpresa && function_exists('relatoriosEmpresa')) {
+        try {
+            $emp = relatoriosEmpresa($conn, []);
+            $preencher = [
+                'comprovante_empresa_nome' => $emp['nome'] ?? '',
+                'comprovante_empresa_documento' => $emp['documento'] ?? '',
+                'comprovante_empresa_endereco' => $emp['endereco'] ?? '',
+                'comprovante_empresa_telefone' => $emp['telefone'] ?? '',
+                'comprovante_empresa_logo_url' => $emp['logo_url'] ?? '',
+                'protetor_nome_empresa' => $emp['nome'] ?? '',
+                'pix_nome' => $emp['nome'] ?? '',
+                'pix_cidade' => $emp['cidade'] ?? '',
+            ];
+            foreach ($preencher as $kEmp => $vEmp) {
+                if (trim((string)($config[$kEmp] ?? '')) === ''
+                    && trim((string)$vEmp) !== '') {
+                    $config[$kEmp] = trim((string)$vEmp);
+                }
+            }
+            $config['pix_nome'] = mb_substr((string)$config['pix_nome'], 0, 60);
+            $config['pix_cidade'] = mb_substr((string)$config['pix_cidade'], 0, 40);
+        } catch (Throwable $e) { /* sem emitente: fica como esta */ }
     }
     foreach (['pix_exige_confirmacao', 'tef_ativo', 'serial_obrigatorio',
               'venda_fracionada_ativa', 'balanca_ativa', 'gaveta_ativa'] as $kBool) {
@@ -735,6 +785,9 @@ function pdvLerConfig(mysqli|PmBaseDb $conn, string $p): array {
     if ($logo !== '' && !preg_match('#^(https?://|/[^/])#i', $logo)) {
         $config['comprovante_empresa_logo_url'] = '';
     }
+    $config['caixa_numero_padrao'] = mb_substr(trim((string)($config['caixa_numero_padrao'] ?? '1')), 0, 20) ?: '1';
+    $config['caixa_nome_padrao'] = mb_substr(trim((string)($config['caixa_nome_padrao'] ?? '')), 0, 80);
+    $config['malote_obrigatorio'] = !empty($config['malote_obrigatorio']);
     $config['formas_ativas'] = array_values(array_intersect(
         array_map('strval', (array)$config['formas_ativas']),
         array_keys(pdvFormasPagamento($config))));
@@ -770,7 +823,9 @@ function pdvAuditar(mysqli|PmBaseDb $conn, string $p, string $acao, ?int $usuari
 function pdvSyncRegistrar(mysqli|PmBaseDb $conn, string $p, string $uuid, string $tipo,
                           array $payload, string $estado, ?string $erro = null): int {
     // Credencial nunca persiste na fila (autorizador de movimentação).
-    unset($payload['autorizador_senha'], $payload['autorizador_identificador'], $payload['senha']);
+    unset($payload['autorizador_senha'], $payload['autorizador_identificador'], $payload['senha'],
+        $payload['fechamento_senha'], $payload['senha_fechamento'],
+        $payload['senha_confirmacao'], $payload['identificador_confirmacao']);
     return pdvDbExec($conn, "INSERT INTO `{$p}pdv_sync_queue` (uuid, tipo, payload, estado, tentativas, ultimo_erro)
         VALUES (?, ?, ?, ?, 1, ?)",
         [$uuid, $tipo, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -787,6 +842,10 @@ function pdvTurnoNormalizar(?array $row): ?array {
         'operador_id' => (int)$row['operador_id'],
         'caixa_nome' => (string)$row['caixa_nome'],
         'fundo_troco_centavos' => (int)$row['fundo_troco_centavos'],
+        'malote_numero' => isset($row['malote_numero']) && trim((string)$row['malote_numero']) !== ''
+            ? trim((string)$row['malote_numero']) : null,
+        'caixa_numero' => isset($row['caixa_numero']) && trim((string)$row['caixa_numero']) !== ''
+            ? trim((string)$row['caixa_numero']) : null,
         'aberto_em' => $row['aberto_em'] ?? null, 'fechado_em' => $row['fechado_em'] ?? null,
         'fechado_por' => isset($row['fechado_por']) && $row['fechado_por'] !== null ? (int)$row['fechado_por'] : null,
         'caixa_id' => isset($row['caixa_id']) && $row['caixa_id'] !== null ? (int)$row['caixa_id'] : null,
@@ -805,6 +864,215 @@ function pdvTurnoNormalizar(?array $row): ?array {
         'diferenca_centavos' => isset($row['diferenca_centavos']) && $row['diferenca_centavos'] !== null
             ? (int)$row['diferenca_centavos'] : null,
     ];
+}
+
+/**
+ * Caixa configurado p/ abertura automática (1.8.6m): o número vem
+ * das configurações — terminal vinculado > caixa cadastrado cujo
+ * número é o caixa_numero_padrao da central > único caixa ativo >
+ * nome/número padrão da central. O operador não escolhe nem troca:
+ * quem chama confere o que o cliente mandou contra isto e recusa
+ * divergência. Retorna [caixa_id|null, nome, numero, origem].
+ */
+function pdvCaixaConfigurado(mysqli|PmBaseDb $conn, string $p, array $config,
+        ?array $terminal = null): array {
+    $numeroPadrao = trim((string)($config['caixa_numero_padrao'] ?? '1')) ?: '1';
+    $nomePadrao = trim((string)($config['caixa_nome_padrao'] ?? ''));
+    if ($terminal && !empty($terminal['caixa_id'])) {
+        $row = pdvDbOne($conn, "SELECT * FROM `{$p}pdv_caixas` WHERE id = ?",
+            [(int)$terminal['caixa_id']]);
+        if ($row) {
+            return ['caixa_id' => (int)$row['id'], 'nome' => (string)$row['nome'],
+                'numero' => trim((string)($row['numero'] ?? '')) ?: $numeroPadrao,
+                'origem' => 'terminal'];
+        }
+        return ['caixa_id' => (int)$terminal['caixa_id'],
+            'nome' => (string)($terminal['caixa_nome'] ?? ('Caixa ' . $numeroPadrao)),
+            'numero' => $numeroPadrao, 'origem' => 'terminal'];
+    }
+    try {
+        $ativos = pdvDbAll($conn,
+            "SELECT * FROM `{$p}pdv_caixas` WHERE ativo = 1 ORDER BY numero, nome, id");
+    } catch (Throwable $e) {
+        $ativos = [];
+    }
+    foreach ($ativos as $row) {
+        if (trim((string)($row['numero'] ?? '')) === $numeroPadrao) {
+            return ['caixa_id' => (int)$row['id'], 'nome' => (string)$row['nome'],
+                'numero' => $numeroPadrao, 'origem' => 'configuracao'];
+        }
+    }
+    if (count($ativos) === 1) {
+        $row = $ativos[0];
+        return ['caixa_id' => (int)$row['id'], 'nome' => (string)$row['nome'],
+            'numero' => trim((string)($row['numero'] ?? '')) ?: $numeroPadrao,
+            'origem' => 'caixa_unico'];
+    }
+    return ['caixa_id' => null,
+        'nome' => $nomePadrao !== '' ? $nomePadrao : 'Caixa ' . $numeroPadrao,
+        'numero' => $numeroPadrao,
+        'origem' => count($ativos) > 1 ? 'configuracao_sem_caixa' : 'configuracao'];
+}
+
+/** Número do malote da abertura: opcional (ou exigido na config). */
+function pdvMaloteNormalizar($valor, bool $obrigatorio): array {
+    $malote = mb_substr(trim((string)($valor ?? '')), 0, 60);
+    if ($malote === '') {
+        return $obrigatorio
+            ? [null, 'Informe o número do malote para abrir o caixa (configuração do PDV).']
+            : [null, null];
+    }
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9 .\/_-]*$/u', $malote)) {
+        return [null, 'Número do malote inválido: use letras, números, espaço, ponto, barra, hífen ou _.'];
+    }
+    return [$malote, null];
+}
+
+/** Garantia da OS (dias) como veio da base — somente leitura no PDV. */
+function pdvOsGarantiaDias(array $os): ?int {
+    foreach (['garantia_dias', 'garantia'] as $k) {
+        if (isset($os[$k]) && is_numeric($os[$k])) {
+            return max(0, min(9999, (int)$os[$k]));
+        }
+    }
+    return null;
+}
+
+/** Garantia da OS em meses (aprox.) p/ exibição somente leitura. */
+function pdvOsGarantiaMeses(array $os): ?int {
+    $dias = pdvOsGarantiaDias($os);
+    return $dias === null ? null : (int)round($dias / 30);
+}
+/** Texto curto da garantia da OS (somente leitura). */
+function pdvOsGarantiaTexto(array $os): string {
+    $dias = pdvOsGarantiaDias($os);
+    if ($dias === null) return 'Garantia não informada na OS';
+    if ($dias === 0) return 'Sem garantia';
+    $meses = (int)round($dias / 30);
+    return $meses >= 1 && abs($meses * 30 - $dias) <= 15
+        ? $meses . ($meses === 1 ? ' mês' : ' meses') . ' (' . $dias . ' dias)'
+        : $dias . ($dias === 1 ? ' dia' : ' dias');
+}
+
+/** Descrição do serviço da OS p/ registrar na importação/venda. */
+function pdvOsDescricaoServico(array $os): ?string {
+    $partes = [];
+    foreach (['descricao_servico', 'servico_descricao', 'defeito', 'descricao_produto'] as $k) {
+        $v = trim((string)($os[$k] ?? ''));
+        if ($v !== '' && !in_array($v, $partes, true)) $partes[] = $v;
+    }
+    $servicos = [];
+    foreach ((array)($os['servicos'] ?? []) as $it) {
+        if (!is_array($it)) continue;
+        $nome = trim((string)($it['nome'] ?? $it['descricao'] ?? ''));
+        if ($nome !== '' && !in_array($nome, $servicos, true)) $servicos[] = $nome;
+    }
+    if ($servicos) $partes[] = implode('; ', $servicos);
+    $texto = trim(implode(' — ', $partes));
+    return $texto !== '' ? mb_substr($texto, 0, 500) : null;
+}
+
+/**
+ * O cliente tentou editar a garantia da OS pelo PDV? Garantia é
+ * somente leitura: eco igual ao da OS passa; valor diferente (no
+ * corpo ou em item ja_na_base) é recusado. Retorna mensagem ou null.
+ */
+function pdvOsGarantiaEdicaoRecusada(array $body, ?int $garantiaOsDias): ?string {
+    $msg = 'Garantia da OS é somente leitura no PDV: para alterar, edite a OS na base.';
+    foreach (['garantia_dias', 'garantia'] as $k) {
+        if (array_key_exists($k, $body) && $body[$k] !== null && $body[$k] !== ''
+                && (!is_numeric($body[$k]) || (int)$body[$k] !== (int)($garantiaOsDias ?? -1))) {
+            return $msg;
+        }
+    }
+    if (array_key_exists('garantia_meses', $body) && $body['garantia_meses'] !== null
+            && $body['garantia_meses'] !== '') {
+        // Meses só ecoam se baterem (aprox. 30 dias/mês) com a OS.
+        if ($garantiaOsDias === null
+                || abs((int)$body['garantia_meses'] * 30 - $garantiaOsDias) > 15) {
+            return $msg;
+        }
+    }
+    foreach ((array)($body['itens'] ?? []) as $it) {
+        if (!is_array($it) || empty($it['ja_na_base'])) continue;
+        foreach (['garantia_dias', 'garantia'] as $k) {
+            if (array_key_exists($k, $it) && $it[$k] !== null && $it[$k] !== ''
+                    && (!is_numeric($it[$k]) || (int)$it[$k] !== (int)($garantiaOsDias ?? -1))) {
+                return $msg;
+            }
+        }
+        if (array_key_exists('garantia_meses', $it) && $it['garantia_meses'] !== null
+                && $it['garantia_meses'] !== ''
+                && ($garantiaOsDias === null
+                    || abs((int)$it['garantia_meses'] * 30 - $garantiaOsDias) > 15)) {
+            return $msg;
+        }
+    }
+    return null;
+}
+
+/**
+ * Senha p/ fechar o PDV (1.8.6m): confere no servidor a senha de
+ * admin (pmPdvAdmin/admin da base, por identificador ou sendo o
+ * próprio logado) OU a do próprio operador logado do turno (senha
+ * de acesso do PDV ou senha da base dele). Senha nunca é gravada.
+ * Retorna [autorizador|null, motivo]: autorizador =
+ * ['id','nome','tipo' => operador|admin].
+ */
+function pdvFechamentoSenhaConferir(mysqli|PmBaseDb $conn, string $p,
+        array $turno, int $usuarioId, array $body): array {
+    $senha = (string)($body['senha_confirmacao'] ?? $body['fechamento_senha']
+        ?? $body['senha_fechamento'] ?? $body['autorizador_senha']
+        ?? $body['senha'] ?? '');
+    $ident = trim((string)($body['identificador_confirmacao']
+        ?? $body['autorizador_identificador']
+        ?? $body['fechamento_identificador'] ?? ''));
+    if (trim($senha) === '') return [null, 'sem_senha'];
+    $ehAdmin = function (array $row) use ($conn): bool {
+        if (!empty($row['dataExpiracao'])
+                && strtotime((string)$row['dataExpiracao']) !== false
+                && strtotime((string)$row['dataExpiracao']) < time()) return false;
+        return baseUsuarioEhAdmin($conn, $row)
+            || pdvUsuarioTemPermissao($conn, $row, 'pmPdvAdmin');
+    };
+    // Admin identificado no ato (outra pessoa autorizando).
+    if ($ident !== '') {
+        [$row] = pdvValidarCredencialUsuario($conn, $ident, $senha);
+        if (!$row) {
+            // Senha de acesso do PDV do admin também vale.
+            [, , , , , , $rows] = pdvValidarCredencialUsuario($conn, $ident, $senha, true);
+            [$row] = pdvSenhaAcessoConferir($conn, $p, is_array($rows) ? $rows : [], $senha);
+        }
+        if ($row && $ehAdmin($row)) {
+            return [['id' => (int)$row['idUsuarios'],
+                'nome' => mb_substr(trim((string)($row['nome'] ?? '')), 0, 120) ?: 'Administrador',
+                'tipo' => 'admin'], 'ok'];
+        }
+        return [null, $row ? 'sem_admin' : 'senha_nao_confere'];
+    }
+    // Sem identificador: senha do próprio logado — operador do
+    // turno ou admin logado fechando.
+    $logado = baseUsuarioPorId($conn, $usuarioId);
+    if (!$logado) return [null, 'usuario_nao_encontrado'];
+    $confere = false;
+    [$rowAcesso] = pdvSenhaAcessoConferir($conn, $p, [$logado], $senha);
+    if ($rowAcesso) $confere = true;
+    if (!$confere) {
+        [$rowBase] = pdvValidarCredencialUsuario($conn, (string)$usuarioId, $senha);
+        $confere = $rowBase !== null && (int)$rowBase['idUsuarios'] === $usuarioId;
+    }
+    if (!$confere) return [null, 'senha_nao_confere'];
+    if ((int)($turno['operador_id'] ?? 0) === $usuarioId) {
+        return [['id' => $usuarioId,
+            'nome' => mb_substr(trim((string)($logado['nome'] ?? '')), 0, 120) ?: 'Operador',
+            'tipo' => 'operador'], 'ok'];
+    }
+    if ($ehAdmin($logado)) {
+        return [['id' => $usuarioId,
+            'nome' => mb_substr(trim((string)($logado['nome'] ?? '')), 0, 120) ?: 'Administrador',
+            'tipo' => 'admin'], 'ok'];
+    }
+    return [null, 'sem_admin'];
 }
 
 /** Nome do usuário da base (operador), p/ textos amigáveis. Falha = null. */
@@ -871,7 +1139,15 @@ function pdvVendaNormalizar(mysqli|PmBaseDb $conn, string $p, array $row, bool $
             ? (string)$row['origem_tipo'] : null,
         'origem_id' => isset($row['origem_id']) && $row['origem_id'] !== null ? (int)$row['origem_id'] : null,
         'origem' => !empty($row['origem_tipo']) && !empty($row['origem_id'])
-            ? ['tipo' => (string)$row['origem_tipo'], 'id' => (int)$row['origem_id']] : null,
+            ? ['tipo' => (string)$row['origem_tipo'], 'id' => (int)$row['origem_id'],
+               'descricao' => isset($row['origem_descricao']) && trim((string)$row['origem_descricao']) !== ''
+                   ? trim((string)$row['origem_descricao']) : null] : null,
+        'origem_descricao' => isset($row['origem_descricao']) && trim((string)$row['origem_descricao']) !== ''
+            ? trim((string)$row['origem_descricao']) : null,
+        // Garantia da OS importada (dias, somente leitura no PDV).
+        'garantia_dias' => isset($row['garantia_dias']) && $row['garantia_dias'] !== null
+            ? (int)$row['garantia_dias'] : null,
+        'garantia_somente_leitura' => ($row['origem_tipo'] ?? null) === 'os',
         'caixa_id' => isset($row['caixa_id']) && $row['caixa_id'] !== null ? (int)$row['caixa_id'] : null,
         'terminal_id' => isset($row['terminal_id']) && $row['terminal_id'] !== null ? (int)$row['terminal_id'] : null,
         'motivo_cancelamento' => $row['motivo_cancelamento'] ?? null,
@@ -1593,7 +1869,7 @@ function pdvQrOsBaseConfere(?string $baseQr, array $inst): bool {
 }
 
 /**
- * QR genérico das etiquetas/documentos do Painel Master (1.0.1):
+ * QR genérico das etiquetas/documentos do Painel Master (1.6.9m):
  *   PMOS1:os=<id>;base=<base>            -> OS
  *   PMPEDIDO1:pedido=<id>;base=<base>    -> pedido (etiqueta/documento)
  *   PMLOTE1:lote=<id>;base=<base>        -> lote do balanço (inventário;
@@ -1705,6 +1981,11 @@ function pdvOsResumo(array $os): array {
         'faturado' => !empty($os['faturado']),
         'total_centavos' => pdvDecimalCentavos($os['total'] ?? ($os['totais']['total'] ?? 0)),
         'descricao_produto' => isset($os['descricao_produto']) ? (string)$os['descricao_produto'] : null,
+        'descricao_servico' => pdvOsDescricaoServico($os),
+        'garantia_dias' => pdvOsGarantiaDias($os),
+        'garantia_meses' => pdvOsGarantiaMeses($os),
+        'garantia_texto' => pdvOsGarantiaTexto($os),
+        'garantia_somente_leitura' => true,
         'data_inicial' => $os['data_inicial'] ?? null, 'data_final' => $os['data_final'] ?? null,
     ];
 }
@@ -1720,8 +2001,9 @@ function pdvOsResumo(array $os): array {
  */
 function pdvOsPrevia(array $os): array {
     $itens = []; $avisos = [];
+    $garantiaDiasOs = pdvOsGarantiaDias($os);
     $montar = function (?int $produtoId, ?int $servicoId, string $descricao, string $categoria,
-                        float $qtd, int $preco, int $subtotal) use (&$itens, &$avisos): void {
+                        float $qtd, int $preco, int $subtotal) use (&$itens, &$avisos, $os, $garantiaDiasOs): void {
         $brutoItem = (int)round($qtd * $preco);
         $descontoItem = max(0, $brutoItem - $subtotal);
         if ($subtotal > $brutoItem) {
@@ -1735,6 +2017,11 @@ function pdvOsPrevia(array $os): array {
             'desconto_centavos' => $descontoItem,
             'subtotal_centavos' => $brutoItem - $descontoItem,
             'ja_na_base' => true,
+            // Garantia da OS por item: só mostrar, não editar.
+            'garantia_dias' => $garantiaDiasOs,
+            'garantia_meses' => pdvOsGarantiaMeses($os),
+            'garantia_texto' => pdvOsGarantiaTexto($os),
+            'garantia_somente_leitura' => true,
         ];
     };
     foreach ((array)($os['produtos'] ?? []) as $it) {
@@ -1758,7 +2045,15 @@ function pdvOsPrevia(array $os): array {
     $avisos[] = 'Ao finalizar, o PDV fatura a própria OS #' . (int)($os['id'] ?? 0)
         . ' na base (sem criar venda duplicada) e anota o pagamento na OS.';
     return [
-        'origem' => ['tipo' => 'os', 'id' => (int)($os['id'] ?? 0)],
+        'origem' => ['tipo' => 'os', 'id' => (int)($os['id'] ?? 0),
+            'descricao' => pdvOsDescricaoServico($os)],
+        'descricao_servico' => pdvOsDescricaoServico($os),
+        'descricao_produto' => isset($os['descricao_produto']) ? (string)$os['descricao_produto'] : null,
+        // Garantia só para mostrar: editar pelo PDV é recusado.
+        'garantia_dias' => pdvOsGarantiaDias($os),
+        'garantia_meses' => pdvOsGarantiaMeses($os),
+        'garantia_texto' => pdvOsGarantiaTexto($os),
+        'garantia_somente_leitura' => true,
         'os_id' => (int)($os['id'] ?? 0),
         'numero' => '#' . (int)($os['id'] ?? 0),
         'status' => is_array($os['status'] ?? null) ? (string)($os['status']['nome'] ?? '') : (string)($os['status'] ?? ''),
@@ -2042,8 +2337,11 @@ function pdvSyncAplicarOp(LocalDbAdapter $db, array $cfg, array $ctx, array $ctx
         $body['_sync_admin_aceitou'], $body['_autorizador_resolucao_id'],
         $body['_autorizador_resolucao_nome'],
         // Senha de autorizador NUNCA entra na fila/sync.
-        $body['autorizador_senha'], $body['autorizador_identificador']);
-    if ($aceitarConflitos && $usuarioAdmin && $tipo === 'movimentacao') {
+        $body['autorizador_senha'], $body['autorizador_identificador'],
+        $body['senha'], $body['fechamento_senha'], $body['senha_fechamento'],
+        $body['fechamento_identificador'], $body['senha_confirmacao'],
+        $body['identificador_confirmacao']);
+    if ($aceitarConflitos && $usuarioAdmin && in_array($tipo, ['movimentacao', 'fechamento'], true)) {
         // Admin aceitou na Retaguarda: essa decisão é a autorização
         // (registrada como autorizador na movimentação/auditoria).
         $body['_sync_admin_aceitou'] = true;
@@ -2394,7 +2692,7 @@ function baseGrupoDoUsuario(mysqli|PmBaseDb $conn, array $row): ?array {
 /**
  * Admin da base passa sempre, sem depender de código de grupo:
  * usuário id 1, grupo id 1, grupo com cSistema ou grupo chamado
- * Administrador/Admin. (Bug 1.0.1: admin barrado no Financeiro.)
+ * Administrador/Admin. (Bug 1.8.0m: admin barrado no Financeiro.)
  */
 function baseUsuarioEhAdmin(mysqli|PmBaseDb $conn, array $row): bool {
     if ((int)($row['idUsuarios'] ?? $row['id'] ?? 0) === 1) return true;

@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: pdv-api
  * PDV/Frente de Caixa: handler da API de módulos (moduleApiPdv).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -408,9 +408,35 @@ function moduleApiPdv(LocalDbAdapter $db, array $cfg, array $ctx, string $route,
         }
         $caixas = array_map('pdvCaixaNormalizar',
             pdvDbAll($conn, "SELECT * FROM `{$p}pdv_caixas` WHERE ativo = 1 ORDER BY numero, nome"));
+        // Estado persistido (1.8.6m): atualizar a página mantém o
+        // registro — turno aberto volta daqui, sem abrir caixa
+        // sozinho. PDV fechado NÃO abre caixa: abertura é explícita
+        // (pdv/caixa/abrir com malote opcional + fundo de troco).
+        $turnoAberto = $turnoAbertoDoOperador($usuarioId);
+        $ultimoTurno = null;
+        if (!$turnoAberto && $usuarioId > 0) {
+            try {
+                $ultimoTurno = pdvTurnoNormalizar(pdvDbOne($conn,
+                    "SELECT * FROM `{$p}pdv_turnos` WHERE operador_id = ?
+                     ORDER BY id DESC LIMIT 1", [$usuarioId]));
+            } catch (Throwable $e) { $ultimoTurno = null; }
+        }
+        $caixaConfigurado = pdvCaixaConfigurado($conn, $p, $config,
+            ($terminal && $terminal['ativo'] && $terminal['caixa_ativo']) ? $terminal : null);
         return [200, [
             'config' => $config,
-            'turno_aberto' => $turnoAbertoDoOperador($usuarioId),
+            'estado_caixa' => $turnoAberto ? 'aberto' : 'fechado',
+            'caixa_aberto' => $turnoAberto !== null,
+            'pode_vender' => $turnoAberto !== null,
+            'abertura_automatica' => false,
+            'deve_perguntar_abrir' => $turnoAberto === null,
+            'turno_aberto' => $turnoAberto,
+            'ultimo_turno' => $ultimoTurno,
+            // Número do caixa automático das configurações: a tela
+            // só mostra, não edita (backend recusa troca).
+            'caixa_configurado' => $caixaConfigurado,
+            'caixa_numero' => $turnoAberto['caixa_numero'] ?? $caixaConfigurado['numero'],
+            'malote_obrigatorio' => !empty($config['malote_obrigatorio']),
             'formas_pagamento' => pdvFormasResposta($config),
             'caixas' => $caixas,
             'terminal' => $terminal,
@@ -505,23 +531,29 @@ function moduleApiPdv(LocalDbAdapter $db, array $cfg, array $ctx, string $route,
             $existente = pdvTurnoNormalizar(pdvDbOne($conn, "SELECT * FROM `{$p}pdv_turnos` WHERE uuid = ?", [$uuid]));
             if ($existente) {
                 return [200, array_merge($existente, ['turno' => $existente, 'ja_existia' => true,
+                    'estado_caixa' => $existente['status'] === 'aberto' ? 'aberto' : 'fechado',
                     'aviso' => 'Turno já registrado com este uuid (reenvio); nenhum turno novo foi aberto.'])];
             }
         }
         $aberto = $turnoAbertoDoOperador($usuarioId);
         if ($aberto) {
             return [200, array_merge($aberto, ['turno' => $aberto, 'ja_aberto' => true,
+                'estado_caixa' => 'aberto',
                 'aviso' => 'Já existe um turno aberto para este operador (' . $aberto['caixa_nome']
                     . ' desde ' . $aberto['aberto_em'] . '); ele foi retornado sem abrir outro.'])];
         }
-        $caixaNome = mb_substr(trim((string)($body['caixa_nome'] ?? 'Caixa 1')) ?: 'Caixa 1', 0, 80);
         $fundo = (int)($body['fundo_troco_centavos'] ?? 0);
         if ($fundo < 0) return $err('fundo_troco_centavos não pode ser negativo.');
-        // Caixa/terminal: pelo token do terminal (atalho/instalador) ou
-        // caixa_id escolhido na tela. Terminal inativo ou de outro
-        // operador permitido é recusado; sem vínculo, fluxo antigo vale.
-        $caixaId = isset($body['caixa_id']) && (int)$body['caixa_id'] > 0 ? (int)$body['caixa_id'] : null;
-        $terminalId = null;
+        // Malote (opcional, ou exigido na config) + fundo de troco.
+        [$malote, $erroMalote] = pdvMaloteNormalizar(
+            $body['malote_numero'] ?? $body['malote'] ?? null,
+            !empty($config['malote_obrigatorio']));
+        if ($erroMalote !== null) return $err($erroMalote);
+        // Caixa/terminal: número vem das CONFIGURAÇÕES (terminal
+        // vinculado ou caixa padrão da central), automático. O
+        // cliente não troca: caixa_id/caixa_numero/caixa_nome
+        // divergentes do configurado são recusados no servidor.
+        $terminal = null; $terminalId = null;
         $tokenTerminal = trim((string)($body['terminal_token'] ?? ''));
         if ($tokenTerminal !== '') {
             $terminal = pdvTerminalPorToken($conn, $p, $tokenTerminal);
@@ -531,8 +563,6 @@ function moduleApiPdv(LocalDbAdapter $db, array $cfg, array $ctx, string $route,
                 return $err('Este terminal está vinculado a outro operador.', 403);
             }
             $terminalId = $terminal['id'];
-            $caixaId = $terminal['caixa_id'];
-            $caixaNome = (string)$terminal['caixa_nome'];
             pdvDbExec($conn, "UPDATE `{$p}pdv_terminais` SET ultimo_acesso_em = NOW() WHERE id = ?", [$terminalId]);
         } elseif (!empty($body['terminal_id']) && (int)$body['terminal_id'] > 0) {
             // Terminal pelo id (abertura offline sincronizada: a fila
@@ -542,27 +572,64 @@ function moduleApiPdv(LocalDbAdapter $db, array $cfg, array $ctx, string $route,
                 WHERE t.id = ?", [(int)$body['terminal_id']]);
             if (!$rowTerm) return $err('Terminal não encontrado.', 404);
             $terminal = pdvTerminalNormalizar($rowTerm);
-            if (!$terminal['ativo'] || empty($rowTerm['caixa_ativo'])) return $err('Terminal ou caixa inativo. Ative nas configurações do PDV.', 403);
+            $terminal['caixa_ativo'] = !empty($rowTerm['caixa_ativo']);
+            if (!$terminal['ativo'] || !$terminal['caixa_ativo']) return $err('Terminal ou caixa inativo. Ative nas configurações do PDV.', 403);
             if ($terminal['operador_id'] && $terminal['operador_id'] !== $usuarioId && !$usuarioAdmin) {
                 return $err('Este terminal está vinculado a outro operador.', 403);
             }
             $terminalId = $terminal['id'];
-            $caixaId = $terminal['caixa_id'];
-            $caixaNome = (string)$terminal['caixa_nome'];
-        } elseif ($caixaId) {
-            $caixa = pdvDbOne($conn, "SELECT * FROM `{$p}pdv_caixas` WHERE id = ?", [$caixaId]);
-            if (!$caixa) return $err('Caixa não encontrado.', 404);
-            if (empty($caixa['ativo'])) return $err('Caixa inativo. Ative nas configurações do PDV.', 403);
-            $caixaNome = (string)$caixa['nome'];
         }
+        $caixaCfg = pdvCaixaConfigurado($conn, $p, $config, $terminal);
+        $caixaIdCliente = isset($body['caixa_id']) && (int)$body['caixa_id'] > 0
+            ? (int)$body['caixa_id'] : null;
+        if ($caixaIdCliente !== null && $caixaCfg['caixa_id'] !== null
+                && $caixaIdCliente !== $caixaCfg['caixa_id']) {
+            return [403, ['code' => 'CAIXA_NUMERO_CONFIGURACAO',
+                'message' => 'O caixa é automático das configurações ('
+                    . $caixaCfg['nome'] . ', nº ' . $caixaCfg['numero']
+                    . ') e não pode ser trocado na abertura. Para mudar, ajuste nas configurações do PDV.']];
+        }
+        if ($caixaIdCliente !== null && $caixaCfg['caixa_id'] === null) {
+            // Sem caixa padrão resolvível (vários cadastrados e o
+            // número padrão não casa): aceita só caixa cadastrado
+            // ativo — número/nome continuam os do cadastro.
+            $caixaSel = pdvDbOne($conn, "SELECT * FROM `{$p}pdv_caixas` WHERE id = ?",
+                [$caixaIdCliente]);
+            if (!$caixaSel) return $err('Caixa não encontrado.', 404);
+            if (empty($caixaSel['ativo'])) return $err('Caixa inativo. Ative nas configurações do PDV.', 403);
+            $caixaCfg = ['caixa_id' => (int)$caixaSel['id'],
+                'nome' => (string)$caixaSel['nome'],
+                'numero' => trim((string)($caixaSel['numero'] ?? ''))
+                    ?: (string)$config['caixa_numero_padrao'],
+                'origem' => 'caixa_cadastrado'];
+        }
+        $numeroCliente = trim((string)($body['caixa_numero'] ?? $body['numero_caixa'] ?? ''));
+        if ($numeroCliente !== '' && $numeroCliente !== (string)$caixaCfg['numero']) {
+            return [403, ['code' => 'CAIXA_NUMERO_CONFIGURACAO',
+                'message' => 'O número do caixa vem das configurações (nº '
+                    . $caixaCfg['numero'] . ') e não pode ser trocado na abertura.']];
+        }
+        $nomeCliente = trim((string)($body['caixa_nome'] ?? ''));
+        if ($nomeCliente !== '' && $nomeCliente !== (string)$caixaCfg['nome']
+                && $nomeCliente !== 'Caixa ' . $caixaCfg['numero']) {
+            return [403, ['code' => 'CAIXA_NUMERO_CONFIGURACAO',
+                'message' => 'O caixa vem das configurações (' . $caixaCfg['nome']
+                    . ') e não pode ser trocado na abertura.']];
+        }
+        $caixaId = $caixaCfg['caixa_id'];
+        $caixaNome = (string)$caixaCfg['nome'];
+        $caixaNumero = (string)$caixaCfg['numero'];
         $id = pdvDbExec($conn, "INSERT INTO `{$p}pdv_turnos`
-            (uuid, operador_id, caixa_nome, caixa_id, terminal_id, fundo_troco_centavos)
-            VALUES (?, ?, ?, ?, ?, ?)",
-            [$uuid !== '' ? $uuid : pdvNovoUuid(), $usuarioId, $caixaNome, $caixaId, $terminalId, $fundo]);
+            (uuid, operador_id, caixa_nome, caixa_id, terminal_id, fundo_troco_centavos, malote_numero, caixa_numero)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [$uuid !== '' ? $uuid : pdvNovoUuid(), $usuarioId, $caixaNome, $caixaId, $terminalId, $fundo, $malote, $caixaNumero]);
         $turno = pdvTurnoNormalizar(pdvDbOne($conn, "SELECT * FROM `{$p}pdv_turnos` WHERE id = ?", [$id]));
         pdvAuditar($conn, $p, 'caixa_abrir', $usuarioId, $id, null, null,
-            ['caixa_nome' => $caixaNome, 'caixa_id' => $caixaId, 'terminal_id' => $terminalId, 'fundo_troco_centavos' => $fundo]);
-        return [201, array_merge($turno, ['turno' => $turno])];
+            ['caixa_nome' => $caixaNome, 'caixa_id' => $caixaId, 'caixa_numero' => $caixaNumero,
+             'terminal_id' => $terminalId, 'fundo_troco_centavos' => $fundo,
+             'malote_numero' => $malote]);
+        return [201, array_merge($turno, ['turno' => $turno, 'estado_caixa' => 'aberto',
+            'caixa_configurado' => $caixaCfg])];
     }
     case 'pdv/caixa/fechar': {
         $turnoId = (int)($body['turno_id'] ?? 0);
@@ -591,6 +658,40 @@ function moduleApiPdv(LocalDbAdapter $db, array $cfg, array $ctx, string $route,
         if ($turno['operador_id'] !== $usuarioId && !$usuarioAdmin) {
             return $err('Só o operador do turno (ou um administrador) pode fechar este caixa.', 403);
         }
+        // Fechar o PDV exige senha (1.8.6m): do admin ou do próprio
+        // operador logado, conferida no servidor. Offline a senha
+        // nunca vai na fila: fechamento sincronizado sem senha vira
+        // conflito p/ o admin aceitar na Retaguarda (essa aceitação
+        // é a autorização, registrada). Turno já fechado acima é
+        // idempotente e não pede senha de novo (não reabre).
+        $autorizadorFechamento = null;
+        if (!empty($body['_sync_admin_aceitou'])) {
+            $autorizadorFechamento = ['id' => (int)($body['_autorizador_resolucao_id'] ?? 0) ?: null,
+                'nome' => mb_substr(trim((string)($body['_autorizador_resolucao_nome'] ?? '')), 0, 120)
+                    ?: 'Administrador (Retaguarda)', 'tipo' => 'admin_retaguarda'];
+        } else {
+            try {
+                $falhasFechar = pdvDbOne($conn, "SELECT COUNT(*) AS n FROM `{$p}pdv_auditoria`
+                    WHERE acao = 'caixa_fechar_senha_negada' AND usuario_id = ?
+                      AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)", [$usuarioId]);
+                if ((int)($falhasFechar['n'] ?? 0) >= 5) {
+                    return [429, ['code' => 'FECHAMENTO_SENHA',
+                        'message' => 'Muitas tentativas de senha negadas. Aguarde 10 minutos e tente de novo.']];
+                }
+            } catch (Throwable $e) { /* limite acessório */ }
+            [$autorizadorFechamento, $motivoSenha] =
+                pdvFechamentoSenhaConferir($conn, $p, $turno, $usuarioId, $body);
+            if (!$autorizadorFechamento) {
+                try {
+                    pdvAuditar($conn, $p, 'caixa_fechar_senha_negada', $usuarioId, $turnoId,
+                        null, $motivoSenha, ['operador_id' => $turno['operador_id']]);
+                } catch (Throwable $e) { /* auditoria acessória */ }
+                return [403, ['code' => 'FECHAMENTO_SENHA',
+                    'message' => $motivoSenha === 'sem_senha'
+                        ? 'Para fechar o caixa, informe a senha do operador ou de um administrador.'
+                        : 'Senha não confere. Fechar o caixa exige a senha do operador logado ou de um administrador.']];
+            }
+        }
         $contado = is_array($body['contado'] ?? null) ? $body['contado'] : [];
         $esperado = pdvEsperadoPorForma($conn, $p, $turno);
         $conferencia = []; $diferencaTotal = 0;
@@ -610,12 +711,18 @@ function moduleApiPdv(LocalDbAdapter $db, array $cfg, array $ctx, string $route,
             [$usuarioId, json_encode($conferencia, JSON_UNESCAPED_UNICODE), $diferencaTotal, $turnoId]);
         $turno = pdvTurnoNormalizar(pdvDbOne($conn, "SELECT * FROM `{$p}pdv_turnos` WHERE id = ?", [$turnoId]));
         pdvAuditar($conn, $p, 'caixa_fechar', $usuarioId, $turnoId, null, null,
-            ['conferencia' => $conferencia, 'diferenca_centavos' => $diferencaTotal]);
+            ['conferencia' => $conferencia, 'diferenca_centavos' => $diferencaTotal,
+             'malote_numero' => $turno['malote_numero'] ?? null,
+             'caixa_numero' => $turno['caixa_numero'] ?? null,
+             'autorizador_id' => $autorizadorFechamento['id'] ?? null,
+             'autorizador_nome' => $autorizadorFechamento['nome'] ?? null,
+             'autorizador_tipo' => $autorizadorFechamento['tipo'] ?? null]);
         // Redução Z numerada + conferência pendente (v1.6.46); a tela
         // pergunta se quer imprimir (modal Imprimir/Não, sem travar).
         [$reducaoZ] = pdvReducaoZGerar($conn, $p, $turnoId, $config, $usuarioId);
         return [200, array_merge($turno, ['turno' => $turno, 'conferencia' => $conferencia,
-            'diferenca_centavos' => $diferencaTotal,
+            'diferenca_centavos' => $diferencaTotal, 'estado_caixa' => 'fechado',
+            'autorizador' => $autorizadorFechamento,
             'reducao_z' => $reducaoZ, 'perguntar_imprimir' => $reducaoZ !== null])];
     }
     case 'pdv/admin/turno/fechar_offline': {
@@ -1053,7 +1160,7 @@ case 'pdv/admin/fechamentos':
         if (!pdvPedidosInstalado($conn, $p)) return pdvErroPedidosNaoInstalado();
         if ($method === 'POST') {
             $pedidoId = (int)($body['pedido_id'] ?? $body['id'] ?? 0);
-            // Etiqueta/documento do pedido lido no PDV (1.0.1):
+            // Etiqueta/documento do pedido lido no PDV (1.6.9m):
             // PMPEDIDO1:pedido=<id>;base=<base> vira venda do PDV pela
             // mesma prévia/conversão única da busca. QR de OS lido aqui
             // também resolve (prévia da OS) p/ o caixa não travar na aba.
@@ -1124,7 +1231,7 @@ case 'pdv/admin/fechamentos':
             // Painel (docs/QR-OS.md do módulo), prévia igual à busca.
             $qr = trim((string)($body['qr'] ?? ''));
             if ($qr !== '') {
-                // QR genérico (1.0.1): etiqueta de OS entra com valores
+                // QR genérico (1.6.9m): etiqueta de OS entra com valores
                 // e, após o pagamento, a finalização fatura a própria OS
                 // pelo processo da base (os/{id}/faturar: financeiro +
                 // status de faturamento configurado). Etiqueta de pedido
@@ -1160,6 +1267,16 @@ case 'pdv/admin/fechamentos':
             $os = is_array($r['data']['data'] ?? null) ? $r['data']['data'] : [];
             $motivo = pdvOsImportavelMotivo($os, $conn);
             if ($motivo !== null) return [409, ['code' => 'OS_NAO_IMPORTAVEL', 'message' => $motivo]];
+            $recusaGarantia = pdvOsGarantiaEdicaoRecusada($body, pdvOsGarantiaDias($os));
+            if ($recusaGarantia !== null) {
+                return [403, ['code' => 'GARANTIA_SOMENTE_LEITURA', 'message' => $recusaGarantia]];
+            }
+            // Registra a importação: OS + descrição do serviço.
+            try {
+                pdvAuditar($conn, $p, 'os_importar', $usuarioId ?: null, null, null, null,
+                    ['os_id' => $osId, 'descricao_servico' => pdvOsDescricaoServico($os),
+                     'garantia_dias' => pdvOsGarantiaDias($os)]);
+            } catch (Throwable $e) { /* auditoria acessória */ }
             return [200, ['previa' => pdvOsPrevia($os)]];
         }
         $busca = trim((string)($query['busca'] ?? $body['busca'] ?? ''));
@@ -1325,6 +1442,14 @@ case 'pdv/admin/fechamentos':
             if ($motivo !== null) return [409, ['code' => 'OS_NAO_IMPORTAVEL', 'message' => $motivo]];
             $descontoOrigemCentavos = pdvDecimalCentavos($origemOs['totais']['desconto'] ?? 0);
             $clienteOrigemId = isset($origemOs['cliente']['id']) ? (int)$origemOs['cliente']['id'] : null;
+            // Garantia da OS é somente leitura no PDV (recusa edição
+            // vinda do cliente; eco igual passa). A descrição do
+            // serviço e a garantia são registradas na venda abaixo,
+            // como vieram da base — nunca do corpo do cliente.
+            $recusaGarantia = pdvOsGarantiaEdicaoRecusada($body, pdvOsGarantiaDias($origemOs));
+            if ($recusaGarantia !== null) {
+                return [403, ['code' => 'GARANTIA_SOMENTE_LEITURA', 'message' => $recusaGarantia]];
+            }
         }
         $itensIn = is_array($body['itens'] ?? null) ? $body['itens'] : [];
         if (!$itensIn) return $err('Informe ao menos um item da venda.');
@@ -1757,13 +1882,16 @@ case 'pdv/admin/fechamentos':
             $vendaPdvId = pdvDbExec($conn, "INSERT INTO `{$p}pdv_vendas`
                 (uuid, turno_id, venda_base_id, cliente_id, cliente_nome, vendedor_id, operador_id,
                  subtotal_centavos, desconto_centavos, total_centavos, status,
-                 origem_tipo, origem_id, caixa_id, terminal_id, dispositivo, criado_em_local,
+                 origem_tipo, origem_id, origem_descricao, garantia_dias,
+                 caixa_id, terminal_id, dispositivo, criado_em_local,
                  ajuste_pos_fechamento, comissao_centavos, comissao_pct)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'finalizada', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'finalizada', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [$uuid, $turnoId, $vendaBaseId, $clienteId,
                  mb_substr(trim((string)($body['cliente_nome'] ?? '')), 0, 160) ?: null,
                  $vendedorId, $turno['operador_id'],
                  $subtotal, $descontoTotal, $total, $origemTipo, $origemId,
+                 $origemTipo === 'os' ? pdvOsDescricaoServico($origemOs ?? []) : null,
+                 $origemTipo === 'os' ? pdvOsGarantiaDias($origemOs ?? []) : null,
                  $turno['caixa_id'] ?? null, $turno['terminal_id'] ?? null,
                  isset($body['dispositivo']) ? mb_substr((string)$body['dispositivo'], 0, 120) : null,
                  isset($body['criado_em_local']) ? mb_substr((string)$body['criado_em_local'], 0, 40) : null,
@@ -1831,6 +1959,8 @@ case 'pdv/admin/fechamentos':
             ['uuid' => $uuid, 'venda_base_id' => $vendaBaseId, 'total_centavos' => $total,
              'troco_centavos' => $troco, 'faturada_base' => $faturada,
              'origem_tipo' => $origemTipo, 'origem_id' => $origemId,
+             'origem_descricao' => $origemTipo === 'os' ? pdvOsDescricaoServico($origemOs ?? []) : null,
+             'garantia_dias' => $origemTipo === 'os' ? pdvOsGarantiaDias($origemOs ?? []) : null,
              'origem_marcada' => $origemMarcada, 'os_faturada' => $osFaturada,
              'pedido_status' => $pedidoStatus, 'lancamento_id' => $lancamentoId,
              'ajuste_pos_fechamento' => $posFechamento]);
@@ -3159,6 +3289,21 @@ case 'pdv/admin/fechamentos':
                     $textoPix = mb_substr(trim((string)$valor), 0, $limitesPix[$chave]);
                     pdvSalvarConfigChave($conn, $p, $chave, $textoPix);
                     $salvas[$chave] = $textoPix;
+                    break;
+                case 'caixa_numero_padrao':
+                    $numeroCfg = mb_substr(trim((string)$valor), 0, 20);
+                    if ($numeroCfg === '') return $err('caixa_numero_padrao não pode ficar vazio.');
+                    pdvSalvarConfigChave($conn, $p, $chave, $numeroCfg);
+                    $salvas[$chave] = $numeroCfg;
+                    break;
+                case 'caixa_nome_padrao':
+                    $nomeCfg = mb_substr(trim((string)$valor), 0, 80);
+                    pdvSalvarConfigChave($conn, $p, $chave, $nomeCfg);
+                    $salvas[$chave] = $nomeCfg;
+                    break;
+                case 'malote_obrigatorio':
+                    pdvSalvarConfigChave($conn, $p, $chave, !empty($valor));
+                    $salvas[$chave] = !empty($valor);
                     break;
                 case 'pix_exige_confirmacao':
                 case 'tef_ativo':
