@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: base-mapos
  * Integração com a base MapOS: API/token, prefixo de tabelas, plugin de integração, banco da base (PmBase*), config do módulo na base.
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -584,7 +584,7 @@ function scanMaposInstallationsOnFtp(string $baseScanDir): array {
  * O Core não é "o painel do MapOS": ele gerencia módulos base, e cada
  * base entra por um plugin de integração que declara como manipular
  * arquivos, banco, API, telas/login e restauração de originais.
- * Hoje existe o plugin do MapOS; outra base entra
+ * MapOS, Site Pro, Franquia e o genérico (arquivo integrador); outra base entra
  * registrando um novo plugin aqui, sem refazer o Core.
  */
 function baseIntegrationPlugins(): array {
@@ -602,6 +602,9 @@ function baseIntegrationPlugins(): array {
             'extrasMenuFile' => 'application/views/tema/menu.php',
             'permissionsFile' => 'application/config/permissions_map.php',
         ],
+        'franquia' => franquiaBasePlugin(),
+        'generico' => genericoBasePlugin(),
+        'site' => siteBasePlugin(),
         // Outra base registra-se aqui com as mesmas capacidades;
         // o Core e os cards já são genéricos.
     ];
@@ -610,7 +613,7 @@ function baseIntegrationPlugins(): array {
 function basePluginForInstallation(array $installationRow): array {
     $plugins = baseIntegrationPlugins();
     $type = strtolower(trim((string)($installationRow['base_type'] ?? 'mapos')));
-    return $plugins[$type] ?? $plugins['mapos'];
+    return $plugins[$type] ?? $plugins['generico'];
 }
 
 function basePluginLabel(array $installationRow): string {
@@ -662,7 +665,7 @@ function maposApiRequest(LocalDbAdapter $db, array $cfg, array $installation, st
 }
 
 /* =====================================================================
- * Pedidos & Bancada via Painel (geração 1.0.1)
+ * Pedidos & Bancada via Painel (geração 1.4.12m)
  * Dados próprios (app_pedidos*, app_bancada_*) são lidos/gravados pelo
  * Painel no banco da base; dados nativos vão pela APIv2 via Painel.
  * A tela do módulo na base é só apresentação e chama api/modulos.php
@@ -830,7 +833,7 @@ function writeModulePainelConfig(LocalDbAdapter $db, array $installation, string
             'warning' => 'URL pública do Painel não configurada: configuração do módulo NÃO regravada (chave anterior preservada). Configure a URL pública do Painel e reimplante o módulo.',
             'url_configurada' => false];
     }
-    // 1.0.1: painel_url http fora de localhost é recusada no deploy
+    // 1.6.25m: painel_url http fora de localhost é recusada no deploy
     // (chave não viaja sem criptografia); chave anterior preservada.
     [$urlSegura, $url, $erroUrl] = painelUrlSegura($url);
     if (!$urlSegura) {
@@ -880,8 +883,13 @@ function writeModulePainelConfig(LocalDbAdapter $db, array $installation, string
         $keyIdNovo = (int)($stId->get_result()->fetch_assoc()['id'] ?? 0);
         $stId->close();
     } catch (Throwable $e) { $keyIdNovo = 0; }
+    // base_id/empresa_nome: identificação pública da loja p/ a tela
+    // montar o download do APK já identificado (1.8.11m). Não são
+    // segredo; a chave continua só server-side.
     $payload = ['painel_url' => $url, 'module_key' => $key, 'key_id' => $keyIdNovo,
-        'slug' => $slug, 'updated_at' => date('c')];
+        'slug' => $slug, 'base_id' => (int)$installation['id'],
+        'empresa_nome' => trim((string)($installation['name'] ?? '')),
+        'updated_at' => date('c')];
     $ok = safeWriteFile($file, json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
     if ($ok) {
         @chmod($file, 0640);

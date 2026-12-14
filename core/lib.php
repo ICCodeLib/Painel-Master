@@ -2,12 +2,12 @@
 declare(strict_types=1);
 
 /**
- * Painel Core v1.0.1 — Núcleo PHP 8.2 ou superior + SQLite Local / MySQLi
+ * PAINEL Master v1.10.15 — Núcleo PHP 8.2 ou superior + SQLite Local / MySQLi
  * Gestor de Sistemas & Módulos, Central Técnica (API, Banco, Editor de Arquivos), Restauração GitHub MapOS e Área Gerencial.
  * Licença: MIT
  */
 
-// Versão única (sprint 1.0.1): version.txt é a fonte da versão do produto e
+// Versão única (sprint 1.7.0m): version.txt é a fonte da versão do produto e
 // esta constante é o carimbo dela no código — as duas andam juntas e
 // tests/run.php FALHA se divergirem (idem cabeçalhos, api/v1, site.php).
 // A constante continua literal de propósito: a guarda de versão lê a
@@ -15,8 +15,8 @@ declare(strict_types=1);
 // applyCoreUpdateZip, inclusive em instalações antigas que recebem o
 // pacote novo) além do version.txt; derivar do arquivo quebraria essa
 // leitura. Quem sobe a geração troca version.txt + esta linha juntas.
-const PAINEL_MASTER_VERSION = '1.0.1';
-// PHP mínimo (1.0.1): 8.2, provado rodando (lint + suíte + smoke em
+const PAINEL_MASTER_VERSION = '1.0.2';
+// PHP mínimo (1.6.25m): 8.2, provado rodando (lint + suíte + smoke em
 // PHP 8.2.32; 8.1.34 também passou, mas o piso fica no 8.2, linha mais
 // comum em hospedagem compartilhada). O código não usa recurso 8.2+
 // (piso sintático 8.0; array_is_list é 8.1 e tem polyfill abaixo).
@@ -159,13 +159,13 @@ function sendSecurityHeaders(): void {
 }
 
 // ============================================================================
-// Domínios do Core (geração 1.0.1): o lib.php monolítico foi quebrado
+// Domínios do Core (geração 1.6.25m): o lib.php monolítico foi quebrado
 // em lib/<dominio>.php, sem mudança de comportamento — blocos movidos
 // inteiros, na ordem original dentro de cada domínio. Este arquivo fica
 // só com o bootstrap (versão, checagem de PHP, polyfills, helpers
 // mínimos) e o carregamento dos domínios, na ordem de primeira aparição
 // de cada um no arquivo original. Mapa completo e prova de equivalência:
-// docs/README.md, docs/README.md e tests/.
+// docs/INVENTARIO-LIB-1.6.25M.md, docs/PAINEL-MASTER-V1.6.25M.md e tests/.
 // ============================================================================
 require_once __DIR__ . '/lib/pwa.php';
 require_once __DIR__ . '/lib/core.php';
@@ -179,6 +179,7 @@ require_once __DIR__ . '/lib/central-tecnica.php';
 require_once __DIR__ . '/lib/modulos-deploy.php';
 require_once __DIR__ . '/lib/pedidos-bancada.php';
 require_once __DIR__ . '/lib/crediario.php';
+require_once __DIR__ . '/lib/cliente-pagamentos.php';
 require_once __DIR__ . '/lib/compras.php';
 require_once __DIR__ . '/lib/pdv.php';
 require_once __DIR__ . '/lib/pdv-api.php';
@@ -197,7 +198,23 @@ require_once __DIR__ . '/lib/expansoes.php';
 require_once __DIR__ . '/lib/api-conexao.php';
 require_once __DIR__ . '/lib/diagnostico.php';
 require_once __DIR__ . '/lib/telemetria.php';
+require_once __DIR__ . '/lib/licencas.php';
+require_once __DIR__ . '/lib/pmstore.php';
 require_once __DIR__ . '/lib/tutorial.php';
 require_once __DIR__ . '/lib/ddns.php';
+require_once __DIR__ . '/lib/ddns-registrobr.php';
 require_once __DIR__ . '/lib/site.php';
+require_once __DIR__ . '/lib/base-site.php';
+require_once __DIR__ . '/lib/funcoes-extras.php';
+require_once __DIR__ . '/lib/integracoes-externas.php';
+require_once __DIR__ . '/lib/pagamentos.php';
 require_once __DIR__ . '/lib/atualizador.php';
+require_once __DIR__ . '/lib/multifiliais.php';
+require_once __DIR__ . '/lib/precos-estoque.php';
+require_once __DIR__ . '/lib/franquia.php';
+require_once __DIR__ . '/lib/rh.php';
+require_once __DIR__ . '/lib/contratos.php';
+require_once __DIR__ . '/lib/wiki-conteudo-modulos.php';
+require_once __DIR__ . '/lib/wiki.php';
+require_once __DIR__ . '/lib/cofre-pacotes.php';
+require_once __DIR__ . '/lib/ambientes.php';

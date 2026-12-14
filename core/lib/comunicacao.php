@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: comunicacao
  * Comunicação/chamadas (mensagens p/ PDV, TV e telas, notificações do sistema, API).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -120,7 +120,11 @@ function ensureComunicacaoSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_')
               'chamado_cliente_nome' => 'VARCHAR(180) NULL',
               'chamado_os_id' => 'INT NULL',
               'texto_voz' => 'VARCHAR(1000) NULL',
-              'exibicao_neutra' => 'TINYINT(1) NOT NULL DEFAULT 0'] as $col => $def) {
+              'exibicao_neutra' => 'TINYINT(1) NOT NULL DEFAULT 0',
+              // Origem completa da chamada do PDV (1.8.6m).
+              'origem_caixa_numero' => 'VARCHAR(20) NULL',
+              'origem_turno_id' => 'INT NULL',
+              'origem_malote_numero' => 'VARCHAR(60) NULL'] as $col => $def) {
         if (!isset($existing[$col])) {
             @$conn->query("ALTER TABLE `{$p}comunicacao_mensagens` ADD COLUMN `{$col}` {$def}");
         }
@@ -251,8 +255,19 @@ function comunicacaoMensagemNormalizar(array $row, string $contexto = 'interno')
             'cliente_nome' => $situacao === 'cliente' ? $chamadoNome : null,
             'os_id' => $situacao === 'cliente' ? $chamadoOs : null,
         ],
-        'exige_confirmacao' => !$chamadaCaixa,
-        'acoes' => $chamadaCaixa ? [] : ['confirmada', 'recusada', 'fechada'],
+        'exige_confirmacao' => !$chamadaCaixa
+            || (string)($row['destino_tipo'] ?? '') === 'mapos',
+        'acoes' => ((string)($row['destino_tipo'] ?? '') === 'mapos')
+            ? ['confirmada', 'fechada']
+            : ($chamadaCaixa ? [] : ['confirmada', 'recusada', 'fechada']),
+        // Banner nas telas da base (destino mapos): vermelho, 80%
+        // da tela, fechar/confirmar e expiração (expira_em).
+        'alerta_base' => (string)($row['destino_tipo'] ?? '') === 'mapos',
+        'banner' => (string)($row['destino_tipo'] ?? '') === 'mapos' ? [
+            'cobertura_pct' => 80, 'cor' => 'vermelho',
+            'emergencia' => $categoria === 'emergencia',
+            'acoes' => ['confirmada', 'fechada'],
+        ] : null,
         'categoria' => $categoria,
         'origem' => [
             'caixa_id' => isset($row['origem_caixa_id']) && $row['origem_caixa_id'] !== null
@@ -268,6 +283,11 @@ function comunicacaoMensagemNormalizar(array $row, string $contexto = 'interno')
             'usuario_nome' => ($contexto === 'tela' && $situacao === 'cliente')
                 ? comunicacaoTextoSeguroCliente($row['origem_usuario_nome'] ?? null, 120)
                 : ($row['origem_usuario_nome'] ?? null),
+            'caixa_numero' => $row['origem_caixa_numero'] ?? null,
+            'turno_id' => isset($row['origem_turno_id']) && $row['origem_turno_id'] !== null
+                ? (int)$row['origem_turno_id'] : null,
+            'malote_numero' => ($contexto === 'tela' && $situacao === 'cliente')
+                ? null : ($row['origem_malote_numero'] ?? null),
         ],
         'destino_tipo' => (string)$row['destino_tipo'],
         'destino_id' => isset($row['destino_id']) && $row['destino_id'] !== null
@@ -439,6 +459,33 @@ function comunicacaoPendentesPdv(mysqli|PmBaseDb $conn, string $p,
             'caixa_id' => $info['caixa_id'], 'caixa_nome' => $info['caixa_nome'],
             'terminal_id' => $terminalId ?: null,
             'terminal_nome' => $info['terminal_nome']]);
+        $out[] = comunicacaoMensagemNormalizar($row);
+    }
+    return $out;
+}
+
+/**
+ * Alertas nas telas da base (MapOS): banner vermelho cobrindo 80%
+ * da tela, com fechar/confirmar por usuário e expiração. Entrega
+ * única por usuário (mapos:usuario:{id}): confirmar/fechar tira só
+ * p/ ele; os demais continuam vendo até confirmar ou expirar.
+ */
+function comunicacaoAlertasBasePendentes(mysqli|PmBaseDb $conn, string $p,
+        int $usuarioId, ?string $usuarioNome = null): array {
+    ensureComunicacaoSchema($conn, $p);
+    $chave = 'mapos:usuario:' . max(0, $usuarioId);
+    $rows = pdvDbAll($conn, "SELECT * FROM `{$p}comunicacao_mensagens`
+        WHERE destino_tipo = 'mapos' AND expira_em > ?
+          AND NOT EXISTS (SELECT 1 FROM `{$p}comunicacao_entregas` e
+            WHERE e.mensagem_id = `{$p}comunicacao_mensagens`.id
+              AND e.destino_chave = ?
+              AND e.acao IN ('confirmada','recusada','fechada'))
+        ORDER BY (categoria = 'emergencia') DESC, id ASC LIMIT 20",
+        [date('Y-m-d H:i:s'), $chave]);
+    $out = [];
+    foreach ($rows as $row) {
+        comunicacaoRegistrarExibicao($conn, $p, (int)$row['id'], $chave,
+            ['caixa_nome' => $usuarioNome]);
         $out[] = comunicacaoMensagemNormalizar($row);
     }
     return $out;
@@ -906,18 +953,21 @@ function comunicacaoCriarMensagem(mysqli|PmBaseDb $conn, string $p, array $f): a
     $id = pdvDbExec($conn, "INSERT INTO `{$p}comunicacao_mensagens`
         (tipo, titulo, texto, motivo, categoria, chamado_cliente_id,
          chamado_cliente_nome, chamado_os_id, texto_voz, exibicao_neutra,
-         origem_caixa_id, origem_caixa_nome,
+         origem_caixa_id, origem_caixa_nome, origem_caixa_numero,
+         origem_turno_id, origem_malote_numero,
          origem_terminal_id, origem_terminal_nome, origem_usuario_id,
          origem_usuario_nome, destino_tipo, destino_id, destino_nome, som,
          volume, repetir, voz_ativa, voz_velocidade, voz_repetir, voz_nome,
          duracao_segundos, remetente_id, remetente_nome, criado_em, expira_em)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [$f['tipo'], $f['titulo'] ?? null, $f['texto'] ?? null, $f['motivo'] ?? null,
          $f['categoria'] ?? null,
          $f['chamado_cliente_id'] ?? null, $f['chamado_cliente_nome'] ?? null,
          $f['chamado_os_id'] ?? null, $f['texto_voz'] ?? null,
          !empty($f['exibicao_neutra']) ? 1 : 0,
          $f['origem_caixa_id'] ?? null, $f['origem_caixa_nome'] ?? null,
+         $f['origem_caixa_numero'] ?? null, $f['origem_turno_id'] ?? null,
+         $f['origem_malote_numero'] ?? null,
          $f['origem_terminal_id'] ?? null, $f['origem_terminal_nome'] ?? null,
          $f['origem_usuario_id'] ?? null, $f['origem_usuario_nome'] ?? null,
          $f['destino_tipo'], $f['destino_id'] ?? null, $f['destino_nome'] ?? null,
@@ -1050,6 +1100,8 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
         'comunicacao/destinos' => ['GET'], 'comunicacao/historico' => ['GET'],
         'comunicacao/destinos_chamada_cliente' => ['GET'],
         'comunicacao/diagnostico' => ['GET'],
+        'comunicacao/alertas_base' => ['GET'],
+        'comunicacao/alertas_base/acao' => ['POST'],
     ];
     if (!isset($metodos[$route])) {
         return [404, ['code' => 'NOT_FOUND', 'message' => 'Rota de comunicação não encontrada.']];
@@ -1071,6 +1123,8 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
         'comunicacao/destinos_chamada_cliente' => ['mapos-pdv', 'mapos-tv-corporativa'],
         'comunicacao/historico' => ['mapos-tv-corporativa', 'mapos-pdv'],
         'comunicacao/diagnostico' => ['mapos-pdv', 'mapos-tv-corporativa'],
+        'comunicacao/alertas_base' => ['mapos-tv-corporativa'],
+        'comunicacao/alertas_base/acao' => ['mapos-tv-corporativa'],
     ][$route];
     if (!in_array($slug, $chaves, true)) {
         return [403, ['code' => 'FORBIDDEN',
@@ -1123,6 +1177,38 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
             $terminalNome = trim((string)($info['terminal_nome'] ?? ''))
                 ?: mb_substr(trim((string)($body['terminal_nome'] ?? '')), 0, 180) ?: null;
             $motivo = mb_substr(trim((string)($body['motivo'] ?? '')), 0, 255) ?: null;
+            // Contrato da tela (1.8.6m): caixa_numero/turno_id/
+            // malote_numero identificam qual PDV chamou. O servidor
+            // confere no turno aberto (dado do servidor vence).
+            $caixaNumero = trim((string)($info['caixa_numero'] ?? ''))
+                ?: mb_substr(trim((string)($body['caixa_numero'] ?? '')), 0, 20) ?: null;
+            $turnoIdChamada = max(0, (int)($body['turno_id'] ?? 0)) ?: null;
+            $maloteNumero = mb_substr(trim((string)($body['malote_numero'] ?? '')), 0, 60) ?: null;
+            if ($turnoIdChamada && pdvTabelaExiste($conn, "{$p}pdv_turnos")) {
+                try {
+                    $turnoChamada = pdvDbOne($conn,
+                        "SELECT caixa_id, caixa_nome, caixa_numero, malote_numero, terminal_id
+                         FROM `{$p}pdv_turnos` WHERE id = ?", [$turnoIdChamada]);
+                    if ($turnoChamada) {
+                        if (!$caixaId && !empty($turnoChamada['caixa_id'])) {
+                            $caixaId = (int)$turnoChamada['caixa_id'];
+                        }
+                        if (trim((string)($turnoChamada['caixa_nome'] ?? '')) !== '') {
+                            $caixaNome = trim((string)$turnoChamada['caixa_nome']);
+                        }
+                        $caixaNumero = trim((string)($turnoChamada['caixa_numero'] ?? ''))
+                            ?: $caixaNumero;
+                        $maloteNumero = trim((string)($turnoChamada['malote_numero'] ?? ''))
+                            ?: $maloteNumero;
+                        if (!$terminalId && !empty($turnoChamada['terminal_id'])) {
+                            $terminalId = (int)$turnoChamada['terminal_id'];
+                        }
+                    }
+                } catch (Throwable $e) { /* identificação acessória */ }
+            }
+            if ($caixaNumero && $caixaNome === 'Caixa') {
+                $caixaNome = 'Caixa ' . $caixaNumero;
+            }
             // DUAS situações distintas (Edgar): 1) operador chamando
             // o CLIENTE — tela educada na TV de chamada configurada,
             // motivo interno NUNCA entra (ignorado por código);
@@ -1138,6 +1224,14 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
             $categoria = strtolower(trim((string)($body['categoria_solicitacao']
                 ?? $body['categoria'] ?? '')));
             $situacao = strtolower(trim((string)($body['situacao'] ?? '')));
+            // emergencia=true da tela vence situação/categoria.
+            $emergenciaPedida = !empty($body['emergencia'])
+                && !in_array(strtolower((string)$body['emergencia']),
+                    ['0', 'false', 'nao', 'não'], true);
+            if ($emergenciaPedida) {
+                $categoria = 'emergencia';
+                $situacao = 'supervisor';
+            }
             if ($situacao === 'cliente' || $categoria === 'cliente') {
                 $solicitacao = false;
             } elseif ($situacao === 'supervisor' || isset($categorias[$categoria])) {
@@ -1198,8 +1292,11 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
                     'aviso' => ($solicitacao ? 'Chamada de supervisor' : 'Chamada de cliente') . ' já enviada há poucos segundos; mantida a ativa, sem duplicar.']];
             }
 
-            // Destinos das duas situações (config da TV): cliente só
-            // TVs (normalmente UM dispositivo; grupo permitido);
+            // Onde mostrar (config TV ↔ PDV, por ação): TV, telas
+            // da base (MapOS) e/ou dispositivo (caixas/Retaguarda).
+            $acaoAlerta = $solicitacao ? $categoria : 'chamar_cliente';
+            $destinoAlerta = tvPdvAlertaDestino($config, $acaoAlerta);
+            // Destino da TV (config existente): cliente só TVs;
             // supervisor destino próprio ou 'padrao' seguindo o do
             // cliente. Inválido cai p/ todas as TVs + aviso.
             $destinosCfg = comunicacaoDestinosConfigurados($conn, $p, $config);
@@ -1211,14 +1308,11 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
                     ? (int)($config['solicitacao_destino_id'] ?? 0)
                     : (int)($config['chamada_destino_id'] ?? 0),
                 $solicitacao);
-            $destinoTipo = $destinoResolvido['destino_tipo'];
-            $destinoId = $destinoResolvido['destino_id'];
-            $destinoNome = $destinoResolvido['destino_nome'];
-            $aviso = $destinoResolvido['aviso'];
+            $aviso = $destinoAlerta['tv'] ? $destinoResolvido['aviso'] : null;
             // Supervisor alcançando a TV do cliente: exibição NEUTRA
-            // na tela (motivo só no histórico/caixas) + aviso ao
-            // operador p/ configurar tela de supervisão separada.
-            $exibicaoNeutra = $solicitacao
+            // só na cópia da TV (MapOS/dispositivo são internos e
+            // mostram o motivo).
+            $exibicaoNeutra = $solicitacao && $destinoAlerta['tv']
                 && !empty($destinosCfg['supervisor_sobrepoe_tv_cliente']);
             if ($exibicaoNeutra) {
                 $aviso = trim(($aviso ? $aviso . ' ' : '')
@@ -1226,24 +1320,30 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
                     . 'a tela mostrará só um aviso neutro, sem o motivo. '
                     . 'Configure um dispositivo/grupo de supervisão na TV Corporativa.');
             }
-            // TV desativada nesta base: a chamada fica registrada e
-            // expira sozinha; avisa em vez de fingir entrega.
-            try {
-                $stTv = $db->prepare('SELECT d.status, d.connection_status
-                    FROM ext_module_deployments d
-                    JOIN ext_modules m ON m.id = d.module_id
-                    WHERE m.slug = ? AND d.installation_id = ? LIMIT 1');
-                $slugTv = 'mapos-tv-corporativa';
-                $stTv->bind_param('si', $slugTv, $instId);
-                $stTv->execute();
-                $depTv = $stTv->get_result()->fetch_assoc() ?: null;
-                $stTv->close();
-                if (!$depTv || $depTv['status'] !== 'active'
-                        || $depTv['connection_status'] !== 'connected') {
-                    $aviso = trim(($aviso ? $aviso . ' ' : '')
-                        . 'TV Corporativa não está ativa nesta instalação; a chamada pode não aparecer em nenhuma TV.');
-                }
-            } catch (Throwable $e) { /* aviso acessório */ }
+            if (!$destinoAlerta['tv'] && !$destinoAlerta['mapos']
+                    && !$destinoAlerta['dispositivo']) {
+                $aviso = trim(($aviso ? $aviso . ' ' : '')
+                    . 'Esta ação está configurada para não mostrar alerta (TV Corporativa → Integração com o PDV).');
+            }
+            // TV desativada nesta base: avisa em vez de fingir entrega.
+            if ($destinoAlerta['tv']) {
+                try {
+                    $stTv = $db->prepare('SELECT d.status, d.connection_status
+                        FROM ext_module_deployments d
+                        JOIN ext_modules m ON m.id = d.module_id
+                        WHERE m.slug = ? AND d.installation_id = ? LIMIT 1');
+                    $slugTv = 'mapos-tv-corporativa';
+                    $stTv->bind_param('si', $slugTv, $instId);
+                    $stTv->execute();
+                    $depTv = $stTv->get_result()->fetch_assoc() ?: null;
+                    $stTv->close();
+                    if (!$depTv || $depTv['status'] !== 'active'
+                            || $depTv['connection_status'] !== 'connected') {
+                        $aviso = trim(($aviso ? $aviso . ' ' : '')
+                            . 'TV Corporativa não está ativa nesta instalação; a chamada pode não aparecer em nenhuma TV.');
+                    }
+                } catch (Throwable $e) { /* aviso acessório */ }
+            }
 
             if ($solicitacao) {
                 $rotuloCategoria = $categorias[$categoria];
@@ -1253,17 +1353,27 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
                 $titulo = $emergencia
                     ? 'EMERGÊNCIA — ' . $caixaNome
                     : 'Supervisor — ' . $caixaNome . ': ' . $rotuloCategoria;
+                // Emergência mostra qual PDV chamou + mensagem
+                // padrão configurável na TV Corporativa.
                 $texto = ($emergencia
-                    ? 'EMERGÊNCIA no ' . $caixaNome . ': comparecer imediatamente'
+                    ? 'EMERGÊNCIA no ' . $caixaNome . ': '
+                        . trim((string)($config['emergencia_mensagem_padrao']
+                            ?? 'Comparecer imediatamente.'))
+                        . ($motivo ? ' Motivo: ' . $motivo . '.' : '')
                     : $caixaNome . ' solicita supervisor: ' . $motivoFinal)
                     . ($terminalNome ? ' (' . $terminalNome . ')' : '')
-                    . ($usuarioNome !== '' ? ' — ' . $usuarioNome : '') . '.';
+                    . ($usuarioNome !== '' ? ' — ' . $usuarioNome : '')
+                    . ($emergencia && $maloteNumero ? ' · Malote ' . $maloteNumero : '')
+                    . '.';
+                $textoVozInterno = $emergencia
+                    ? 'Emergência no ' . $caixaNome . '. '
+                        . trim((string)($config['emergencia_mensagem_padrao']
+                            ?? 'Comparecer imediatamente.'))
+                    : $caixaNome . ' solicita supervisor. Motivo: ' . $motivoFinal . '.';
                 $textoVoz = $exibicaoNeutra
                     ? 'Equipe, por favor, comparecer imediatamente ao '
                         . (comunicacaoTextoSeguroCliente($caixaNome) ?: 'Caixa') . '.'
-                    : ($emergencia
-                        ? 'Emergência no ' . $caixaNome . '. Comparecer imediatamente.'
-                        : $caixaNome . ' solicita supervisor. Motivo: ' . $motivoFinal . '.');
+                    : $textoVozInterno;
             } else {
                 $motivoFinal = null;
                 $educado = comunicacaoChamadaClienteTextos(
@@ -1271,26 +1381,26 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
                 $titulo = $educado['titulo'];
                 $texto = $educado['texto'];
                 $textoVoz = $educado['texto_voz'];
+                $textoVozInterno = $textoVoz;
             }
-            $mensagem = comunicacaoCriarMensagem($conn, $p, [
+            $baseMsg = [
                 'tipo' => $tipoMsg,
                 'titulo' => mb_substr($titulo, 0, 180),
                 'texto' => mb_substr($texto, 0, 1000),
-                'texto_voz' => mb_substr($textoVoz, 0, 1000),
                 'motivo' => $motivoFinal,
                 'categoria' => $categoria,
                 'chamado_cliente_id' => $chamadoClienteId,
                 'chamado_cliente_nome' => $chamadoClienteNome,
                 'chamado_os_id' => $chamadoOsId,
-                'exibicao_neutra' => $exibicaoNeutra,
                 'origem_caixa_id' => $caixaId ?: null,
                 'origem_caixa_nome' => $caixaNome,
+                'origem_caixa_numero' => $caixaNumero,
+                'origem_turno_id' => $turnoIdChamada,
+                'origem_malote_numero' => $maloteNumero,
                 'origem_terminal_id' => $terminalId ?: null,
                 'origem_terminal_nome' => $terminalNome,
                 'origem_usuario_id' => $usuarioId ?: null,
                 'origem_usuario_nome' => $usuarioNome !== '' ? $usuarioNome : null,
-                'destino_tipo' => $destinoTipo, 'destino_id' => $destinoId,
-                'destino_nome' => $destinoNome,
                 'som' => (string)($solicitacao ? $config['solicitacao_som'] : $config['chamada_som']),
                 'volume' => (int)($solicitacao ? $config['solicitacao_volume'] : $config['chamada_volume']),
                 'repetir' => !empty($solicitacao ? $config['solicitacao_repetir'] : $config['chamada_repetir']),
@@ -1307,45 +1417,72 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
                 'expira_segundos' => (int)($solicitacao ? $config['solicitacao_expira_segundos'] : $config['chamada_expira_segundos']),
                 'remetente_id' => $usuarioId ?: null,
                 'remetente_nome' => $usuarioNome !== '' ? $usuarioNome : $caixaNome,
-            ]);
-            $payload = ['mensagem' => $mensagem,
-                'situacao' => $solicitacao ? 'supervisor' : 'cliente'];
-            if ($solicitacao && $categoria === 'emergencia') {
-                // A base não tem escrita segura de notificação nativa
-                // (sem tabela/caixa de notificações): emergência
-                // também vira banner interno p/ quem tem acesso à
-                // Frente de Caixa (caixas + Retaguarda, destino
-                // grupo_pdv), com confirmação e histórico. Nunca vai
-                // p/ a TV de cliente com detalhes (neutra acima).
-                $payload['emergencia_notificacao'] = comunicacaoCriarMensagem($conn, $p, [
-                    'tipo' => 'emergencia_caixa',
-                    'titulo' => 'EMERGÊNCIA — ' . $caixaNome,
-                    'texto' => $texto, 'texto_voz' => $textoVoz,
-                    'motivo' => $motivoFinal, 'categoria' => 'emergencia',
-                    'origem_caixa_id' => $caixaId ?: null,
-                    'origem_caixa_nome' => $caixaNome,
-                    'origem_terminal_id' => $terminalId ?: null,
-                    'origem_terminal_nome' => $terminalNome,
-                    'origem_usuario_id' => $usuarioId ?: null,
-                    'origem_usuario_nome' => $usuarioNome !== '' ? $usuarioNome : null,
+            ];
+            $alertas = [];
+            if ($destinoAlerta['tv']) {
+                $alertas['tv'] = comunicacaoCriarMensagem($conn, $p, array_merge($baseMsg, [
+                    'texto_voz' => mb_substr($textoVoz, 0, 1000),
+                    'exibicao_neutra' => $exibicaoNeutra,
+                    'destino_tipo' => $destinoResolvido['destino_tipo'],
+                    'destino_id' => $destinoResolvido['destino_id'],
+                    'destino_nome' => $destinoResolvido['destino_nome'],
+                ]));
+            }
+            if ($destinoAlerta['mapos']) {
+                // Banner vermelho 80% nas telas da base, com
+                // fechar/confirmar por usuário e expiração.
+                $alertas['mapos'] = comunicacaoCriarMensagem($conn, $p, array_merge($baseMsg, [
+                    'texto_voz' => mb_substr($textoVozInterno, 0, 1000),
+                    'exibicao_neutra' => false,
+                    'destino_tipo' => 'mapos', 'destino_id' => null,
+                    'destino_nome' => 'Telas da base (MapOS)',
+                    'som' => $categoria === 'emergencia' ? 'alerta' : $baseMsg['som'],
+                    'expira_segundos' => max(60,
+                        (int)($config['pdv_alerta_mapos_expira_minutos'] ?? 15) * 60),
+                ]));
+            }
+            if ($destinoAlerta['dispositivo']) {
+                $alertas['dispositivo'] = comunicacaoCriarMensagem($conn, $p, array_merge($baseMsg, [
+                    'tipo' => $categoria === 'emergencia' ? 'emergencia_caixa' : $tipoMsg,
+                    'texto_voz' => mb_substr($textoVozInterno, 0, 1000),
+                    'exibicao_neutra' => false,
                     'destino_tipo' => 'grupo_pdv', 'destino_id' => null,
                     'destino_nome' => 'Caixas PDV e Retaguarda',
-                    'som' => 'alerta', 'volume' => 100, 'repetir' => true,
-                    'voz' => ['ativa' => false, 'velocidade' => 1.0, 'repetir' => 0, 'nome' => ''],
-                    'duracao_segundos' => (int)$config['solicitacao_duracao_segundos'],
-                    'expira_segundos' => max(900, (int)$config['solicitacao_expira_segundos']),
-                    'remetente_id' => $usuarioId ?: null,
-                    'remetente_nome' => $usuarioNome !== '' ? $usuarioNome : $caixaNome,
-                ]);
+                    'som' => $categoria === 'emergencia' ? 'alerta' : $baseMsg['som'],
+                    'volume' => $categoria === 'emergencia' ? 100 : $baseMsg['volume'],
+                    'expira_segundos' => $categoria === 'emergencia'
+                        ? max(900, (int)$baseMsg['expira_segundos'])
+                        : (int)$baseMsg['expira_segundos'],
+                ]));
+            }
+            if (!$alertas) {
+                // Nenhum destino: registra no histórico, sem exibir.
+                $alertas['nenhum'] = comunicacaoCriarMensagem($conn, $p, array_merge($baseMsg, [
+                    'texto_voz' => mb_substr($textoVozInterno, 0, 1000),
+                    'exibicao_neutra' => false,
+                    'destino_tipo' => 'nenhum', 'destino_id' => null,
+                    'destino_nome' => 'Sem exibição (configuração)',
+                    'expira_segundos' => 60,
+                ]));
+            }
+            $mensagem = $alertas['tv'] ?? $alertas['mapos']
+                ?? $alertas['dispositivo'] ?? $alertas['nenhum'];
+            $payload = ['mensagem' => $mensagem, 'alertas' => $alertas,
+                'acao' => $acaoAlerta, 'destino_alerta' => $destinoAlerta,
+                'situacao' => $solicitacao ? 'supervisor' : 'cliente'];
+            if (isset($alertas['dispositivo']) && $categoria === 'emergencia') {
+                $payload['emergencia_notificacao'] = $alertas['dispositivo'];
             }
             // Diagnóstico imediato p/ o operador: quem pode exibir
-            // agora. Sem dispositivo online, avisa na hora (nunca
-            // fingir que a TV viu).
-            $alvoChamada = comunicacaoAlvoResumo($conn, $p, $destinoTipo, $destinoId);
-            $payload['entrega'] = $alvoChamada;
-            if ($alvoChamada['motivo_sem_entrega']) {
-                $aviso = trim(($aviso ? $aviso . ' ' : '')
-                    . $alvoChamada['motivo_sem_entrega']);
+            // agora na TV. Sem dispositivo online, avisa na hora.
+            if ($destinoAlerta['tv']) {
+                $alvoChamada = comunicacaoAlvoResumo($conn, $p,
+                    $destinoResolvido['destino_tipo'], $destinoResolvido['destino_id']);
+                $payload['entrega'] = $alvoChamada;
+                if ($alvoChamada['motivo_sem_entrega']) {
+                    $aviso = trim(($aviso ? $aviso . ' ' : '')
+                        . $alvoChamada['motivo_sem_entrega']);
+                }
             }
             if ($aviso) $payload['aviso'] = $aviso;
             return [201, $payload];
@@ -1476,6 +1613,44 @@ function moduleApiComunicacao(LocalDbAdapter $db, array $cfg, array $ctx, string
                 'contexto' => 'pdv', 'caixa_id' => $caixaId ?: null,
                 'terminal_id' => $terminalId ?: null,
                 'servidor_em' => date('c')]];
+        }
+        case 'comunicacao/alertas_base': {
+            // Banner nas telas da base: pendentes p/ este usuário
+            // (confirmar/fechar é por usuário; expira sozinho).
+            if (!$usuarioId) return $err('usuario_id obrigatório.');
+            return [200, ['mensagens' => comunicacaoAlertasBasePendentes(
+                    $conn, $p, $usuarioId, $usuarioNome !== '' ? $usuarioNome : null),
+                'servidor_em' => date('c')]];
+        }
+        case 'comunicacao/alertas_base/acao': {
+            if (!$usuarioId) return $err('usuario_id obrigatório.');
+            $mensagemId = (int)($body['mensagem_id'] ?? 0);
+            $acao = (string)($body['acao'] ?? '');
+            if (!$mensagemId) return $err('Informe mensagem_id.');
+            if (!in_array($acao, ['confirmada', 'fechada'], true)) {
+                return $err('Ação inválida (confirmada|fechada).');
+            }
+            $msg = pdvDbOne($conn, "SELECT * FROM `{$p}comunicacao_mensagens`
+                WHERE id = ? AND destino_tipo = 'mapos'", [$mensagemId]);
+            if (!$msg) return $err('Alerta não encontrado.', 404);
+            $chave = 'mapos:usuario:' . $usuarioId;
+            $agora = date('Y-m-d H:i:s');
+            pdvDbExec($conn, "INSERT INTO `{$p}comunicacao_entregas`
+                (mensagem_id, destino_chave, caixa_nome, exibida_em, acao, acao_em, usuario_id, usuario_nome)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                  usuario_id = COALESCE(usuario_id, VALUES(usuario_id)),
+                  usuario_nome = COALESCE(usuario_nome, VALUES(usuario_nome)),
+                  acao_em = IF(acao IS NULL, VALUES(acao_em), acao_em),
+                  acao = COALESCE(acao, VALUES(acao))",
+                [$mensagemId, $chave, $usuarioNome !== '' ? $usuarioNome : null,
+                 $agora, $acao, $agora, $usuarioId,
+                 $usuarioNome !== '' ? $usuarioNome : null]);
+            $entrega = comunicacaoEntregaNormalizar(pdvDbOne($conn,
+                "SELECT * FROM `{$p}comunicacao_entregas`
+                 WHERE mensagem_id = ? AND destino_chave = ?", [$mensagemId, $chave]));
+            return [200, ['mensagem_id' => $mensagemId, 'entrega' => $entrega,
+                'acao' => $entrega['acao'] ?? $acao]];
         }
         case 'comunicacao/diagnostico': {
             return [200, comunicacaoDiagnostico($db, $inst, $conn, $p)];

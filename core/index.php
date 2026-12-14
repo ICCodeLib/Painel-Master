@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Painel Core v1.0.1 — Módulo Core (Bootstrap 5.3 + Tema Admin da base · SQLite Local / MySQLi)
+ * PAINEL Master v1.10.15 — Módulo Core (Bootstrap 5.3 + Tema Admin da base · SQLite Local / MySQLi)
  * Licença: MIT
  */
 
@@ -16,10 +16,44 @@ if (($_GET['api'] ?? '') === 'conexao') {
     require __DIR__ . '/api/conexao.php';
     exit;
 }
-// Receptor público da telemetria anônima (1.0.1): só grava com o
+// Receptor público da telemetria anônima (1.6.24m): só grava com o
 // módulo privado ativo nesta instalação; ver docs/TELEMETRIA.md.
 if (($_GET['api'] ?? '') === 'telemetria') {
     require __DIR__ . '/api/telemetria.php';
+    exit;
+}
+// Validação de licenças comerciais (Painel Pro emissor): ativar/
+// revalidar/desativar por chave+token assinado; ver
+// docs/LICENCAS-E-VALIDACAO.md. Sem login: quem autentica é a
+// chave (ativação) ou o token assinado (revalidação).
+if (($_GET['api'] ?? '') === 'licenca') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    require_once __DIR__ . '/lib.php';
+    if (trim((string)($_GET['route'] ?? ''), '/') !== 'validar') {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'code' => 'NOT_FOUND',
+            'message' => 'Rota de licença não encontrada.']);
+        exit;
+    }
+    $cfgLic = loadConfig();
+    $dbLic = $cfgLic ? connectDb($cfgLic) : null;
+    if (!$dbLic) {
+        http_response_code(503);
+        echo json_encode(['ok' => false, 'code' => 'NOT_INSTALLED',
+            'message' => 'Painel Master ainda não instalado.']);
+        exit;
+    }
+    ensurePainelSchema($dbLic);
+    [$statusLic, $payloadLic] = licencaHandleValidacao(
+        $dbLic,
+        (string)($_SERVER['REQUEST_METHOD'] ?? 'GET'),
+        (string)file_get_contents('php://input'),
+        (string)($_SERVER['CONTENT_TYPE'] ?? ''),
+        $cfgLic
+    );
+    http_response_code($statusLic);
+    echo json_encode($payloadLic, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 // DDNS também pelo index.php: hospedagem pode não servir /api/ e o
@@ -37,6 +71,18 @@ if (($_GET['api'] ?? '') === 'site') {
 // App Windows de atualização também pelo index.php (api=atualizador).
 if (($_GET['api'] ?? '') === 'atualizador') {
     require __DIR__ . '/api/atualizador.php';
+    exit;
+}
+// APK do entregador também pelo index.php (api=entregador).
+if (($_GET['api'] ?? '') === 'entregador') {
+    require __DIR__ . '/api/entregador.php';
+    exit;
+}
+// Capturas da Wiki também pelo index.php (hospedagem pode não
+// servir assets/): imagem ilustrativa, sem dado de loja.
+if (($_GET['api'] ?? '') === 'wiki') {
+    require_once __DIR__ . '/lib.php';
+    wikiServirImagem((string)($_GET['imagem'] ?? ''));
     exit;
 }
 // PWA (manifest/SW/offline) antes de sessão/banco: o navegador busca sem login.
@@ -66,17 +112,18 @@ function appendImportConsole(string $level, string $message): void {
     }
     $_SESSION['import_console'][] = [
         'at' => date('H:i:s'),
+        'ts' => time(),
         'level' => $level,
         'message' => $message,
     ];
-    if (count($_SESSION['import_console']) > 40) {
-        $_SESSION['import_console'] = array_slice($_SESSION['import_console'], -40);
+    if (count($_SESSION['import_console']) > 500) {
+        $_SESSION['import_console'] = array_slice($_SESSION['import_console'], -500);
     }
 }
 
 
 /**
- * Leva em segundo plano (1.0.1): responde o redirect na hora e o
+ * Leva em segundo plano (1.6.21m): responde o redirect na hora e o
  * processamento continua no servidor mesmo se a conexão cair ou a
  * tela fechar. Se a hospedagem matar o processo, a fila persistida
  * retoma no próximo acesso (poll de status em Módulos).
@@ -580,7 +627,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
 $currentUser = $_SESSION['user'] ?? null;
 if ($currentUser && function_exists('sincronizarCentralSeCoreSubiu')) {
     // Core subiu: central/helper novos vão p/ as bases na 1ª abertura,
-    // sem precisar atualizar/desinstalar módulo (1.0.1).
+    // sem precisar atualizar/desinstalar módulo (1.8.0m).
     sincronizarCentralSeCoreSubiu($db);
 }
 if (!$currentUser) {
@@ -721,7 +768,7 @@ if (!$currentUser) {
     </div>
   </div>
   <script>
-  // Leva em segundo plano (1.0.1): consulta o andamento; a própria
+  // Leva em segundo plano (1.6.21m): consulta o andamento; a própria
   // consulta retoma a fila no servidor se ela tiver parado. Ao
   // concluir, recarrega uma vez p/ mostrar resultado/modal/cards.
   (function(){
@@ -748,7 +795,7 @@ if (!$currentUser) {
     exit;
 }
 
-// Edição de usuário (1.0.1): a sessão é conferida no banco a cada
+// Edição de usuário (1.6.23m): a sessão é conferida no banco a cada
 // acesso — usuário desativado/excluído perde a sessão na hora e
 // nome/e-mail/perfil editados valem sem precisar logar de novo.
 try {
@@ -783,7 +830,7 @@ $isAuditor = $currentUser['role'] === 'auditor';
 $page = (string)($_GET['page'] ?? 'dashboard');
 // Página por perfil (menu e URL direta): Administração/Backups/Sistema/
 // Financeiro/API só admin; Usuários só Super Admin; Auditoria admin/auditor.
-$pmPaginasAdmin = ['admin', 'backups', 'system', 'finance', 'workbench', 'speedtest', 'ddns'];
+$pmPaginasAdmin = ['admin', 'backups', 'system', 'finance', 'workbench', 'speedtest', 'ddns', 'licencas'];
 if (in_array($page, $pmPaginasAdmin, true) && !$isAdmin) {
     redirectWithFlash('index.php?page=dashboard', 'error', 'Seu perfil não acessa esta área.');
 }
@@ -793,11 +840,25 @@ if ($page === 'users' && !$isSuperAdmin) {
 if ($page === 'logs' && !$isAdmin && !$isAuditor) {
     redirectWithFlash('index.php?page=dashboard', 'error', 'Seu perfil não acessa a Auditoria.');
 }
-// Status da leva de instalação/atualização em segundo plano (1.0.1):
+// Status da leva de instalação/atualização em segundo plano (1.6.21m):
 // a tela de Módulos consulta de tempos em tempos; se a leva ficou
 // incompleta (conexão caiu, tela fechou, hospedagem matou o processo)
 // e nenhum processo está rodando, ESTA consulta retoma a fila depois
 // de responder — sem duplicar o que já instalou.
+
+if ($page === 'pmstore_baixar') {
+    if (!$isAdmin) redirectWithFlash('index.php?page=pmstore', 'error', 'Apenas Administradores.');
+    $r = pmstoreBaixarZipVinculado($db, strtolower(trim((string)($_GET['slug'] ?? ''))), $currentUser);
+    if (empty($r['ok']) || empty($r['arquivo']) || !is_file((string)$r['arquivo'])) {
+        redirectWithFlash('index.php?page=pmstore', 'error', (string)($r['erro'] ?? 'Download indisponível.'));
+    }
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . basename((string)($r['nome_download'] ?? 'modulo.zip')) . '"');
+    header('Content-Length: ' . filesize((string)$r['arquivo']));
+    readfile((string)$r['arquivo']);
+    @unlink((string)$r['arquivo']);
+    exit;
+}
 if ($page === 'install_job_status') {
     header('Content-Type: application/json; charset=utf-8');
     if (!$isAdmin) {
@@ -818,10 +879,18 @@ if ($page === 'install_job_status') {
         'status' => (string)($pmJob['status'] ?? ''),
         'done' => $pmDone,
         'total' => $pmTotal,
+        'percent' => $pmTotal > 0 ? (int)round($pmDone * 100 / $pmTotal) : 0,
+        'current' => installJobCurrentLabel($pmJob),
+        'step' => (string)($pmJob['step'] ?? ''),
+        'step_label' => (string)($pmJob['step_label'] ?? ''),
+        'current_file' => (string)($pmJob['current_file'] ?? ''),
+        'files_total' => (int)($pmJob['files_total'] ?? 0),
+        'files_done' => (int)($pmJob['files_done'] ?? $pmDone),
+        'items_total' => (int)($pmJob['items_total'] ?? $pmTotal),
         'result_type' => (string)($pmJob['result_type'] ?? ''),
         'summary' => (string)($pmJob['summary'] ?? ''),
         'pending_count' => count((array)($pmJob['pending_base_updates'] ?? [])),
-        'log' => array_slice((array)($pmJob['log'] ?? []), -40),
+        'log' => array_slice((array)($pmJob['log'] ?? []), -500),
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     ignore_user_abort(true);
     session_write_close();
@@ -839,7 +908,7 @@ if ($page === 'install_job_status') {
     }
     exit;
 }
-// Teste de velocidade (1.0.1): endpoints só-admin. Payload de teste
+// Teste de velocidade (1.6.22m): endpoints só-admin. Payload de teste
 // descartável, teto de 8 MB por requisição, nada gravado no servidor.
 if (in_array($page, ['speed_ping', 'speed_download', 'speed_upload', 'speed_bases', 'speed_save'], true)) {
     header('Cache-Control: no-store, no-cache, must-revalidate');
@@ -916,7 +985,7 @@ if (in_array($page, ['speed_ping', 'speed_download', 'speed_upload', 'speed_base
     echo json_encode(['ok' => true, 'entry' => $entry], JSON_UNESCAPED_UNICODE);
     exit;
 }
-// Telemetria simples (1.0.1): aviso único de instalação, disparado
+// Telemetria simples (1.7.3m): aviso único de instalação, disparado
 // por fetch ao admin abrir o Painel (não trava a tela; timeout curto e
 // falha silenciosa no telemetrySendPing). Sem consentimento ou sem
 // endpoint configurado, não envia nada.
@@ -934,6 +1003,13 @@ if ($page === 'telemetry_ping') {
         telemetrySendPing($db, $cfg);
     } catch (Throwable $e) {
         // Silencioso: telemetria nunca atrapalha o uso do Painel.
+    }
+    try {
+        // Validação de licença (contrato, não telemetria): renova a
+        // carência no emissor no máximo 1x/dia; falha de rede mantém
+        // o token atual até a carência acabar.
+        licencaRevalidarOnline($db, $cfg);
+    } catch (Throwable $e) {
     }
     echo json_encode(['ok' => true]);
     exit;
@@ -1008,6 +1084,21 @@ if (($page === 'download_backup') && !empty($_GET['uid'])) {
         }
     }
     redirectWithFlash('index.php?page=backups', 'error', 'Arquivo de backup não encontrado.');
+}
+
+if (($page === 'download_pacote') && !empty($_GET['id'])) {
+    if (!$isAdmin) redirectWithFlash('index.php?page=dashboard', 'error', 'Seu perfil não baixa pacotes.');
+    $pmPacote = cofrePacotesLinha($db, (int)$_GET['id']);
+    $pmCheck = $pmPacote ? cofrePacotesConferir($db, (int)$pmPacote['id']) : ['ok' => false];
+    if ($pmPacote && $pmCheck['ok']) {
+        $target = cofrePacotesDir() . '/' . $pmPacote['slug'] . '/' . basename((string)$pmPacote['file_name']);
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . basename((string)$pmPacote['file_name']) . '"');
+        header('Content-Length: ' . (string)filesize($target));
+        readfile($target);
+        exit;
+    }
+    redirectWithFlash('index.php?page=backups#cofre-pacotes', 'error', 'Pacote não encontrado ou com problema na conferência.');
 }
 
 if (($page === 'download_example') && !empty($_GET['file'])) {
@@ -1196,8 +1287,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $maposEmail = trim((string)($_POST['mapos_login_email'] ?? ''));
         $maposPassPlain = (string)($_POST['mapos_login_password'] ?? '');
         $tlsInseguro = !empty($_POST['tls_inseguro']) ? 1 : 0;
+        $baseType = ambienteTipoNormalizar($_POST['base_type'] ?? 'generico');
+        $connectorPath = ambienteConectorCaminhoNormalizar($_POST['connector_path'] ?? '');
+        if ($name === '' || $url === '') {
+            redirectWithFlash('index.php?page=installations', 'error', 'Informe nome e URL do ambiente.');
+        }
         $autoTokenMsg = '';
-        if ($tokenPlain === '' && $maposEmail !== '' && $maposPassPlain !== '' && $url !== '') {
+        if ($baseType === 'mapos' && $tokenPlain === '' && $maposEmail !== '' && $maposPassPlain !== '' && $url !== '') {
             $cap = captureMaposApiToken($url, $maposEmail, $maposPassPlain, (bool)$tlsInseguro);
             if ($cap['ok']) {
                 $tokenPlain = $cap['token'];
@@ -1206,15 +1302,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $tokenEnc = $tokenPlain !== '' ? encryptToken($tokenPlain, (string)$cfg['app_key']) : '';
         $maposPassEnc = $maposPassPlain !== '' ? encryptToken($maposPassPlain, (string)$cfg['app_key']) : '';
+        ensureAmbientesSchema($db);
+        $statusNovo = $baseType === 'generico' ? 'Aguardando arquivo integrador' : 'Ativa';
         $stmt = $db->prepare(
-            "INSERT INTO ext_installations (name, url, mapos_version, responsible, environment, status, api_token_enc, mapos_login_email, mapos_login_pass_enc, mapos_root_path, tls_inseguro)
-             VALUES (?, ?, ?, ?, 'Producao', 'Ativa', ?, ?, ?, ?, ?)"
+            "INSERT INTO ext_installations (name, url, mapos_version, responsible, environment, status, api_token_enc, mapos_login_email, mapos_login_pass_enc, mapos_root_path, tls_inseguro, base_type, connector_path)
+             VALUES (?, ?, ?, ?, 'Producao', ?, ?, ?, ?, ?, ?, ?, ?)"
         );
-        $stmt->bind_param('ssssssssi', $name, $url, $ver, $currentUser['name'], $tokenEnc, $maposEmail, $maposPassEnc, $rootPath, $tlsInseguro);
+        $stmt->bind_param('sssssssssiss', $name, $url, $ver, $currentUser['name'], $statusNovo, $tokenEnc, $maposEmail, $maposPassEnc, $rootPath, $tlsInseguro, $baseType, $connectorPath);
         $stmt->execute();
         $stmt->close();
-        recordAudit($db, 'SUCCESS', 'ambiente', 'installation.create', 'Ambiente "' . $name . '" cadastrado.' . $autoTokenMsg, $currentUser);
-        redirectWithFlash('index.php?page=installations', 'success', 'Instalação cadastrada.' . $autoTokenMsg);
+        $novoInstId = (int)$db->lastInsertId();
+        if ($baseType === 'generico' && $novoInstId > 0) {
+            $gerou = ambienteConectorGerarChave($db, $cfg, $novoInstId);
+            $autoTokenMsg = !empty($gerou['ok'])
+                ? ' Baixe o arquivo integrador no card, suba na raiz do ambiente e clique em Verificar pela URL.'
+                : ' ' . (string)($gerou['erro'] ?? '');
+        }
+        recordAudit($db, 'SUCCESS', 'ambiente', 'installation.create', 'Ambiente "' . $name . '" (' . $baseType . ') cadastrado.' . $autoTokenMsg, $currentUser);
+        redirectWithFlash('index.php?page=installations&edit=' . $novoInstId, 'success', 'Ambiente cadastrado.' . $autoTokenMsg);
     }
 
     if ($action === 'update_installation') {
@@ -1229,9 +1334,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $maposEmail = trim((string)($_POST['mapos_login_email'] ?? ''));
         $maposPassPlain = (string)($_POST['mapos_login_password'] ?? '');
         if ($instId <= 0 || $name === '' || $url === '') {
-            redirectWithFlash('index.php?page=installations', 'error', 'Informe nome e URL válidos da instalação MapOS.');
+            redirectWithFlash('index.php?page=installations', 'error', 'Informe nome e URL válidos do ambiente.');
         }
         $tlsInseguro = !empty($_POST['tls_inseguro']) ? 1 : 0;
+        $instAtual = siteBaseLinha($db, $instId);
+        if ($instAtual && ambienteEhGenerico($instAtual)) {
+            $connectorPath = ambienteConectorCaminhoNormalizar($_POST['connector_path'] ?? ($instAtual['connector_path'] ?? ''));
+            $stGen = $db->prepare("UPDATE ext_installations SET name=?, url=?, mapos_version=?, connector_path=?, tls_inseguro=? WHERE id=?");
+            $stGen->bind_param('ssssii', $name, $url, $ver, $connectorPath, $tlsInseguro, $instId);
+            $stGen->execute(); $stGen->close();
+            recordAudit($db, 'SUCCESS', 'ambiente', 'installation.update',
+                'Ambiente genérico "' . $name . '" atualizado (URL/conector).', $currentUser);
+            redirectWithFlash('index.php?page=installations&edit=' . $instId, 'success',
+                'Ambiente salvo. Use Verificar pela URL p/ conferir o arquivo integrador.');
+        }
+        if ($instAtual && siteBaseEhSite($instAtual)) {
+            $vinculoId = array_key_exists('linked_installation_id', $_POST)
+                ? (int)$_POST['linked_installation_id']
+                : (int)($instAtual['linked_installation_id'] ?? 0);
+            $vinculoOk = null;
+            foreach (siteBaseBasesVinculaveis($db) as $candBase) {
+                if ((int)$candBase['id'] === $vinculoId) $vinculoOk = $vinculoId;
+            }
+            $stSite = $db->prepare("UPDATE ext_installations SET name=?, url=?, linked_installation_id=?, tls_inseguro=?, status=?, mapos_root_path=? WHERE id=?");
+            $statusSite = $url !== '' ? 'Ativa' : 'Aguardando URL';
+            $stSite->bind_param('ssiissi', $name, $url, $vinculoOk, $tlsInseguro, $statusSite, $rootPath, $instId);
+            $stSite->execute(); $stSite->close();
+            // Token é invisível e gerenciado pelo Painel: pareia sozinho.
+            $gravouSalvar = siteBaseParearAutomatico($db, $cfg, $instId);
+            recordAudit($db, 'SUCCESS', 'ambiente', 'site_base.update',
+                'Base site "' . $name . '" atualizada (URL/vínculo).', $currentUser);
+            redirectWithFlash('index.php?page=installations&edit=' . $instId, 'success',
+                'Site salvo. ' . (!empty($gravouSalvar['ok'])
+                    ? (string)$gravouSalvar['mensagem']
+                    : 'Abra Conectar site: tudo se resolve no modal.'));
+        }
         $stmt = $db->prepare('UPDATE ext_installations SET name=?, url=?, mapos_version=?, api_docs_path=?, mapos_root_path=?, mapos_login_email=?, tls_inseguro=? WHERE id=?');
         $stmt->bind_param('ssssssii', $name, $url, $ver, $apiDocs, $rootPath, $maposEmail, $tlsInseguro, $instId);
         $stmt->execute();
@@ -1324,6 +1461,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $si->close();
         if (!$inst) redirectWithFlash('index.php?page=installations', 'error', 'Instalação não encontrada.');
 
+        if (ambienteEhGenerico($inst)) {
+            $resTeste = ambienteConectorVerificar($db, $cfg, $instId);
+            recordAudit($db, !empty($resTeste['ok']) ? 'SUCCESS' : 'WARN', 'ambiente',
+                'connector.verify', 'Ambiente "' . $inst['name'] . '": '
+                . (string)($resTeste['mensagem'] ?? $resTeste['erro'] ?? ''), $currentUser);
+            redirectWithFlash('index.php?page=installations',
+                !empty($resTeste['ok']) ? 'success' : 'error',
+                (string)($resTeste['mensagem'] ?? $resTeste['erro'] ?? 'Verificação falhou.'));
+        }
+        if (siteBaseEhSite($inst)) {
+            siteBaseParearAutomatico($db, $cfg, $instId);
+            $resTeste = siteBaseTestar($db, $cfg, $instId);
+            redirectWithFlash(siteBaseVoltarSeguro((string)($_POST['voltar'] ?? ''), $instId),
+                !empty($resTeste['ok']) ? 'success' : 'error',
+                (string)($resTeste['mensagem'] ?? $resTeste['erro'] ?? 'Teste falhou.'));
+        }
         $baseUrl = rtrim((string)$inst['url'], '/');
         $apiPath = '/' . ltrim((string)($inst['api_docs_path'] ?: '/api/docs/openapi.json'), '/');
         $targetUrl = $baseUrl . $apiPath;
@@ -1352,8 +1505,121 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirectWithFlash('index.php?page=installations', $ok ? 'success' : 'error', $msg);
     }
 
+    if (in_array($action, ['site_base_sincronizar', 'site_base_atualizar', 'site_base_conectar',
+        'site_base_importar_produtos', 'site_base_renovar_token'], true)) {
+        if (!$isAdmin) redirectWithFlash('index.php?page=installations', 'error', 'Apenas Administradores.');
+        $instId = (int)($_POST['installation_id'] ?? 0);
+        $instSite = siteBaseLinha($db, $instId);
+        if (!$instSite || !siteBaseEhSite($instSite)) {
+            redirectWithFlash('index.php?page=installations', 'error', 'Base site não encontrada.');
+        }
+        // Resultado volta p/ tela onde o admin já estava (card/Ambientes).
+        $voltarSite = siteBaseVoltarSeguro((string)($_POST['voltar'] ?? ''), $instId);
+        if ($action === 'site_base_conectar') {
+            // Salva URL/nome do formulário e conecta tudo num clique.
+            $urlSite = trim((string)($_POST['url'] ?? $instSite['url'] ?? ''));
+            $nomeSite = trim((string)($_POST['name'] ?? $instSite['name'] ?? '')) ?: (string)$instSite['name'];
+            coreDbExec($db, 'UPDATE ext_installations SET name=?, url=?, status=? WHERE id=?',
+                'sssi', [$nomeSite, $urlSite, $urlSite !== '' ? 'Ativa' : 'Aguardando URL', $instId]);
+            $resConectar = siteBaseConectar($db, $cfg, $instId,
+                (int)($_POST['linked_installation_id'] ?? 0),
+                (array)($_POST['modulos_site'] ?? []), $currentUser,
+                trim(getSetting($db, 'public_base_url', '')) ?: painelPublicUrl(),
+                null, null,
+                ['importar_produtos' => !empty($_POST['importar_produtos_site'])]);
+            $avisosConectar = (array)($resConectar['avisos'] ?? []);
+            recordAudit($db, !empty($resConectar['ok']) ? 'SUCCESS' : 'WARN', 'ambiente',
+                'site_base.conectar', 'Site "' . $nomeSite . '": '
+                . (string)($resConectar['mensagem'] ?? $resConectar['erro'] ?? ''), $currentUser);
+            if (!empty($_POST['ajax'])) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => !empty($resConectar['ok']),
+                    'passos' => (array)($resConectar['passos'] ?? []),
+                    'avisos' => $avisosConectar,
+                    'precisa_integrador' => !empty($resConectar['precisa_integrador']),
+                    'mensagem' => (string)($resConectar['mensagem'] ?? $resConectar['erro'] ?? '')],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                exit;
+            }
+            redirectWithFlash($voltarSite,
+                !empty($resConectar['ok']) ? 'success' : 'warning',
+                trim((string)($resConectar['mensagem'] ?? $resConectar['erro'] ?? '')
+                    . ' ' . implode(' ', $avisosConectar)));
+        }
+        $resSite = $action === 'site_base_importar_produtos'
+            ? siteBaseImportarProdutos($db, $cfg, $instId)
+            : ($action === 'site_base_sincronizar'
+            ? siteBaseSincronizar($db, $cfg, $instId)
+            : ($action === 'site_base_atualizar'
+                ? siteBaseAtualizarRemoto($db, $cfg, $instId)
+                : siteBaseRenovarToken($db, $cfg, $instId)));
+        $avisosSite = array_merge((array)($resSite['avisos'] ?? []),
+            !empty($resSite['erro']) ? [(string)$resSite['erro']] : []);
+        recordAudit($db, !empty($resSite['ok']) ? 'SUCCESS' : 'WARN', 'ambiente',
+            'site_base.' . str_replace('site_base_', '', $action),
+            'Base site "' . $instSite['name'] . '": '
+            . (string)($resSite['mensagem'] ?? implode(' ', $avisosSite)), $currentUser);
+        redirectWithFlash($voltarSite,
+            !empty($resSite['ok']) && $avisosSite === [] ? 'success'
+                : (!empty($resSite['ok']) || !empty($resSite['mensagem']) ? 'warning' : 'error'),
+            trim((string)($resSite['mensagem'] ?? '') . ' ' . implode(' ', $avisosSite)));
+    }
+
+
+    if (in_array($action, ['connector_download', 'connector_rotate', 'connector_revoke'], true)) {
+        if (!$isAdmin) redirectWithFlash('index.php?page=installations', 'error', 'Apenas Administradores.');
+        $instId = (int)($_POST['installation_id'] ?? 0);
+        $instGen = ambienteLinha($db, $instId);
+        if (!$instGen || (!ambienteEhGenerico($instGen) && !siteBaseEhSite($instGen))) {
+            redirectWithFlash('index.php?page=installations', 'error', 'Ambiente não encontrado.');
+        }
+        if ($action === 'connector_rotate') {
+            $gerou = ambienteConectorGerarChave($db, $cfg, $instId);
+            recordAudit($db, !empty($gerou['ok']) ? 'SUCCESS' : 'WARN', 'ambiente',
+                'connector.rotate', 'Chave do arquivo integrador de "' . $instGen['name']
+                . '" renovada (arquivo antigo invalidado).', $currentUser);
+            redirectWithFlash('index.php?page=installations&edit=' . $instId,
+                !empty($gerou['ok']) ? 'success' : 'error',
+                !empty($gerou['ok'])
+                    ? 'Chave renovada. Baixe o arquivo novo e suba no lugar do antigo.'
+                    : (string)($gerou['erro'] ?? 'Falha ao renovar.'));
+        }
+        if ($action === 'connector_revoke') {
+            ambienteConectorRevogar($db, $instId);
+            recordAudit($db, 'WARN', 'ambiente', 'connector.revoke',
+                'Arquivo integrador de "' . $instGen['name'] . '" revogado.', $currentUser);
+            redirectWithFlash('index.php?page=installations&edit=' . $instId, 'warning',
+                'Conector revogado. Gere uma chave nova p/ voltar a conectar.');
+        }
+        if (empty($instGen['connector_key_enc'])) {
+            ambienteConectorGerarChave($db, $cfg, $instId);
+            $instGen = ambienteLinha($db, $instId);
+        }
+        if (siteBaseEhSite($instGen)) {
+            siteBaseTokenGarantir($db, $cfg, $instId);
+            $instGen = ambienteLinha($db, $instId);
+            $instGen['_site_token'] = siteBaseToken($instGen, $cfg);
+        }
+        $arquivo = ambienteConectorArquivo($instGen, $cfg);
+        if (empty($arquivo['ok'])) {
+            redirectWithFlash('index.php?page=installations&edit=' . $instId, 'error',
+                (string)($arquivo['erro'] ?? 'Falha ao gerar o arquivo.'));
+        }
+        recordAudit($db, 'INFO', 'ambiente', 'connector.download',
+            'Arquivo integrador de "' . $instGen['name'] . '" baixado.', $currentUser);
+        header('Content-Type: application/x-httpd-php; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $arquivo['nome'] . '"');
+        header('Content-Length: ' . strlen((string)$arquivo['conteudo']));
+        echo $arquivo['conteudo'];
+        exit;
+    }
+
     if ($action === 'clear_import_console') {
         $_SESSION['import_console'] = [];
+        // Limpa o histórico inteiro: todas as levas atuais ficam de
+        // fora; leva nova (id novo) volta a aparecer normalmente.
+        $_SESSION['import_console_cleared_jobs'] = array_map(
+            static fn(array $j): string => (string)$j['id'], installJobsAll());
         $pmLatestJob = installJobLatest();
         if ($pmLatestJob) $_SESSION['import_console_cleared_job'] = (string)$pmLatestJob['id'];
         header('Location: index.php?page=modules#import-area');
@@ -1406,7 +1672,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirectWithFlash('index.php?page=modules#import-area', 'error', 'Envie ao menos um arquivo .zip válido.', 'import');
             }
         }
-        // Ordem de atualização (regra do Edgar, 1.0.1): Painel/Core
+        // Ordem de atualização (regra do Edgar, 1.6.20m): Painel/Core
         // sempre primeiro, módulos depois em sequência um a um — pacote
         // único é expandido e a fila reordenada, independente da ordem
         // dos arquivos. Se o Painel falhar, módulo compatível com o
@@ -1414,7 +1680,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Core mais novo (minPanelVersion).
         $expanded = importExpandAndOrderUploads($uploadFiles);
         $queueItems = $expanded['items'];
-        // Leva persistida em segundo plano (1.0.1): fechar a tela ou
+        // Leva persistida em segundo plano (1.6.21m): fechar a tela ou
         // perder a conexão não cancela; andamento/resultado aparecem
         // ao reabrir Módulos e a fila retoma sem duplicar.
         $jobItems = [];
@@ -1464,7 +1730,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $secDeploy = moduleSecurityForDisplay($db, (string)$mod['slug'], (string)$mod['version'], '');
             $secMode = moduleSecurityAckMode($db);
             if (!empty($secDeploy['requiresAck']) && $secMode === 'nunca') {
-                // Padrão (1.0.1): nem pergunta a primeira vez — instala
+                // Padrão (1.7.1m): nem pergunta a primeira vez — instala
                 // direto, só registra no console/auditoria.
                 moduleSecurityRecordAck($db, $currentUser, $secMode, [[
                     'name' => moduleDisplayName($mod), 'slug' => (string)$mod['slug'],
@@ -1488,7 +1754,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'Expansão do Painel não é instalada em base: ela vive no Painel (Módulos → Expansões do Painel).');
             }
 
-            // Leva persistida em segundo plano (1.0.1): fechar a
+            // Leva persistida em segundo plano (1.6.21m): fechar a
             // tela/perder a conexão não cancela a instalação.
             $jobItems = [];
             foreach ($instIds as $rawInstId) {
@@ -1531,15 +1797,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
 
+    if ($action === 'deploy_modules_bases') {
+        // Instalar em várias bases de uma vez (1.8.25m): módulos e
+        // bases marcados no modal (inclusive base sem nenhum módulo)
+        // viram uma leva só, em sequência, com andamento no banner/
+        // rodapé/console. Já na mesma versão na base é pulado.
+        if (!$isAdmin) redirectWithFlash('index.php?page=modules', 'error', 'Apenas Administradores.');
+        $moduleIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['module_ids'] ?? [])))));
+        $instIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['installation_ids'] ?? [])))));
+        if (empty($moduleIds) || empty($instIds)) {
+            redirectWithFlash('index.php?page=modules#import-area', 'error', 'Marque ao menos um módulo e uma base.', 'import');
+        }
+        $bulkModules = [];
+        foreach ($moduleIds as $bulkModuleId) {
+            $sm = $db->prepare('SELECT * FROM ext_modules WHERE id = ? LIMIT 1');
+            $sm->bind_param('i', $bulkModuleId); $sm->execute();
+            $bulkMod = $sm->get_result()->fetch_assoc(); $sm->close();
+            if ($bulkMod && !moduleTargetIsPainel($bulkMod)) $bulkModules[] = $bulkMod;
+        }
+        $bulkBases = [];
+        foreach ($instIds as $bulkInstId) {
+            $si = $db->prepare('SELECT id, name FROM ext_installations WHERE id = ? LIMIT 1');
+            $si->bind_param('i', $bulkInstId); $si->execute();
+            $bulkInst = $si->get_result()->fetch_assoc(); $si->close();
+            if ($bulkInst) $bulkBases[] = $bulkInst;
+        }
+        if (empty($bulkModules) || empty($bulkBases)) {
+            redirectWithFlash('index.php?page=modules#import-area', 'error', 'Nenhum módulo ou base válido selecionado.', 'import');
+        }
+        $secMode = moduleSecurityAckMode($db);
+        $secHigh = [];
+        foreach ($bulkModules as $bulkMod) {
+            $sec = moduleSecurityForDisplay($db, (string)$bulkMod['slug'], (string)$bulkMod['version'], '');
+            if (!empty($sec['requiresAck'])) {
+                $secHigh[] = ['name' => moduleDisplayName($bulkMod), 'slug' => (string)$bulkMod['slug'],
+                    'version' => (string)$bulkMod['version'], 'risk' => (string)($sec['risk'] ?? 'alto')];
+            }
+        }
+        if ($secHigh && $secMode !== 'nunca' && empty($_POST['security_ack'])) {
+            redirectWithFlash('index.php?page=modules#import-area', 'warning',
+                'Risco alto de segurança em ' . count($secHigh) . ' módulo(s) da seleção: abra "Instalar em várias bases", confira e marque a ciência. Nada foi instalado.', 'import');
+        }
+        if ($secHigh) {
+            moduleSecurityRecordAck($db, $currentUser, $secMode, $secHigh, 'instalar em várias bases');
+            if ($secMode === 'nunca') {
+                appendImportConsole('WARN', 'SEGURANÇA: ' . count($secHigh) . ' módulo(s) de risco alto aceito(s) sem pergunta (configuração: não perguntar); registrado na auditoria.');
+            }
+        }
+        $bulkDeps = $db->query('SELECT module_id, installation_id, installed_version, status FROM ext_module_deployments')->fetch_all(MYSQLI_ASSOC);
+        $plan = bulkInstallPlan($bulkModules, $bulkBases, $bulkDeps);
+        if (empty($plan['items'])) {
+            redirectWithFlash('index.php?page=modules#import-area', 'success',
+                'Nada a instalar: os módulos marcados já estão nessa versão nas bases marcadas.', 'import');
+        }
+        $job = installJobCreate('apply', $currentUser, $plan['items'], [
+            'painel_url' => painelPublicUrl(),
+            'return_url' => 'index.php?page=modules#import-area',
+        ]);
+        if (!$job) {
+            redirectWithFlash('index.php?page=modules#import-area', 'error', 'Sem permissão para gravar a fila de instalação no servidor. Nada foi instalado.', 'import');
+        }
+        $ordem = [];
+        foreach ($plan['items'] as $qi => $qItem) {
+            $ordem[] = ($qi + 1) . ') ' . $qItem['name'] . ' em ' . $qItem['inst_name'];
+        }
+        installJobLog($job, 'INFO', 'Instalação em várias bases: ' . count($plan['items']) . ' item(ns) em sequência'
+            . ($plan['skipped'] > 0 ? ' (' . $plan['skipped'] . ' já na mesma versão, pulado(s))' : '')
+            . ': ' . implode(' · ', $ordem) . '. Fechar a tela ou perder a conexão não cancela.');
+        installJobRespondAndRun($db, $cfg, 'index.php?page=modules#import-area', 'info',
+            'Instalando em segundo plano. Detalhes no console.', 'import');
+    }
+
     if ($action === 'apply_base_updates') {
         if (!$isAdmin) redirectWithFlash('index.php?page=modules', 'error', 'Apenas Administradores.');
         $selected = array_map('intval', (array)($_POST['pending_keys'] ?? []));
-        // Reavalia contra o Painel real antes de aplicar (1.0.1) e
+        // Reavalia contra o Painel real antes de aplicar (1.8.2m) e
         // só aplica item compatível na reavaliação.
         $_SESSION['pending_base_updates'] = refreshPendingBaseUpdates($db, (array)($_SESSION['pending_base_updates'] ?? []));
         $pending = $_SESSION['pending_base_updates'] ?? [];
         $selected = array_values(array_filter($selected, static fn(int $i): bool => isset($pending[$i]) && !empty($pending[$i]['compatible'])));
-        // Confirmação de risco (1.0.1, regra do Edgar): padrão é NÃO
+        // Confirmação de risco (1.7.1m, regra do Edgar): padrão é NÃO
         // perguntar — nem a primeira vez; instala direto e só registra
         // no console/auditoria. Modo 'leva': uma confirmação cobre
         // todos os itens; 'sempre': confirmação por módulo.
@@ -1577,7 +1914,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 appendImportConsole('WARN', 'SEGURANÇA: ' . count($secHigh) . ' módulo(s) de risco alto aceito(s) sem pergunta (configuração: não perguntar); registrado na auditoria.');
             }
         }
-        // Leva persistida em segundo plano (1.0.1), na ordem do
+        // Leva persistida em segundo plano (1.6.21m), na ordem do
         // modal (dependência antes do dependente), um a um em
         // sequência: fechar a tela/perder a conexão não cancela.
         $jobItems = [];
@@ -1661,6 +1998,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'module_' . $moduleId);
             }
             $res = reactivateModuleOnBase($db, $mod, $inst);
+            if (!empty($res['blocked'])) {
+                redirectWithFlash('index.php?page=modules#mod-' . $moduleId, 'error',
+                    'Não é possível reativar "' . moduleDisplayName($mod) . '" em ' . $inst['name'] . ': ' . implode('; ', (array)($res['warnings'] ?? ['bloqueado'])),
+                    'module_' . $moduleId);
+            }
             appendPhpModuleConsole($db, $moduleId, 'OK', 'reativar', 'Módulo reativado na base ' . $inst['name'] . '.', (string)$inst['name']);
             redirectWithFlash('index.php?page=modules#mod-' . $moduleId, empty($res['warnings']) ? 'success' : 'warning',
                 'Módulo "' . moduleDisplayName($mod) . '" reativado na base ' . $inst['name'] . '.' . (!empty($res['warnings']) ? ' Avisos: ' . implode('; ', $res['warnings']) : ''),
@@ -1688,6 +2030,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $up->bind_param('si', $note, $depId);
             $up->execute();
             $up->close();
+            if (function_exists('pmstoreCotaLiberar')) {
+                pmstoreCotaLiberar($db, (string)$dep['slug'],
+                    (int)$dep['installation_id'], 'Removido da base', $currentUser);
+            }
             appendPhpModuleConsole($db, (int)$dep['module_id'], 'INFO', 'remover', 'Removido de ' . $dep['inst_name'] . ' (' . count($rem['removed']) . ' arquivo(s) limpos).', (string)$dep['inst_name']);
             recordAudit($db, 'INFO', 'modulo', 'module.undeploy', 'Módulo "' . moduleDisplayName($dep) . '" removido de ' . $dep['inst_name'] . '.', $currentUser);
             redirectWithFlash('index.php?page=modules&open_console=' . (int)$dep['module_id'] . '#mod-' . (int)$dep['module_id'], 'success', 'Módulo "' . moduleDisplayName($dep) . '" removido de ' . $dep['inst_name'] . '.', 'module_' . (int)$dep['module_id']);
@@ -2172,8 +2518,92 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($action === 'ddns_save' || $action === 'ddns_delete' || $action === 'ddns_test' || $action === 'ddns_dominio_save' || $action === 'ddns_baixar' || $action === 'ddns_config_save') {
+    if ($action === 'ddns_save' || $action === 'ddns_delete' || $action === 'ddns_test' || $action === 'ddns_dominio_save' || $action === 'ddns_baixar' || $action === 'ddns_config_save' || str_starts_with($action, 'ddns_br_')) {
         if (!$isAdmin) redirectWithFlash('index.php?page=ddns', 'error', 'Apenas Administradores.');
+        if (str_starts_with($action, 'ddns_br_')) {
+            // DDNS Pro: domínio .br via Registro.br (EPP). Segredo nunca
+            // volta p/ tela/flash; resultado é mensagem curta.
+            $ddnsBrId = (int)($_POST['ddns_br_id'] ?? 0);
+            if ($action === 'ddns_br_consultar' || $action === 'ddns_br_pesquisar') {
+                // Pesquisa self-service: nome livre vira sugestões .br.
+                $ddnsBrRes = ddnsDominioPesquisar($db,
+                    (string)($_POST['ddns_br_dominio'] ?? ''));
+                $_SESSION['ddns_br_pesquisa'] = $ddnsBrRes;
+                $_SESSION['ddns_br_consulta'] = $ddnsBrRes['resultados'][0] ?? null;
+                redirectWithFlash('index.php?page=ddns#ddns-dominio-br',
+                    !empty($ddnsBrRes['ok']) ? 'success' : 'error',
+                    !empty($ddnsBrRes['ok'])
+                        ? 'Pesquisa feita: confira disponibilidade e preço abaixo.'
+                        : (string)($ddnsBrRes['erro'] ?? 'Pesquisa feita.'));
+            }
+            if ($action === 'ddns_br_pedido' || $action === 'ddns_br_comprar') {
+                $ddnsBrRes = ddnsDominioComprar($db, [
+                    'dominio' => (string)($_POST['ddns_br_dominio'] ?? ''),
+                    'titular_nome' => (string)($_POST['titular_nome'] ?? ''),
+                    'titular_email' => (string)($_POST['titular_email'] ?? ''),
+                    'titular_documento' => (string)($_POST['titular_documento'] ?? ''),
+                    'titular_nascimento' => (string)($_POST['titular_nascimento'] ?? ''),
+                    'anos' => (int)($_POST['anos'] ?? 1),
+                    'auto_renovar' => !empty($_POST['auto_renovar']),
+                    'confirmou_dados' => !empty($_POST['confirmou_dados']),
+                ], $currentUser, ['origem' => 'ddns']);
+                if (!empty($ddnsBrRes['validacao'])) {
+                    $_SESSION['ddns_br_validacao'] = $ddnsBrRes['validacao'];
+                }
+            } elseif ($action === 'ddns_br_validar') {
+                $ddnsBrRes = ddnsDominioValidarCompra($db, $ddnsBrId);
+                $_SESSION['ddns_br_validacao'] = $ddnsBrRes;
+                $ddnsBrRes['mensagem'] = 'Validação da compra abaixo: '
+                    . (!empty($ddnsBrRes['pode_registrar'])
+                        ? 'já pode registrar.'
+                        : 'confira os itens pendentes.');
+            } elseif ($action === 'ddns_br_configurar') {
+                $ddnsBrRes = ddnsDominioConfigurar($db, $ddnsBrId, [
+                    'titular_email' => (string)($_POST['titular_email'] ?? ''),
+                    'auto_renovar' => !empty($_POST['auto_renovar']),
+                    'ns' => (string)($_POST['ns'] ?? ''),
+                ], $currentUser);
+            } elseif ($action === 'ddns_br_preco') {
+                $ddnsBrPreco = (string)($_POST['ddns_br_preco'] ?? '0');
+                $ddnsBrRes = ddnsDominioSalvarPreco($db,
+                    (int)round(((float)str_replace(',', '.', $ddnsBrPreco)) * 100),
+                    $currentUser);
+            } elseif ($action === 'ddns_br_credencial') {
+                $ddnsBrRes = ddnsRegistroBrConfigSalvar($db, [
+                    'ambiente' => (string)($_POST['ambiente'] ?? 'producao'),
+                    'usuario' => (string)($_POST['usuario_epp'] ?? ''),
+                    'senha' => (string)($_POST['senha_epp'] ?? ''),
+                    'cert_pem' => (string)($_POST['cert_pem'] ?? ''),
+                    'cert_senha' => (string)($_POST['cert_senha'] ?? ''),
+                    'ns' => (string)($_POST['ns_epp'] ?? ''),
+                    'contato_admin' => (string)($_POST['contato_admin'] ?? ''),
+                    'contato_tech' => (string)($_POST['contato_tech'] ?? ''),
+                    'contato_billing' => (string)($_POST['contato_billing'] ?? ''),
+                    'remover' => !empty($_POST['remover_credencial']),
+                ], $currentUser);
+            } elseif ($action === 'ddns_br_pagar') {
+                $ddnsBrRes = ddnsDominioConfirmarPagamento($db, $ddnsBrId, $currentUser);
+            } elseif ($action === 'ddns_br_registrar') {
+                $ddnsBrRes = ddnsDominioRegistrar($db, $ddnsBrId, $currentUser);
+            } elseif ($action === 'ddns_br_renovar') {
+                $ddnsBrRes = ddnsDominioRenovar($db, $ddnsBrId,
+                    (int)($_POST['anos'] ?? 1), $currentUser);
+            } elseif ($action === 'ddns_br_transferir') {
+                $ddnsBrRes = ddnsDominioTransferir($db, $ddnsBrId,
+                    (string)($_POST['authinfo'] ?? ''), $currentUser);
+            } elseif ($action === 'ddns_br_dns') {
+                $ddnsBrRes = ddnsDominioDnsAtualizar($db, $ddnsBrId,
+                    preg_split('/[\s,;]+/', (string)($_POST['ns'] ?? '')) ?: [],
+                    $currentUser);
+            } elseif ($action === 'ddns_br_status') {
+                $ddnsBrRes = ddnsDominioSincronizar($db, $ddnsBrId, $currentUser);
+            } else {
+                $ddnsBrRes = ['ok' => false, 'erro' => 'Ação desconhecida.'];
+            }
+            redirectWithFlash('index.php?page=ddns#ddns-dominio-br',
+                !empty($ddnsBrRes['ok']) ? 'success' : 'error',
+                (string)($ddnsBrRes['mensagem'] ?? $ddnsBrRes['erro'] ?? 'Feito.'));
+        }
         if ($action === 'ddns_dominio_save') {
             [$ddnsDomOk, $ddnsDomMsg, $ddnsDom] = ddnsSalvarDominioPublico($db, (string)($_POST['ddns_dominio_publico'] ?? ''));
             if ($ddnsDomOk) {
@@ -2371,6 +2801,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirectWithFlash('index.php?page=backups', $pmRes['ok'] ? 'success' : 'error',
             $pmRes['ok'] ? 'Backup "' . $pmRes['label'] . '" importado' . ($pmRes['restauravel'] ? ' e restaurável.' : ' (snapshot antigo, não restaura).')
                          : 'Importação recusada: ' . $pmRes['erro']);
+    }
+
+    // ---- Cofre de pacotes (última versão de cada módulo) ----
+    if (str_starts_with($action, 'cofre_')) {
+        if (!$isAdmin) redirectWithFlash('index.php?page=backups#cofre-pacotes', 'error', 'Apenas Administradores.');
+        if ($action === 'cofre_semear') {
+            $pmN = cofrePacotesSemearCatalogo($db, (string)($currentUser['name'] ?? ''));
+            recordAudit($db, 'INFO', 'modulo', 'cofre.semear', 'Cofre de pacotes: ' . $pmN . ' pacote(s) do catálogo guardado(s).', $currentUser);
+            redirectWithFlash('index.php?page=backups#cofre-pacotes', 'success', $pmN ? $pmN . ' pacote(s) guardado(s) no cofre.' : 'Cofre já está em dia com o catálogo.');
+        }
+        if ($action === 'cofre_retencao') {
+            setSetting($db, 'package_vault_keep', (string)max(1, min(20, (int)($_POST['manter'] ?? 3))));
+            $pmApagados = cofrePacotesAplicarRetencao($db);
+            redirectWithFlash('index.php?page=backups#cofre-pacotes', 'success', 'Retenção do cofre salva.' . ($pmApagados ? ' ' . $pmApagados . ' versão(ões) antiga(s) apagada(s).' : ''));
+        }
+        $pmId = (int)($_POST['pacote_id'] ?? 0);
+        if ($action === 'cofre_conferir') {
+            $pmCheck = cofrePacotesConferir($db, $pmId);
+            redirectWithFlash('index.php?page=backups#cofre-pacotes', $pmCheck['ok'] ? 'success' : 'error',
+                $pmCheck['ok'] ? 'Pacote íntegro: ' . $pmCheck['slug'] . ' v' . $pmCheck['version'] . '.' : 'Pacote com problema: ' . $pmCheck['erro']);
+        }
+        if ($action === 'cofre_restaurar' || $action === 'cofre_reinstalar') {
+            $pmRes = cofrePacotesRestaurar($db, $pmId, (string)($currentUser['name'] ?? ''));
+            if (!$pmRes['ok']) redirectWithFlash('index.php?page=backups#cofre-pacotes', 'error', $pmRes['erro']);
+            recordAudit($db, 'SUCCESS', 'modulo', 'cofre.restaurar', 'Cofre: ' . $pmRes['slug'] . ' v' . $pmRes['version'] . ' restaurado p/ o catálogo.', $currentUser);
+            if ($action === 'cofre_reinstalar') {
+                redirectWithFlash('index.php?page=modules', 'success', $pmRes['name'] . ' v' . $pmRes['version'] . ' restaurado do cofre. Use Instalar/Associar p/ aplicar nas bases.');
+            }
+            redirectWithFlash('index.php?page=backups#cofre-pacotes', 'success', $pmRes['name'] . ' v' . $pmRes['version'] . ' restaurado p/ o catálogo.');
+        }
     }
 
     // ---- Essenciais do Core: minha conta (2FA e sessões) ----
@@ -2766,7 +3226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // ---- Telemetria anônima com consentimento (1.0.1) ----
+    // ---- Telemetria anônima com consentimento (1.6.24m) ----
     if ($action === 'telemetry_consent') {
         if (!$isAdmin) redirectWithFlash('index.php?page=dashboard', 'error', 'Apenas Administradores.');
         $accept = (string)($_POST['consent'] ?? '') === 'accept';
@@ -2820,6 +3280,243 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirectWithFlash('index.php?page=admin#telemetria', 'success',
             $enabled ? 'Aviso de instalação ligado.' : 'Aviso de instalação desligado.',
             'panel_admin');
+    }
+
+    // ---- Licenças comerciais + aceitação (só admin; CSRF já conferido) ----
+    if (str_starts_with($action, 'licenca_')) {
+        if (!$isAdmin) redirectWithFlash('index.php?page=dashboard', 'error', 'Apenas Administradores.');
+        try {
+            if ($action === 'licenca_pro_ativar_chave') {
+                if (empty($_POST['aceitar_contrato'])) {
+                    $resLic = ['ok' => false, 'erro' => 'Aceite o contrato p/ ativar com a chave.'];
+                } else {
+                    $resLic = licencaAtivar($db, (string)($_POST['chave'] ?? ''),
+                        $currentUser, ['slug' => LICENCA_PRO_SLUG, 'cfg' => $cfg,
+                        'aceitar_contrato' => true]);
+                    if (!empty($resLic['ok'])) {
+                        $resLic['mensagem'] = 'Painel Pro ativo neste servidor.';
+                    }
+                }
+                if (!empty($_POST['ajax'])) {
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode(['ok' => !empty($resLic['ok']),
+                        'mensagem' => (string)($resLic['mensagem'] ?? ''),
+                        'erro' => (string)($resLic['erro'] ?? '')],
+                        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    exit;
+                }
+                redirectWithFlash('index.php?page=dashboard',
+                    !empty($resLic['ok']) ? 'success' : 'error',
+                    (string)($resLic['mensagem'] ?? $resLic['erro'] ?? 'Feito.'));
+            }
+            if ($action === 'licenca_gerar') {
+                $resLic = licencaEmitir($db, [
+                    'modulo_slug' => (string)($_POST['modulo_slug'] ?? ''),
+                    'cliente_nome' => (string)($_POST['cliente_nome'] ?? ''),
+                    'cliente_contato' => (string)($_POST['cliente_contato'] ?? ''),
+                    'tipo' => (string)($_POST['tipo'] ?? 'prazo'),
+                    'dias' => (int)($_POST['dias'] ?? 365),
+                    'vence_em' => (string)($_POST['vence_em'] ?? ''),
+                    'max_servidores' => (int)($_POST['max_servidores'] ?? 1),
+                    'titular_documento' => (string)($_POST['titular_documento'] ?? ''),
+                    'recursos' => (string)($_POST['recursos'] ?? ''),
+                    'observacao' => (string)($_POST['observacao'] ?? ''),
+                ], $currentUser);
+                if (empty($resLic['ok'])) {
+                    redirectWithFlash('index.php?page=licencas', 'error', (string)$resLic['erro']);
+                }
+                // Chave mostrada uma vez (sessão), nunca gravada em claro.
+                $_SESSION['licenca_chave_nova'] = $resLic['chave'];
+                redirectWithFlash('index.php?page=licencas', 'success',
+                    'Licença gerada. Copie a chave agora: ela só aparece esta vez.');
+            }
+            if ($action === 'licenca_ativar') {
+                if (empty($_POST['aceitar_contrato'])) {
+                    redirectWithFlash('index.php?page=licencas', 'error',
+                        'Leia e aceite o contrato p/ ativar a licença.');
+                }
+                $resLic = licencaAtivar($db, (string)($_POST['chave'] ?? ''),
+                    $currentUser, [
+                        'slug' => (string)($_POST['modulo_slug'] ?? ''),
+                        'cfg' => $cfg, 'aceitar_contrato' => true,
+                    ]);
+                redirectWithFlash('index.php?page=licencas',
+                    !empty($resLic['ok']) ? 'success' : 'error',
+                    !empty($resLic['ok'])
+                        ? 'Licença ativada neste servidor.'
+                        : (string)($resLic['erro'] ?? 'Não foi possível ativar.'));
+            }
+            if ($action === 'licenca_transferir' || $action === 'licenca_revogar'
+                || $action === 'licenca_renovar') {
+                $licId = (int)($_POST['licenca_id'] ?? 0);
+                $resLic = $action === 'licenca_transferir'
+                    ? licencaTransferir($db, $licId, $currentUser, (string)($_POST['motivo'] ?? ''))
+                    : ($action === 'licenca_revogar'
+                        ? licencaRevogar($db, $licId, $currentUser, (string)($_POST['motivo'] ?? ''))
+                        : licencaRenovar($db, $licId, (int)($_POST['dias'] ?? 365), $currentUser, $cfg));
+                redirectWithFlash('index.php?page=licencas',
+                    !empty($resLic['ok']) ? 'success' : 'error',
+                    (string)($resLic['mensagem'] ?? $resLic['erro'] ?? 'Feito.'));
+            }
+            if ($action === 'licenca_revalidar') {
+                $resLic = licencaRevalidarOnline($db, $cfg,
+                    (string)($_POST['modulo_slug'] ?? '') ?: null, true);
+                $msgsLic = [];
+                foreach ($resLic as $slugLic => $rLic) {
+                    $msgsLic[] = $slugLic . ': ' . $rLic['mensagem'];
+                }
+                redirectWithFlash('index.php?page=licencas',
+                    $msgsLic ? 'success' : 'warning',
+                    $msgsLic ? implode(' ', $msgsLic)
+                        : 'Nenhuma licença ativa neste servidor p/ revalidar.');
+            }
+            if ($action === 'licenca_aceitar') {
+                $resLic = licencaRegistrarAceitacao($db,
+                    (string)($_POST['modulo_slug'] ?? ''),
+                    (string)($_POST['tipo'] ?? 'mit'), $currentUser);
+                redirectWithFlash('index.php?page=licencas', 'success',
+                    !empty($resLic['nova'])
+                        ? 'Aceitação registrada. Obrigado.'
+                        : 'Aceitação já estava registrada.');
+            }
+            if ($action === 'licenca_integridade') {
+                $resLic = licencaRegistrarIntegridade($db,
+                    (string)($_POST['modulo_slug'] ?? ''), $currentUser);
+                redirectWithFlash('index.php?page=licencas',
+                    !empty($resLic['ok']) ? 'success' : 'error',
+                    !empty($resLic['ok'])
+                        ? 'Conferência registrada (' . (int)$resLic['arquivos'] . ' arquivo(s)). '
+                            . 'Se algum arquivo mudar, o módulo licenciado para.'
+                        : (string)$resLic['erro']);
+            }
+            if ($action === 'licenca_config') {
+                $resLic = licencaSalvarConfig($db,
+                    (string)($_POST['licenca_endpoint'] ?? ''),
+                    (int)($_POST['licenca_carencia_dias'] ?? LICENCA_CARENCIA_DIAS_PADRAO),
+                    $currentUser);
+                if (!empty($resLic['ok'])) {
+                    licencaProExigirCertificado($db, !empty($_POST['licenca_pro_exigir_certificado']));
+                }
+                redirectWithFlash('index.php?page=licencas',
+                    !empty($resLic['ok']) ? 'success' : 'error',
+                    (string)($resLic['mensagem'] ?? $resLic['erro'] ?? 'Salvo.'));
+            }
+            if ($action === 'licenca_certificado_importar') {
+                $arqLic = $_FILES['certificado'] ?? null;
+                if (!$arqLic || (int)($arqLic['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
+                    || (int)($arqLic['size'] ?? 0) <= 0 || (int)$arqLic['size'] > 1048576) {
+                    redirectWithFlash('index.php?page=licencas', 'error',
+                        'Envie o arquivo do certificado A1 (.pfx ou .p12, até 1 MB).');
+                }
+                // Senha e chave privada só em memória: nada é guardado.
+                $resLic = licencaCertificadoImportar($db,
+                    (string)file_get_contents((string)$arqLic['tmp_name']),
+                    (string)($_POST['certificado_senha'] ?? ''), $currentUser);
+                redirectWithFlash('index.php?page=licencas',
+                    !empty($resLic['ok']) ? 'success' : 'error',
+                    (string)($resLic['mensagem'] ?? $resLic['erro'] ?? 'Feito.'));
+            }
+            if ($action === 'licenca_certificado_remover') {
+                $resLic = licencaCertificadoRemover($db, $currentUser);
+                redirectWithFlash('index.php?page=licencas', 'success',
+                    (string)$resLic['mensagem']);
+            }
+            redirectWithFlash('index.php?page=licencas', 'error', 'Ação de licença desconhecida.');
+        } catch (Throwable $e) {
+            redirectWithFlash('index.php?page=licencas', 'error',
+                'Não foi possível concluir: ' . $e->getMessage());
+        }
+    }
+
+
+    // ---- PM Store (loja/cliente/admin; CSRF já conferido) ----
+    if (str_starts_with($action, 'pmstore_')) {
+        $pmSlug = strtolower(trim((string)($_POST['slug'] ?? '')));
+        $pmAba = in_array((string)($_POST['aba'] ?? ''), ['loja', 'compras', 'admin'], true)
+            ? (string)$_POST['aba'] : 'loja';
+        $pmVolta = 'index.php?page=pmstore&aba=' . $pmAba
+            . ($pmSlug !== '' && $pmAba === 'loja' ? '&slug=' . urlencode($pmSlug) : '');
+        $pmSoSuper = ['pmstore_modo', 'pmstore_config_loja', 'pmstore_produto_salvar',
+            'pmstore_publicar', 'pmstore_confirmar', 'pmstore_revogar',
+            'pmstore_cotas_ajustar'];
+        try {
+            if ($action === 'pmstore_avaliar') {
+                $r = pmstoreAvaliar($db, $pmSlug, $currentUser,
+                    ['nota' => (int)($_POST['nota'] ?? 0), 'texto' => (string)($_POST['texto'] ?? '')]);
+            } elseif (!$isAdmin) {
+                redirectWithFlash('index.php?page=pmstore', 'error', 'Apenas Administradores.');
+            } elseif (in_array($action, $pmSoSuper, true) && !$isSuperAdmin) {
+                redirectWithFlash($pmVolta, 'error', 'Só o Super Admin administra a loja e confirma pagamentos.');
+            } elseif ($action === 'pmstore_comprar') {
+                $r = pmstoreComprarProduto($db, $pmSlug, $currentUser, [
+                    'installation_id' => (int)($_POST['installation_id'] ?? 0),
+                    'cotas' => (int)($_POST['cotas'] ?? 1),
+                    'idempotency_key' => (string)($_POST['idempotency_key'] ?? '')]);
+                if (!empty($r['chave'])) $_SESSION['licenca_chave_nova'] = $r['chave'];
+                if (!empty($r['ok'])) $pmVolta = 'index.php?page=pmstore&aba=compras';
+            } elseif ($action === 'pmstore_importar') {
+                $r = pmstoreImportarDireto($db, $pmSlug, $currentUser);
+                if (!empty($r['ok'])) $pmVolta = 'index.php?page=modules';
+            } elseif ($action === 'pmstore_confirmar') {
+                $r = pmstoreConfirmarPagamento($db, (int)($_POST['compra_id'] ?? 0), $currentUser,
+                    ['metodo' => (string)($_POST['metodo'] ?? 'manual'),
+                     'referencia' => (string)($_POST['referencia'] ?? '')]);
+                if (!empty($r['chave'])) $_SESSION['licenca_chave_nova'] = $r['chave'];
+            } elseif ($action === 'pmstore_cancelar') {
+                $r = pmstoreCancelarCompra($db, (int)($_POST['compra_id'] ?? 0),
+                    $currentUser, (string)($_POST['motivo'] ?? ''));
+            } elseif ($action === 'pmstore_revogar') {
+                $r = pmstoreRevogarCompra($db, (int)($_POST['compra_id'] ?? 0),
+                    $currentUser, (string)($_POST['motivo'] ?? ''));
+            } elseif ($action === 'pmstore_modo') {
+                $r = pmstoreSalvarModo($db, (string)($_POST['modo'] ?? 'cliente'), $currentUser);
+                $pmVolta = 'index.php?page=pmstore&aba=admin';
+            } elseif ($action === 'pmstore_config_loja') {
+                $r = pmstoreSalvarConfigLoja($db, $_POST, $currentUser);
+            } elseif ($action === 'pmstore_produto_salvar') {
+                $r = pmstoreSalvarProdutoLoja($db, $_POST, $currentUser);
+            } elseif ($action === 'pmstore_publicar') {
+                $r = pmstorePublicarProduto($db, $pmSlug,
+                    !empty($_POST['publicar']), $currentUser);
+            } elseif ($action === 'pmstore_dominio_pesquisar') {
+                $r = ddnsDominioPesquisar($db,
+                    (string)($_POST['termo'] ?? ''));
+                $_SESSION['pmstore_dominio_pesquisa'] = $r;
+                $r['mensagem'] = !empty($r['ok'])
+                    ? 'Pesquisa de domínio feita: confira abaixo.'
+                    : (string)($r['erro'] ?? '');
+            } elseif ($action === 'pmstore_dominio_comprar') {
+                $r = ddnsDominioComprar($db, [
+                    'dominio' => (string)($_POST['dominio'] ?? ''),
+                    'titular_nome' => (string)($_POST['titular_nome'] ?? ''),
+                    'titular_email' => (string)($_POST['titular_email'] ?? ''),
+                    'titular_documento' => (string)($_POST['titular_documento'] ?? ''),
+                    'titular_nascimento' => (string)($_POST['titular_nascimento'] ?? ''),
+                    'anos' => (int)($_POST['anos'] ?? 1),
+                    'auto_renovar' => !empty($_POST['auto_renovar']),
+                    'confirmou_dados' => !empty($_POST['confirmou_dados']),
+                ], $currentUser, ['origem' => 'pmstore']);
+                if (!empty($r['ok'])) $pmVolta = 'index.php?page=pmstore&aba=compras';
+            } elseif ($action === 'pmstore_cotas_ajustar') {
+                $r = pmstoreCotasAjustar($db, $pmSlug,
+                    (int)($_POST['delta'] ?? 0),
+                    (string)($_POST['motivo'] ?? ''), $currentUser,
+                    (string)($_POST['idempotency_key'] ?? '') ?: null);
+            } elseif ($action === 'pmstore_creditos_inserir') {
+                $valor = (int)round(((float)str_replace(',', '.',
+                    (string)($_POST['valor'] ?? '0'))) * 100);
+                $r = pmstoreCreditosInserir($db,
+                    (int)($_POST['installation_id'] ?? 0), $valor,
+                    (string)($_POST['motivo'] ?? ''), $currentUser,
+                    (string)($_POST['idempotency_key'] ?? '') ?: null);
+            } else {
+                $r = ['ok' => false, 'erro' => 'Ação da PM Store desconhecida.'];
+            }
+            redirectWithFlash($pmVolta, !empty($r['ok']) ? 'success' : 'error',
+                (string)($r['mensagem'] ?? $r['erro'] ?? 'Feito.'));
+        } catch (Throwable $e) {
+            redirectWithFlash($pmVolta, 'error', 'Não foi possível concluir: ' . $e->getMessage());
+        }
     }
 
     if ($action === 'save_panel_admin_settings') {
@@ -3067,9 +3764,11 @@ $pageTitles = [
     'users' => 'Usuários e Permissões',
     'admin' => 'Administração do Painel',
     'system' => 'Sistema e Banco',
-    'docs' => 'Documentação',
+    'docs' => 'Wiki',
     'conta' => 'Minha conta',
     'ddns' => 'DDNS',
+    'licencas' => 'Licenças',
+    'pmstore' => 'PM Store',
 ];
 $currentPageTitle = $pageTitles[$page] ?? $panelAppName;
 $userTheme = 'dark';
@@ -3131,11 +3830,11 @@ try {
     .pm-main-col>main{flex:1 0 auto;width:100%}
     .pm-footer{flex-shrink:0}
 
-    /* Rodapé fixo (1.0.1): instalações em segundo plano e atualizações
+    /* Rodapé fixo (1.7.0m): instalações em segundo plano e atualizações
        pendentes; só aparece quando há algo, sem cobrir o conteúdo. */
-    .pm-statusbar{position:fixed;left:0;right:0;bottom:0;z-index:1030;display:none;background:var(--bs-body-bg);border-top:1px solid var(--bs-border-color);box-shadow:0 -4px 18px rgba(0,0,0,.10);padding:8px 14px;font-size:13px}
+    .pm-statusbar{position:fixed;left:0;right:0;bottom:0;z-index:1030;display:block;background:var(--bs-body-bg);border-top:1px solid var(--bs-border-color);box-shadow:0 -4px 18px rgba(0,0,0,.10);padding:8px 14px;font-size:13px}
     .pm-statusbar.pm-on{display:block}
-    body.pm-statusbar-on{padding-bottom:52px}
+    body{padding-bottom:52px}body.pm-statusbar-on{padding-bottom:52px}
     .pm-statusbar a{color:inherit;text-decoration:none;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
     @media(max-width:575.98px){body.pm-statusbar-on{padding-bottom:76px}.pm-statusbar{font-size:12.5px}}
     .pm-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
@@ -3155,18 +3854,28 @@ try {
     .pm-modulos-grade>.card{margin:0}
     .pm-modulos-grade>.card:has(.collapse.show){grid-column:1/-1}
     .pm-modulos-grade .card-body{padding:14px}
+    .pm-modulo-print{max-width:760px;margin:0 0 14px}
+    .pm-modulo-print img{display:block;width:100%;height:auto;max-height:430px;object-fit:contain;background:var(--bs-tertiary-bg);border:1px solid var(--bs-border-color);border-radius:10px}
+    .pm-modulo-print figcaption{margin-top:6px;color:var(--bs-secondary-color)}
+    .pm-modulo-print ol{margin:4px 0 0;padding-left:20px}
     .pm-seg-header{cursor:pointer}
     #baseUpdatesModal .modal-body{max-height:62vh;overflow-y:auto}
     #baseUpdatesModal .pm-pending-list{max-height:46vh;overflow-y:auto}
     #baseUpdatesModal .modal-footer{position:sticky;bottom:0;background:var(--bs-modal-bg,var(--bs-body-bg));z-index:2}
     .pm-card-chevron i{transition:transform .2s}
     .pm-card-chevron[aria-expanded="true"] i{transform:rotate(180deg)}
-    /* Tema leve (1.0.1): sem moldura colorida; borda neutra do tema
+    /* Tema leve (1.7.0m): sem moldura colorida; borda neutra do tema
        (claro/escuro), verde só em botão, menu ativo e detalhe. */
     .card{--bs-card-border-color:var(--bs-border-color);border-radius:12px;box-shadow:0 1px 3px rgba(20,30,25,.06)}
     .modal-content{border-radius:12px}
     
     .pm-console{border:1px solid var(--bs-border-color);border-radius:10px}
+    /* Console de Importação (1.8.23m): caixa alta o bastante p/ ler o
+       histórico (antes 170px ≈ 5 registros visíveis) com rolagem
+       própria visível; registros antigos entram pelo Mostrar mais. */
+    .pm-console-import{max-height:min(55vh,460px);overflow:auto;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#64748b transparent}
+    .pm-console-import::-webkit-scrollbar{width:8px}
+    .pm-console-import::-webkit-scrollbar-thumb{background:#64748b;border-radius:4px}
     .nav-tabs{--bs-nav-tabs-border-color:var(--pm-accent);--bs-nav-tabs-link-active-border-color:var(--pm-accent) var(--pm-accent) var(--bs-body-bg)}
     /* Sem atributo de estilo inline no HTML do Painel (guia item 77): medidas fixas viram
        classes; dinâmico continua via CSSOM no JS. */
@@ -3190,6 +3899,32 @@ try {
     .table th{font-size:12px;font-weight:600;color:var(--bs-secondary-color);white-space:nowrap}
     .table td{font-size:13px}
     .table td code{word-break:break-all;font-size:12px}
+    /* Celular: tabela vira lista de cards empilhados, sem rolar p/
+       lado nem cortar (captura Status de Conexão). Versão não quebra
+       no meio e botão não espreme. */
+    @media(max-width:767.98px){
+      .card,.card-body{min-width:0;max-width:100%}
+      .card-body,.modal-body{overflow-wrap:break-word}
+      .badge{white-space:normal;text-align:left;max-width:100%}
+      .card .btn{white-space:normal;max-width:100%}
+      code,.font-mono{overflow-wrap:anywhere}
+      .table-responsive{overflow-x:visible;max-width:100%}
+      .table-responsive>.table{display:block;width:100%}
+      .table-responsive>.table>thead{display:none}
+      .table-responsive>.table>tbody{display:block}
+      /* Cada célula empilha (bloco), nunca flex em linha: célula com
+         vários blocos (nome, estado, integração, selos) espremia cada
+         bloco numa coluna e o texto saía fora do card (Ambientes). */
+      .table-responsive>.table>tbody>tr{display:block;padding:10px 14px;border-bottom:1px solid var(--bs-border-color);min-width:0}
+      .table-responsive>.table>tbody>tr>td{display:block;border:0;padding:4px 0;text-align:left;min-width:0;max-width:100%;overflow-wrap:break-word}
+      .table-responsive>.table>tbody>tr>td::before{content:attr(data-label);display:block;font-size:12px;font-weight:600;color:var(--bs-secondary-color);margin-bottom:2px}
+      .table-responsive>.table>tbody>tr>td:not([data-label])::before{content:none}
+      .table-responsive>.table>tbody>tr>td>*{max-width:100%}
+      .table td code{word-break:break-all;white-space:normal}
+      .table .btn{white-space:normal;max-width:100%}
+      .table .d-flex{flex-wrap:wrap}
+      .table .d-flex>*{min-width:0}
+    }
     @media(min-width:992px){
       .pm-layout{display:flex;min-height:100vh}
       .pm-sidebar-wrap{width:260px;flex-shrink:0}
@@ -3251,12 +3986,15 @@ try {
           <?php if ($isAdmin || $isAuditor): ?><a class="pm-nav-link <?= $page === 'logs' ? 'active' : '' ?>" href="?page=logs"><i class="bx bx-shield-quarter"></i><span>Auditoria</span></a><?php endif; ?>
           <?php if ($isAdmin): ?><a class="pm-nav-link <?= $page === 'speedtest' ? 'active' : '' ?>" href="?page=speedtest"><i class="bx bx-tachometer"></i><span>Velocidade</span></a><?php endif; ?>
           <?php if ($isAdmin): ?><a class="pm-nav-link <?= $page === 'ddns' ? 'active' : '' ?>" href="?page=ddns" data-pm-tour="painel-nav-ddns"><i class="bx bx-globe"></i><span>DDNS</span></a><?php endif; ?>
+          <?php if ($isAdmin): ?><a class="pm-nav-link <?= $page === 'licencas' ? 'active' : '' ?>" href="?page=licencas"><i class="bx bx-key"></i><span>Licenças</span></a><?php endif; ?>
           <hr class="border-secondary border-opacity-25 my-1" />
           <?php if ($isAdmin): ?><a class="pm-nav-link <?= $page === 'admin' ? 'active' : '' ?>" href="?page=admin" data-pm-tour="painel-nav-administracao"><i class="bx bx-slider-alt"></i><span>Administração</span></a><?php endif; ?>
           <?php if ($isSuperAdmin): ?><a class="pm-nav-link <?= $page === 'users' ? 'active' : '' ?>" href="?page=users"><i class="bx bx-group"></i><span>Usuários</span></a><?php endif; ?>
           <?php if ($isAdmin): ?><a class="pm-nav-link <?= $page === 'system' ? 'active' : '' ?>" href="?page=system"><i class="bx bx-cog"></i><span>Sistema e Banco</span></a><?php endif; ?>
           <a class="pm-nav-link <?= $page === 'conta' ? 'active' : '' ?>" href="?page=conta"><i class="bx bx-user-circle"></i><span>Minha conta</span></a>
-          <a class="pm-nav-link <?= $page === 'docs' ? 'active' : '' ?>" href="?page=docs"><i class="bx bx-book-open"></i><span>Documentação</span></a>
+          <a class="pm-nav-link <?= $page === 'pmstore' ? 'active' : '' ?>" href="?page=pmstore"><i class="bx bx-store"></i><span>PM Store</span></a>
+          <a class="pm-nav-link <?= $page === 'docs' ? 'active' : '' ?>" href="?page=docs"><i class="bx bx-book-open"></i><span>Wiki</span></a>
+          <a class="pm-nav-link" href="franquia.php" target="_blank" rel="noopener"><i class="bx bx-buildings"></i><span>Franquia</span></a>
         </nav>
       </div>
       <div class="p-3 border-top border-secondary border-opacity-25 small">
@@ -3311,7 +4049,7 @@ try {
           </form>
         </div>
       <?php endif; ?>
-      <?php if ($isAdmin && telemetryDue($db, $cfg)): ?>
+      <?php if ($isAdmin && telemetryValidacaoDevida($db, $cfg)): ?>
         <script>
         // Aviso único de instalação em segundo plano (silencioso).
         (function(){
@@ -3345,6 +4083,34 @@ try {
             </div>
           </div>
         <?php endif; ?>
+        <?php $pmProAtivo = function_exists('licencaProAtiva') && licencaProAtiva($db, ['cfg' => $cfg]); ?>
+        <div class="card border mb-4"><div class="card-body">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <h2 class="h6 fw-semibold mb-0"><i class="bx bx-star me-1 text-success"></i>Acesso rápido e gráficos</h2>
+            <span class="badge <?= $pmProAtivo ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $pmProAtivo ? 'Pro ativo' : 'Pro desligado' ?></span>
+            <?php if ($isAdmin): ?><button type="button" class="btn btn-<?= $pmProAtivo ? 'outline-success' : 'success' ?> btn-sm ms-auto" data-bs-toggle="modal" data-bs-target="#pmProModal"><?= $pmProAtivo ? 'Ver o Pro' : 'Ativar Pro' ?></button><?php endif; ?>
+          </div>
+          <?php if ($pmProAtivo): ?>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <?php foreach ([['modules','Módulos','bx-package'],['installations','Ambientes','bx-server'],['backups','Backups','bx-save'],['finance','Financeiro','bx-wallet'],['pmstore','PM Store','bx-store'],['docs','Wiki','bx-book-open'],['licencas','Licenças','bx-key'],['logs','Auditoria','bx-list-check']] as $pmAtalho): ?>
+            <a class="btn btn-outline-success btn-sm" href="?page=<?= h($pmAtalho[0]) ?>"><i class="bx <?= h($pmAtalho[2]) ?> me-1"></i><?= h($pmAtalho[1]) ?></a>
+            <?php endforeach; ?>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6"><div class="small fw-semibold mb-2">Módulos instalados por ambiente</div>
+            <?php $pmPorAmb=[]; foreach($deployments as $pmD){$pmPorAmb[(string)$pmD['inst_name']]=($pmPorAmb[(string)$pmD['inst_name']]??0)+1;} $pmMax=max(1,max($pmPorAmb?:[1])); foreach($pmPorAmb as $pmNome=>$pmQtd): ?>
+              <div class="d-flex align-items-center gap-2 small mb-1"><span class="text-truncate" style="width:35%"><?= h($pmNome) ?></span><div class="progress flex-grow-1" style="height:14px"><div class="progress-bar bg-success" style="width:<?= (int)round($pmQtd/$pmMax*100) ?>%"></div></div><strong><?= (int)$pmQtd ?></strong></div>
+            <?php endforeach; if(!$pmPorAmb): ?><div class="small text-secondary">Nenhum módulo instalado.</div><?php endif; ?></div>
+            <div class="col-md-6"><div class="small fw-semibold mb-2">Resumo</div>
+              <div class="small">Ambientes: <strong><?= count($installations) ?></strong> · Módulos: <strong><?= count($deployments) ?></strong> · Backups: <strong><?= (int)$backupsTotal ?></strong></div>
+              <div class="progress mt-2" style="height:14px"><div class="progress-bar bg-primary" style="width:<?= count($installations)?min(100,count($deployments)*5):0 ?>%"></div></div>
+            </div>
+          </div>
+          <?php else: ?>
+          <div class="small text-secondary">Ative o Pro p/ liberar os atalhos e gráficos aqui, além do Site Pro e dos recursos Pro novos.</div>
+          <?php endif; ?>
+        </div></div>
+        <?php if ($isAdmin): ?><?= licencaProModalHtml($db, (string)$_SESSION['csrf_token'], $isSuperAdmin, $cfg) ?><?php endif; ?>
         <div class="row g-3 mb-4">
           <div class="col-6 col-lg-3"><div class="card border h-100"><div class="card-body"><div class="small text-secondary fw-semibold">Receita Mensal</div><div class="fs-5 fw-bold tabular-nums text-success mt-1"><?= h(formatBRL($mrrCents)) ?></div></div></div></div>
           <div class="col-6 col-lg-3"><div class="card border h-100"><div class="card-body"><div class="small text-secondary fw-semibold">Ambientes Conectados</div><div class="fs-5 fw-bold tabular-nums mt-1"><?= count($installations) ?></div></div></div></div>
@@ -3394,10 +4160,10 @@ try {
                         $depOpenUrl = buildMaposModuleUrl((string)($d['inst_url'] ?? ''), $depR);
                       ?>
                       <tr>
-                        <td class="fw-semibold"><?= h(moduleDisplayName($d)) ?></td>
-                        <td><?= h($d['inst_name']) ?></td>
-                        <td><code>v<?= h($d['installed_version']) ?></code></td>
-                        <td>
+                        <td class="fw-semibold" data-label="Módulo"><?= h(moduleDisplayName($d)) ?></td>
+                        <td data-label="Ambiente"><?= h($d['inst_name']) ?></td>
+                        <td data-label="Versão"><code>v<?= h($d['installed_version']) ?></code></td>
+                        <td data-label="Conexão">
                           <?php if ($cStatus === 'connected'): ?>
                             <span class="d-inline-flex align-items-center gap-2 fw-semibold text-success small"><span class="pm-dot pm-dot-ok"></span> Conectado</span>
                           <?php elseif ($cStatus === 'auto_disabled_incompatible'): ?>
@@ -3406,7 +4172,7 @@ try {
                             <span class="d-inline-flex align-items-center gap-2 fw-semibold text-secondary small"><span class="pm-dot pm-dot-off"></span> Desconectado</span>
                           <?php endif; ?>
                         </td>
-                        <td>
+                        <td data-label="Acesso">
                           <div class="d-flex flex-wrap gap-1">
                             <?php if ($depR !== ''): ?>
                               <a class="btn btn-primary btn-sm" href="?page=module_screen&amp;id=<?= (int)$d['module_id'] ?>&amp;inst=<?= (int)$d['installation_id'] ?>"><i class="bx bx-show me-1"></i>Ver no Painel</a>
@@ -3433,25 +4199,35 @@ try {
           // evidenciada no topo, no filtro e no card fechado.
           $pmCatalogVersionById = [];
           foreach ($modules as $pmModRow) $pmCatalogVersionById[(int)$pmModRow['id']] = (string)$pmModRow['version'];
-          $pmDivergentDeps = array_values(array_filter($deployments, static fn(array $d): bool => isset($pmCatalogVersionById[(int)$d['module_id']]) && (string)$d['installed_version'] !== $pmCatalogVersionById[(int)$d['module_id']]));
-          $pmConsoleOpen = false; // detalhe fica no console, fechado (1.0.1)
-          // Leva em segundo plano (1.0.1): andamento/resultado ao
+          $pmDivergentDeps = array_values(array_filter($deployments, static fn(array $d): bool => isset($pmCatalogVersionById[(int)$d['module_id']]) && moduleCatalogVersionIsNewer($pmCatalogVersionById[(int)$d['module_id']], (string)$d['installed_version'])));
+          $pmConsoleOpen = false; // detalhe fica no console, fechado (1.7.1m)
+          // Leva em segundo plano (1.6.21m): andamento/resultado ao
           // reabrir, console da leva (recentes no topo) e retomada.
-          $pmJob = $isAdmin ? (installJobIncomplete() ?? installJobLatest()) : null;
+          // Histórico completo (1.8.23m): sessão + todas as levas
+          // retidas, sem o corte de 40/só-última-leva de antes.
+          $pmJobs = $isAdmin ? installJobsAll() : [];
+          $pmJob = null;
+          foreach ($pmJobs as $pmJobRow) {
+            if (($pmJobRow['status'] ?? '') !== 'done') { $pmJob = $pmJobRow; break; }
+          }
+          if (!$pmJob && $pmJobs) $pmJob = $pmJobs[count($pmJobs) - 1];
+          $pmClearedJobs = array_values(array_filter(array_merge(
+            is_array($_SESSION['import_console_cleared_jobs'] ?? null) ? $_SESSION['import_console_cleared_jobs'] : [],
+            [$_SESSION['import_console_cleared_job'] ?? '']
+          )));
+          $pmJobCleared = $pmJob && in_array((string)$pmJob['id'], $pmClearedJobs, true);
           $pmJobDone = 0; $pmJobTotal = 0;
           if ($pmJob) {
             [$pmJobDone, $pmJobTotal] = installJobProgress($pmJob);
-            if (($_SESSION['import_console_cleared_job'] ?? '') !== (string)$pmJob['id']) {
-              $importConsole = array_slice(array_merge($importConsole, (array)($pmJob['log'] ?? [])), -40);
-              if (($pmJob['status'] ?? '') !== 'done') $pmConsoleOpen = true;
-            }
+            if (!$pmJobCleared && ($pmJob['status'] ?? '') !== 'done') $pmConsoleOpen = true;
           }
+          if ($isAdmin) $importConsole = importConsoleHistory($importConsole, $pmJobs, $pmClearedJobs);
         ?>
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
           <h1 class="h4 fw-bold mb-0">Módulos</h1>
           <span class="badge text-bg-dark font-mono">CORE v<?= h($painelVer) ?></span>
           <?php if (!empty($pmDivergentDeps)): ?>
-            <span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i><?= count($pmDivergentDeps) ?> versão(ões) diferente(s) na base</span>
+            <span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i><?= count($pmDivergentDeps) ?> atualização(ões) pendente(s) na base</span>
           <?php endif; ?>
         </div>
 
@@ -3459,14 +4235,14 @@ try {
         <?php if (($flash['scope'] ?? '') === 'import' && ($flash['type'] ?? '') !== 'error'): ?>
           <script>setTimeout(function(){var f=document.getElementById('pmImportFlash');if(f)f.remove();},6000);</script>
         <?php endif; ?>
-        <?php if ($pmJob && (($pmJob['status'] ?? '') !== 'done' || (($_SESSION['import_console_cleared_job'] ?? '') !== (string)$pmJob['id']))): ?>
+        <?php if ($pmJob && (($pmJob['status'] ?? '') !== 'done' || !$pmJobCleared)): ?>
           <?php $pmJobRunning = (($pmJob['status'] ?? '') !== 'done'); ?>
           <div class="alert <?= $pmJobRunning ? 'alert-info' : (($pmJob['result_type'] ?? '') === 'error' ? 'alert-danger' : (($pmJob['result_type'] ?? '') === 'warning' ? 'alert-warning' : 'alert-success')) ?> py-2 px-3 mb-3 small"
                id="pmInstallJobBanner" data-pm-job-status="<?= h((string)($pmJob['status'] ?? '')) ?>" data-pm-job-done="<?= (int)$pmJobDone ?>" data-pm-job-total="<?= (int)$pmJobTotal ?>" role="status">
             <div class="d-flex flex-wrap align-items-center gap-2">
               <span class="fw-semibold">
                 <?php if ($pmJobRunning): ?>
-                  <i class="bx bx-loader-alt bx-spin me-1"></i>Instalando em segundo plano: <?= (int)$pmJobDone ?> de <?= (int)$pmJobTotal ?>. Detalhes no console.
+                  <i class="bx bx-loader-alt bx-spin me-1"></i>Instalando em segundo plano: <?= (int)$pmJobDone ?> de <?= (int)$pmJobTotal ?><?= installJobCurrentLabel($pmJob) !== '' ? ' · agora: ' . h(installJobCurrentLabel($pmJob)) : '' ?>. Detalhes no console.
                 <?php elseif (!empty($pmJob['has_error'])): ?>
                   <i class="bx bx-error-circle me-1"></i>Terminou com erro: <?= (int)$pmJobDone ?> de <?= (int)$pmJobTotal ?>. Detalhes no console.
                 <?php elseif (($pmJob['result_type'] ?? '') === 'warning'): ?>
@@ -3507,7 +4283,8 @@ try {
                 <option value="conectado">Conectados</option>
                 <option value="disponivel">Disponíveis</option>
                 <option value="erro">Com erro no console</option>
-                <option value="divergente">Versão diferente na base</option>
+                <option value="divergente">Atualização pendente na base</option>
+                <option value="sem-modulos">Bases sem módulos</option>
               </select>
               <span class="small text-secondary text-nowrap" id="pmModCount" aria-live="polite"></span>
               <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap" id="pmSegToggleAll"><i class="bx bx-expand-vertical me-1"></i>Expandir seções</button>
@@ -3521,6 +4298,9 @@ try {
               <?php endif; ?>
               <?php if (!empty($_SESSION['pending_base_updates'])): ?>
                 <button type="button" class="btn btn-success btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#baseUpdatesModal" data-pm-tour="painel-confirmar-bases"><i class="bx bx-check-shield me-1"></i>Confirmar nas bases (<?= count($_SESSION['pending_base_updates']) ?>)</button>
+              <?php endif; ?>
+              <?php if ($isAdmin && !empty($modules) && !empty($installations)): ?>
+                <button type="button" class="btn btn-outline-success btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#pmBulkInstallModal" onclick="pmBulkInstallPreset('')"><i class="bx bx-server me-1"></i>Instalar em várias bases</button>
               <?php endif; ?>
               <?php if ($isAdmin): ?>
                 <button type="button" class="btn btn-outline-danger btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#orphanCleanupModal" title="Excluir do catálogo os módulos sem associação a nenhum módulo base">
@@ -3543,17 +4323,35 @@ try {
                   <?php endif; ?>
                 </div>
                 <div class="collapse <?= $pmConsoleOpen ? 'show' : '' ?>" id="pmImportConsoleBody">
-                  <div class="p-3 bg-dark text-light font-mono pm-maxh-170 pm-fs-12">
+                  <div class="p-3 bg-dark text-light font-mono pm-console-import pm-fs-12" id="pmImportConsoleScroll">
                     <?php if (empty($importConsole)): ?>
                       <div class="text-secondary">Console pronto.</div>
                     <?php else: ?>
+                      <?php $pmConsoleIdx = 0; ?>
                       <?php foreach (array_reverse($importConsole) as $ic): ?>
-                        <div class="mb-1">
-                          <span class="text-secondary">[<?= h((string)($ic['at'] ?? '')) ?>]</span>
+                        <div class="mb-1<?= $pmConsoleIdx >= 50 ? ' d-none' : '' ?>"<?= $pmConsoleIdx >= 50 ? ' data-pm-console-extra' : '' ?>>
+                          <span class="text-secondary">[<?= h(trim((string)($ic['dia'] ?? '') . ' ' . (string)($ic['at'] ?? ''))) ?>]</span>
                           <span class="fw-bold <?= ($ic['level'] ?? '') === 'ERROR' ? 'text-danger' : (($ic['level'] ?? '') === 'OK' ? 'text-success' : (($ic['level'] ?? '') === 'WARN' ? 'text-warning' : 'text-info')) ?>">[<?= h((string)($ic['level'] ?? 'INFO')) ?>]</span>
                           <span><?= h((string)($ic['message'] ?? '')) ?></span>
                         </div>
+                        <?php $pmConsoleIdx++; ?>
                       <?php endforeach; ?>
+                      <?php if (count($importConsole) > 50): ?>
+                        <button type="button" class="btn btn-outline-light btn-sm mt-2" id="pmImportConsoleMore">Mostrar mais (<?= count($importConsole) - 50 ?> registro(s) antigo(s))</button>
+                        <script>
+                        (function(){
+                          var btn=document.getElementById('pmImportConsoleMore');
+                          if(!btn)return;
+                          btn.addEventListener('click',function(){
+                            var extras=document.querySelectorAll('#pmImportConsoleScroll [data-pm-console-extra].d-none');
+                            for(var i=0;i<Math.min(50,extras.length);i++)extras[i].classList.remove('d-none');
+                            var restam=extras.length-Math.min(50,extras.length);
+                            if(restam>0){btn.textContent='Mostrar mais ('+restam+' registro(s) antigo(s))';}
+                            else{btn.remove();}
+                          });
+                        })();
+                        </script>
+                      <?php endif; ?>
                     <?php endif; ?>
                   </div>
                 </div>
@@ -3561,6 +4359,163 @@ try {
             <?php endif; ?>
           </div>
         </div>
+
+
+        <?php if ($isAdmin && !empty($modules) && !empty($installations)): ?>
+          <?php
+            // Instalar em várias bases de uma vez (1.8.25m): módulos x
+            // bases num modal só, base sem nenhum módulo identificada e
+            // marcável em massa; a leva roda em sequência com andamento.
+            $pmBulkDepCount = [];
+            foreach ($deployments as $bd) {
+                $pmBulkDepCount[(int)$bd['installation_id']] = ($pmBulkDepCount[(int)$bd['installation_id']] ?? 0) + 1;
+            }
+            $pmBulkModules = array_values(array_filter($modules, static fn(array $mm): bool => !moduleTargetIsPainel($mm)));
+            usort($pmBulkModules, static fn($a, $b) => strcmp(moduleDisplayName($a), moduleDisplayName($b)));
+            $pmBulkBases = $installations;
+            usort($pmBulkBases, static function ($a, $b) use ($pmBulkDepCount) {
+                $ea = empty($pmBulkDepCount[(int)$a['id']]) ? 0 : 1;
+                $eb = empty($pmBulkDepCount[(int)$b['id']]) ? 0 : 1;
+                return ($ea <=> $eb) ?: strcmp((string)$a['name'], (string)$b['name']);
+            });
+            $pmBulkEmptyCount = count(array_filter($pmBulkBases, static fn(array $bb): bool => empty($pmBulkDepCount[(int)$bb['id']])));
+            $pmBulkSecHigh = [];
+            if (moduleSecurityAckMode($db) !== 'nunca') {
+                foreach ($pmBulkModules as $bm) {
+                    $bsec = moduleSecurityForDisplay($db, (string)$bm['slug'], (string)$bm['version'], '');
+                    if (!empty($bsec['requiresAck'])) $pmBulkSecHigh[(int)$bm['id']] = moduleDisplayName($bm);
+                }
+            }
+          ?>
+          <div class="modal fade" id="pmBulkInstallModal" tabindex="-1" aria-labelledby="pmBulkInstallTitle" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+              <div class="modal-content">
+                <div class="modal-header py-2">
+                  <div>
+                    <h2 class="modal-title h6 fw-bold mb-0" id="pmBulkInstallTitle"><i class="bx bx-server me-1 text-success"></i>Instalar em várias bases</h2>
+                    <div class="small text-secondary">Marque os módulos e as bases. Instala em sequência, com backup; já na mesma versão é pulado.</div>
+                  </div>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <form method="post" id="pmBulkInstallForm">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="deploy_modules_bases" />
+                  <div class="modal-body small">
+                    <div class="row g-3">
+                      <div class="col-12 col-md-6">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                          <strong>Módulos</strong>
+                          <span class="badge text-bg-secondary"><?= count($pmBulkModules) ?></span>
+                          <span class="ms-auto d-flex gap-2">
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="pmBulkMark('module_ids[]','all')">Marcar todos</button>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" onclick="pmBulkMark('module_ids[]','none')">Limpar</button>
+                          </span>
+                        </div>
+                        <input type="search" class="form-control form-control-sm mb-2" placeholder="Buscar módulo…" aria-label="Buscar módulo" oninput="pmBulkFilter(this,'pmBulkModuleList')" />
+                        <div class="list-group pm-maxh-310" id="pmBulkModuleList">
+                          <?php foreach ($pmBulkModules as $bm): ?>
+                            <label class="list-group-item d-flex align-items-center gap-2 py-2" data-busca="<?= h(strtolower(moduleDisplayName($bm) . ' ' . (string)$bm['slug'])) ?>">
+                              <input class="form-check-input mt-0 flex-shrink-0 pm-bulk-check" type="checkbox" name="module_ids[]" value="<?= (int)$bm['id'] ?>" />
+                              <span class="min-w-0 flex-grow-1"><span class="fw-semibold"><?= h(moduleDisplayName($bm)) ?></span> <code>v<?= h((string)$bm['version']) ?></code></span>
+                            </label>
+                          <?php endforeach; ?>
+                        </div>
+                      </div>
+                      <div class="col-12 col-md-6">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                          <strong>Bases</strong>
+                          <span class="badge text-bg-secondary"><?= count($pmBulkBases) ?></span>
+                          <?php if ($pmBulkEmptyCount > 0): ?><span class="badge text-bg-warning"><?= $pmBulkEmptyCount ?> sem módulos</span><?php endif; ?>
+                          <span class="ms-auto d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="pmBulkMark('installation_ids[]','all')">Marcar todas</button>
+                            <?php if ($pmBulkEmptyCount > 0): ?><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="pmBulkMark('installation_ids[]','empty')">Marcar sem módulos</button><?php endif; ?>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" onclick="pmBulkMark('installation_ids[]','none')">Limpar</button>
+                          </span>
+                        </div>
+                        <input type="search" class="form-control form-control-sm mb-2" placeholder="Buscar base…" aria-label="Buscar base" oninput="pmBulkFilter(this,'pmBulkBaseList')" />
+                        <div class="list-group pm-maxh-310" id="pmBulkBaseList">
+                          <?php foreach ($pmBulkBases as $bb): $bbCount = (int)($pmBulkDepCount[(int)$bb['id']] ?? 0); ?>
+                            <label class="list-group-item d-flex align-items-center gap-2 py-2" data-busca="<?= h(strtolower((string)$bb['name'] . ' ' . (string)$bb['url'] . ($bbCount === 0 ? ' sem módulos' : ''))) ?>">
+                              <input class="form-check-input mt-0 flex-shrink-0 pm-bulk-check" type="checkbox" name="installation_ids[]" value="<?= (int)$bb['id'] ?>" data-empty="<?= $bbCount === 0 ? '1' : '0' ?>" />
+                              <span class="min-w-0 flex-grow-1">
+                                <span class="fw-semibold"><?= h((string)$bb['name']) ?></span>
+                                <?php if ($bbCount === 0): ?><span class="badge text-bg-warning">Sem módulos</span><?php else: ?><span class="badge text-bg-light border text-secondary"><?= $bbCount ?> módulo(s)</span><?php endif; ?>
+                                <span class="d-block text-secondary font-mono text-truncate pm-fs-11"><?= h((string)$bb['url']) ?></span>
+                              </span>
+                            </label>
+                          <?php endforeach; ?>
+                        </div>
+                      </div>
+                    </div>
+                    <?php if (!empty($pmBulkSecHigh)): ?>
+                      <label class="form-check small border border-danger rounded p-2 ps-4 bg-body-tertiary mt-3 d-none" id="pmBulkSecAckWrap">
+                        <input class="form-check-input" type="checkbox" name="security_ack" value="1" id="pmBulkSecAck" />
+                        <span class="form-check-label"><strong>Estou ciente dos riscos</strong> de <?= h(implode(', ', $pmBulkSecHigh)) ?> e quero instalar mesmo assim.</span>
+                      </label>
+                    <?php endif; ?>
+                  </div>
+                  <div class="modal-footer flex-wrap py-2">
+                    <span class="small text-secondary me-auto" id="pmBulkCount" aria-live="polite"></span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>
+                    <button type="submit" class="btn btn-primary btn-sm" id="pmBulkApply" disabled><i class="bx bx-download me-1"></i>Instalar nas bases marcadas</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+          <script>
+            var pmBulkSecIds = <?= json_encode(array_map('intval', array_keys($pmBulkSecHigh))) ?>;
+            function pmBulkUpdate() {
+              var form = document.getElementById('pmBulkInstallForm');
+              if (!form) return;
+              var mods = form.querySelectorAll('input[name="module_ids[]"]:checked');
+              var bases = form.querySelectorAll('input[name="installation_ids[]"]:checked');
+              var count = document.getElementById('pmBulkCount');
+              var apply = document.getElementById('pmBulkApply');
+              var ackWrap = document.getElementById('pmBulkSecAckWrap');
+              var ack = document.getElementById('pmBulkSecAck');
+              var precisaCiencia = false;
+              mods.forEach(function(cb) { if (pmBulkSecIds.indexOf(parseInt(cb.value, 10)) !== -1) precisaCiencia = true; });
+              if (ackWrap) ackWrap.classList.toggle('d-none', !precisaCiencia);
+              if (count) count.textContent = mods.length + ' módulo(s) × ' + bases.length + ' base(s) = ' + (mods.length * bases.length) + ' instalação(ões)';
+              if (apply) apply.disabled = mods.length === 0 || bases.length === 0 || (precisaCiencia && ack && !ack.checked);
+            }
+            function pmBulkMark(name, mode) {
+              document.querySelectorAll('#pmBulkInstallForm input[name="' + name + '"]').forEach(function(cb) {
+                if (mode === 'all') cb.checked = true;
+                else if (mode === 'none') cb.checked = false;
+                else if (mode === 'empty') cb.checked = cb.getAttribute('data-empty') === '1';
+              });
+              pmBulkUpdate();
+            }
+            function pmBulkFilter(input, listId) {
+              var q = String(input.value || '').toLowerCase().trim();
+              var list = document.getElementById(listId);
+              if (!list) return;
+              list.querySelectorAll('[data-busca]').forEach(function(row) {
+                row.classList.toggle('d-none', !!q && (row.getAttribute('data-busca') || '').indexOf(q) === -1);
+              });
+            }
+            function pmBulkInstallPreset(preset) {
+              var form = document.getElementById('pmBulkInstallForm');
+              if (!form) return;
+              form.querySelectorAll('.pm-bulk-check').forEach(function(cb) { cb.checked = false; });
+              var ack = document.getElementById('pmBulkSecAck');
+              if (ack) ack.checked = false;
+              if (preset === 'empty') pmBulkMark('installation_ids[]', 'empty');
+              else if (preset) {
+                var cb = form.querySelector('input[name="installation_ids[]"][value="' + preset + '"]');
+                if (cb) cb.checked = true;
+              }
+              pmBulkUpdate();
+            }
+            document.addEventListener('DOMContentLoaded', function() {
+              var form = document.getElementById('pmBulkInstallForm');
+              if (form) form.addEventListener('change', pmBulkUpdate);
+              pmBulkUpdate();
+            });
+          </script>
+        <?php endif; ?>
 
         <?php if ($isAdmin): ?>
           <!-- Limpeza do catálogo: lista exata + confirmação forte (docs/LIMPEZA-CATALOGO.md) -->
@@ -3628,7 +4583,30 @@ try {
         <?php endif; ?>
 
         <?php if (empty($modules)): ?>
-          <div class="card border"><div class="card-body small text-secondary">Nenhum módulo importado.</div></div>
+          <div class="card border"><div class="card-body small text-secondary">Nenhum módulo importado. Importe um .zip acima para instalar nas bases.</div></div>
+          <?php if (!empty($installations)): ?>
+            <div class="card border mt-3" id="pmBasesSemModulos">
+              <div class="card-header bg-transparent d-flex flex-wrap align-items-center gap-2 py-3">
+                <h2 class="h6 fw-bold mb-0"><button class="btn btn-link p-0 fw-bold text-decoration-none text-reset text-start" type="button" data-bs-toggle="collapse" data-bs-target="#pmBasesSemModulosBody" aria-expanded="false" title="Clique para selecionar uma base sem módulos"><i class="bx bx-server me-1 text-secondary"></i>Bases sem módulos <i class="bx bx-chevron-down align-middle"></i></button></h2>
+                <span class="badge text-bg-secondary"><?= count($installations) ?></span>
+                <span class="small text-secondary">nenhum módulo instalado — clique para selecionar</span>
+                <button class="pm-card-chevron ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#pmBasesSemModulosBody" aria-expanded="false" aria-label="Expandir ou recolher bases sem módulos" title="Expandir / recolher"><i class="bx bx-chevron-down"></i></button>
+              </div>
+              <div class="collapse" id="pmBasesSemModulosBody">
+                <div class="list-group list-group-flush">
+                  <?php foreach ($installations as $instSemMod): ?>
+                    <div class="list-group-item d-flex flex-wrap align-items-center gap-2 py-2">
+                      <span class="badge text-bg-dark">Módulo Base: <?= h(basePluginLabel($instSemMod)) ?></span>
+                      <strong class="min-w-0"><?= h($instSemMod['name']) ?></strong>
+                      <code>v<?= h($instSemMod['mapos_version']) ?></code>
+                      <code class="small text-secondary text-break"><?= h($instSemMod['url']) ?></code>
+                      <?php if ($isAdmin): ?><a class="btn btn-outline-secondary btn-sm ms-auto text-nowrap" href="index.php?page=installations&amp;edit=<?= (int)$instSemMod['id'] ?>"><i class="bx bx-edit me-1"></i>Selecionar em Ambientes</a><?php endif; ?>
+                    </div>
+                  <?php endforeach; ?>
+                </div>
+              </div>
+            </div>
+          <?php endif; ?>
         <?php else: ?>
           <?php
             // Modulos DENTRO do card da base (guia, item 34): cada
@@ -3671,7 +4649,28 @@ try {
                     $baseSegments[(int)$refDep['installation_id']]['refs'][] = ['module' => $mm, 'dep' => $refDep, 'principalInstId' => $principalInstId];
                 }
             }
-            $moduleSegments = array_values($baseSegments);
+            // Base sem nenhum modulo instalado nao some: sai da lista
+            // principal e fica recolhida no card "Bases sem modulos"
+            // (selecionavel p/ instalar o primeiro modulo). Instalado =
+            // deployment na base, mesmo que o card completo do modulo
+            // more em Integracoes/Catalogo.
+            $depCountByInst = [];
+            foreach ($deployments as $d) {
+                $depInstId = (int)$d['installation_id'];
+                $depCountByInst[$depInstId] = ($depCountByInst[$depInstId] ?? 0) + 1;
+            }
+            $basesComModulos = [];
+            $basesSemModulos = [];
+            foreach ($baseSegments as $segInstIdKey => $segBase) {
+                $segBase['empty'] = empty($depCountByInst[$segInstIdKey]);
+                if ($segBase['empty']) { $basesSemModulos[] = $segBase; } else { $basesComModulos[] = $segBase; }
+            }
+            $pmEmptyBaseCount = count($basesSemModulos);
+            if ($pmEmptyBaseCount > 0) {
+                $basesSemModulos[0]['groupFirst'] = true;
+                $basesSemModulos[$pmEmptyBaseCount - 1]['groupLast'] = true;
+            }
+            $moduleSegments = array_merge($basesComModulos, $basesSemModulos);
             $moduleSegments[] = ['type' => 'section', 'title' => 'Expansões do Painel', 'modules' => $painelExpansionModules, 'refs' => []];
             $moduleSegments[] = ['type' => 'section', 'title' => 'Integrações', 'modules' => $integrationModules, 'refs' => []];
             $moduleSegments[] = ['type' => 'section', 'title' => 'Catálogo', 'modules' => $catalogModules, 'refs' => []];
@@ -3679,6 +4678,18 @@ try {
           <div class="d-flex flex-column gap-3" id="pmModuleSegments">
             <div class="small text-secondary d-none" id="pmModEmpty">Nenhum módulo encontrado para a busca/filtro. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="pmModClear">Limpar busca</button></div>
             <?php foreach ($moduleSegments as $segment): ?>
+              <?php if (!empty($segment['groupFirst'])): ?>
+                <div class="card border" id="pmBasesSemModulos" data-pm-grupo-vazias data-pm-collapse="#pmBasesSemModulosBody">
+                  <div class="card-header bg-transparent d-flex flex-wrap align-items-center gap-2 py-3">
+                    <h2 class="h6 fw-bold mb-0"><button class="btn btn-link p-0 fw-bold text-decoration-none text-reset text-start" type="button" data-bs-toggle="collapse" data-bs-target="#pmBasesSemModulosBody" aria-expanded="false" title="Clique para selecionar uma base sem módulos"><i class="bx bx-server me-1 text-secondary"></i>Bases sem módulos <i class="bx bx-chevron-down align-middle"></i></button></h2>
+                    <span class="badge text-bg-secondary"><?= (int)$pmEmptyBaseCount ?></span>
+                    <span class="small text-secondary">nenhum módulo instalado — clique para selecionar</span>
+                    <?php if ($isAdmin): ?><button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#pmBulkInstallModal" onclick="pmBulkInstallPreset('empty')"><i class="bx bx-download me-1"></i>Instalar módulos nestas bases</button><?php endif; ?>
+                    <button class="pm-card-chevron ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#pmBasesSemModulosBody" aria-expanded="false" aria-label="Expandir ou recolher bases sem módulos" title="Expandir / recolher"><i class="bx bx-chevron-down"></i></button>
+                  </div>
+                  <div class="collapse" id="pmBasesSemModulosBody">
+                    <div class="card-body d-flex flex-column gap-3">
+              <?php endif; ?>
               <?php if ($segment['type'] === 'base'): ?>
                 <?php
                   $segInst = $segment['inst'];
@@ -3694,16 +4705,16 @@ try {
                   foreach ($segDeps as $sd) { if (!empty($sd['last_backup_uid'])) { $segLastBackup = (string)$sd['last_backup_uid']; break; } }
                   $segModuleCount = count($segment['modules']) + count($segment['refs']);
                   $segDivergent = count(array_filter($pmDivergentDeps, static fn(array $d): bool => (int)$d['installation_id'] === $segInstId));
-                  $segCredential = !empty($segInst['api_token_enc']) ? 'token da API configurado' : (!empty($segInst['mapos_login_email']) ? 'login salvo (token renovável pelo Core)' : 'sem credencial da API');
+                  $segCredential = !empty($segInst['api_token_enc']) ? 'pareamento gerenciado pelo Painel' : (!empty($segInst['mapos_login_email']) ? 'login salvo (token renovável pelo Core)' : 'sem credencial da API');
                 ?>
-                <div class="card border" id="base-<?= $segInstId ?>" data-pm-segmento data-pm-collapse="#baseBody-<?= $segInstId ?>">
+                <div class="card border" id="base-<?= $segInstId ?>" data-pm-segmento data-pm-sem-modulos="<?= !empty($segment['empty']) ? '1' : '0' ?>" data-pm-base-busca="<?= h(strtolower((string)$segInst['name'] . ' ' . basePluginLabel($segInst) . ' ' . (string)$segInst['url'])) ?>" data-pm-collapse="#baseBody-<?= $segInstId ?>">
                   <div class="card-header bg-transparent d-flex flex-wrap align-items-center gap-2 py-3">
                     <span class="badge text-bg-dark">Módulo Base: <?= h(basePluginLabel($segInst)) ?></span>
                     <h2 class="h6 fw-bold mb-0 min-w-0"><button class="btn btn-link p-0 fw-bold text-decoration-none text-reset text-start" type="button" data-bs-toggle="collapse" data-bs-target="#baseBody-<?= $segInstId ?>" aria-expanded="false" title="Clique para expandir ou recolher a base e seus módulos"><?= h($segInst['name']) ?> <i class="bx bx-chevron-down align-middle"></i></button></h2>
                     <code>v<?= h($segInst['mapos_version']) ?></code>
                     <span class="badge text-bg-secondary"><?= $segModuleCount ?> módulo(s)</span>
                     <span class="small text-secondary"><?= $segConnected ?> conectado(s)</span>
-                    <?php if ($segDivergent > 0): ?><span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i><?= $segDivergent ?> versão(ões) diferente(s)</span><?php endif; ?>
+                    <?php if ($segDivergent > 0): ?><span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i><?= $segDivergent ?> atualização(ões) pendente(s)</span><?php endif; ?>
                     <button class="pm-card-chevron ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#baseBody-<?= $segInstId ?>" aria-expanded="false" aria-label="Expandir ou recolher a base" title="Expandir / recolher"><i class="bx bx-chevron-down"></i></button>
                   </div>
                   <div class="collapse" id="baseBody-<?= $segInstId ?>">
@@ -3740,8 +4751,12 @@ try {
                                   <span class="<?= !empty($conn['active']) ? 'text-success' : 'text-secondary' ?>"><?= h((string)$conn['label']) ?>: <?= h((string)$conn['detail']) ?></span><?= $conn !== end($segConnections) ? ' · ' : '' ?>
                                 <?php endforeach; ?>
                               </div>
+                              <?php if ($isAdmin && siteBaseEhSite($segInst)): ?>
+                                <div class="col-12"><?= siteBaseConectarBotaoHtml($segInst) ?><?= siteBaseConectarModalHtml($db, $cfg, $segInst, (string)$_SESSION['csrf_token'], 'index.php?page=modules#baseInfo-' . $segInstId) ?></div>
+                              <?php endif; ?>
                               <?php if ($isAdmin): ?>
                                 <div class="col-12 d-flex flex-wrap gap-2">
+                                  <?php if (!empty($segment['empty'])): ?><button type="button" class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#pmBulkInstallModal" onclick="pmBulkInstallPreset('<?= $segInstId ?>')"><i class="bx bx-download me-1"></i>Instalar módulos nesta base</button><?php endif; ?>
                                   <a class="btn btn-outline-secondary btn-sm" href="index.php?page=installations&amp;edit=<?= $segInstId ?>"><i class="bx bx-edit me-1"></i>Editar conexão em Ambientes</a>
                                   <a class="btn btn-outline-danger btn-sm" href="index.php?page=workbench&amp;tab=fabrica&amp;inst_id=<?= $segInstId ?>" title="Restaurar em lote os arquivos da base alterados pelos módulos, com backup prévio"><i class="bx bx-reset me-1"></i>Modo de fábrica (restaurar arquivos)</a>
                                 </div>
@@ -3794,6 +4809,7 @@ try {
                 $showConsoleTab = ($openConsoleId === $mid);
                 $activeCount = count($activeDeps);
                 $mDisplayName = moduleDisplayName($m);
+                $mPrint = function_exists('wikiPrintDoModulo') ? wikiPrintDoModulo($m) : null;
                 $mCustomName = trim((string)($m['display_name'] ?? ''));
                 $reqSlugs = moduleRequiredSlugs($m);
                 $reqNames = array_map(static function (string $reqSlug) use ($modules): string {
@@ -3803,7 +4819,7 @@ try {
                     return formatModuleDisplayName('', $reqSlug);
                 }, $reqSlugs);
                 // Versao divergente: catalogo (Painel) x instalada na base.
-                $mDivergentDeps = array_values(array_filter($modDeps, static fn(array $d): bool => (string)$d['installed_version'] !== (string)$m['version']));
+                $mDivergentDeps = array_values(array_filter($modDeps, static fn(array $d): bool => moduleCatalogVersionIsNewer((string)$m['version'], (string)$d['installed_version'])));
                 // Console so aparece no card recolhido quando ha erro.
                 $mConsoleHasError = false;
                 foreach (array_slice($mConsole, -5) as $ce) {
@@ -3818,6 +4834,8 @@ try {
                       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                         <h3 class="h6 fw-bold mb-0"><button class="btn btn-link p-0 fw-bold text-decoration-none text-reset" type="button" data-bs-toggle="collapse" data-bs-target="#modDrawer-<?= $mid ?>" aria-expanded="false" title="Clique para expandir os detalhes"><?= h($mDisplayName) ?> <i class="bx bx-chevron-down align-middle"></i></button></h3>
                         <code title="Versão no Painel">v<?= h($m['version']) ?></code>
+                        <?php $mZipBytes = modulePackageSizeBytes((string)$m['slug']); ?>
+                        <?php if ($mZipBytes > 0): ?><span class="small text-secondary" title="Tamanho do pacote (ZIP) do módulo"><?= h(formatBytesHuman((float)$mZipBytes)) ?></span><?php endif; ?>
                         <?php foreach ($mDivergentDeps as $divDep): ?>
                           <span class="badge text-bg-warning" title="Versão instalada na base diferente da versão no Painel"><i class="bx bx-error-circle me-1"></i><?= h((string)$divDep['inst_name']) ?>: v<?= h((string)$divDep['installed_version']) ?> na base</span>
                         <?php endforeach; ?>
@@ -3882,6 +4900,21 @@ try {
 
                   <!-- Gaveta colapsável de Detalhes / Configurações / Docs / Console -->
                   <div class="collapse mt-3 pt-3 border-top" id="modDrawer-<?= $mid ?>">
+                    <?php if ($mPrint !== null): ?>
+                    <figure class="pm-modulo-print">
+                      <a href="<?= h((string)$mPrint['url']) ?>" target="_blank" rel="noopener noreferrer" title="Ampliar o print de <?= h($mDisplayName) ?>">
+                        <img data-pm-print-src="<?= h((string)$mPrint['url']) ?>" alt="<?= h((string)$mPrint['legenda']) ?>" loading="lazy" decoding="async" onerror="this.closest('figure').classList.add('d-none')" />
+                      </a>
+                      <figcaption class="small">
+                        <?= h((string)$mPrint['legenda']) ?>
+                        <?php if (!empty($mPrint['marcacoes'])): ?>
+                        <ol>
+                          <?php foreach ($mPrint['marcacoes'] as $mMarcacao): ?><li><?= h((string)$mMarcacao) ?></li><?php endforeach; ?>
+                        </ol>
+                        <?php endif; ?>
+                      </figcaption>
+                    </figure>
+                    <?php endif; ?>
                     <div class="small mb-3">
                       <span class="badge <?= $mTier === 'integrador' ? 'text-bg-primary' : 'text-bg-secondary' ?> me-1"><?= $mTier === 'integrador' ? 'Integrador' : 'Extra' ?></span>
                       <?php if ($isAdmin): ?><button class="btn btn-outline-secondary btn-sm py-0" type="button" data-bs-toggle="modal" data-bs-target="#renameModal-<?= $mid ?>"><i class="bx bx-pencil me-1"></i>Renomear</button><?php endif; ?>
@@ -3921,7 +4954,7 @@ try {
                               <span class="badge text-bg-dark">Base: <?= h(basePluginLabel($dep)) ?></span>
                               <strong><?= h((string)$dep['inst_name']) ?></strong>
                               <span class="text-secondary">Base v<?= h((string)($dep['inst_mapos_version'] ?? '')) ?> · módulo instalado v<?= h((string)$dep['installed_version']) ?></span>
-                              <?php if ((string)$dep['installed_version'] !== (string)$m['version']): ?><span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i>no Painel: v<?= h((string)$m['version']) ?></span><?php endif; ?>
+                              <?php if (moduleCatalogVersionIsNewer((string)$m['version'], (string)$dep['installed_version'])): ?><span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i>no Painel: v<?= h((string)$m['version']) ?></span><?php endif; ?>
                               <?php if ($depConn === 'connected'): ?>
                                 <span class="fw-semibold text-success"><span class="pm-dot pm-dot-ok"></span> Integração confirmada</span>
                               <?php elseif ($depConn === 'auto_disabled_incompatible'): ?>
@@ -4037,7 +5070,7 @@ try {
 
                       <div class="tab-pane fade" id="tab-uninstall-<?= $mid ?>">
                         <?php if (moduleTargetIsPainel($m)): ?>
-                          <p class="text-secondary">Backup prévio em <code>storage/modules/.backups/</code>. Apaga estado/configurações; nenhuma base é tocada.</p>
+                          <p class="text-secondary">Expansão do Painel: backup prévio em <code>storage/modules/.backups/</code>. Apaga estado/configurações; nenhuma base é tocada.<?php if (!empty($modDeps)): ?> Implantação antiga em base aparece abaixo só para desinstalar o legado.<?php endif; ?></p>
                           <form method="post" class="d-flex flex-wrap align-items-center gap-2 py-2 border-top" onsubmit="return confirm('Desinstalar esta expansão do Painel?');">
                             <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
                             <input type="hidden" name="action" value="painel_expansion_uninstall" />
@@ -4045,7 +5078,8 @@ try {
                             <label class="form-check-label"><input class="form-check-input" type="checkbox" name="remove_catalog" value="1" checked /> Remover também do catálogo</label>
                             <button class="btn btn-danger btn-sm" type="submit"><i class="bx bx-trash me-1"></i>Desinstalar expansão</button>
                           </form>
-                        <?php else: ?>
+                        <?php endif; ?>
+                        <?php if (!moduleTargetIsPainel($m) || !empty($modDeps)): ?>
                         <p class="text-secondary">Remove menu, patches, arquivos e chave da base, com backup prévio. Tabelas só se marcar.</p>
                         <?php if (empty($modDeps)): ?>
                           <div class="text-secondary mb-2">Nenhuma implantação ativa.</div>
@@ -4061,6 +5095,7 @@ try {
                             <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bx bx-trash me-1"></i>Desinstalar desta base</button>
                           </form>
                         <?php endforeach; ?>
+                        <?php if (!moduleTargetIsPainel($m)): ?>
                         <form method="post" class="d-flex flex-wrap align-items-center gap-2 py-2 border-top" onsubmit="return confirm('Desinstalar de TODAS as bases e remover do catálogo?');">
                           <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
                           <input type="hidden" name="action" value="uninstall_module" />
@@ -4069,6 +5104,7 @@ try {
                           <label class="form-check-label"><input class="form-check-input" type="checkbox" name="drop_tables" value="1" /> Apagar tabelas do módulo</label>
                           <button class="btn btn-danger btn-sm" type="submit"><i class="bx bx-trash me-1"></i>Desinstalar de todas e remover do catálogo</button>
                         </form>
+                        <?php endif; ?>
                         <?php endif; ?>
                       </div>
 
@@ -4096,12 +5132,23 @@ try {
                         <?php if (empty($installations)): ?>
                           <div class="alert alert-light border mb-0">Nenhuma base cadastrada. Cadastre em <strong>Ambientes</strong>.</div>
                         <?php else: ?>
+                          <?php
+                            $assocDepCount = [];
+                            foreach ($deployments as $adep) $assocDepCount[(int)$adep['installation_id']] = ($assocDepCount[(int)$adep['installation_id']] ?? 0) + 1;
+                            $assocEmptyCount = count(array_filter($installations, static fn(array $ai): bool => empty($assocDepCount[(int)$ai['id']])));
+                            $assocBases = $installations;
+                            usort($assocBases, static function ($a, $b) use ($assocDepCount, $activeDepByInst) {
+                                $rank = static fn(array $x): int => empty($assocDepCount[(int)$x['id']]) ? 0 : (isset($activeDepByInst[(int)$x['id']]) ? 2 : 1);
+                                return ($rank($a) <=> $rank($b)) ?: strcmp((string)$a['name'], (string)$b['name']);
+                            });
+                          ?>
                           <div class="d-flex flex-column flex-sm-row gap-2 mb-3">
                             <input type="search" class="form-control form-control-sm" placeholder="Buscar instalação por nome, URL ou versão..." oninput="filterAssocModal(<?= $mid ?>, this.value)" />
-                            <div class="btn-group btn-group-sm flex-shrink-0" role="group">
+                            <div class="btn-group btn-group-sm flex-shrink-0 flex-wrap" role="group">
                               <button type="button" class="btn btn-outline-secondary active" onclick="setAssocFilter(<?= $mid ?>, 'all', this)">Todas (<?= count($installations) ?>)</button>
                               <button type="button" class="btn btn-outline-secondary" onclick="setAssocFilter(<?= $mid ?>, 'linked', this)">Associadas (<?= $activeCount ?>)</button>
                               <button type="button" class="btn btn-outline-secondary" onclick="setAssocFilter(<?= $mid ?>, 'unlinked', this)">Disponíveis (<?= max(0, count($installations) - $activeCount) ?>)</button>
+                              <button type="button" class="btn btn-outline-secondary" onclick="setAssocFilter(<?= $mid ?>, 'empty', this)">Sem módulos (<?= $assocEmptyCount ?>)</button>
                             </div>
                           </div>
 
@@ -4119,23 +5166,26 @@ try {
                                 <span class="form-check-label"><strong>Estou ciente dos riscos de segurança</strong> acima (acesso fora da API do Painel) e quero instalar mesmo assim.</span>
                               </label>
                             <?php endif; ?>
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                              <span class="text-secondary">Bases (backup automático):</span>
-                              <div class="d-flex gap-2">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                              <span class="text-secondary">Bases (backup automático): <span id="assocCount-<?= $mid ?>" aria-live="polite"></span></span>
+                              <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="markAssoc(<?= $mid ?>, 'all')">Marcar todas</button>
+                                <?php if ($assocEmptyCount > 0): ?><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="markAssoc(<?= $mid ?>, 'empty')">Marcar sem módulos</button><?php endif; ?>
                                 <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="toggleAssocVisible(<?= $mid ?>, true)">Marcar visíveis</button>
-                                <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" onclick="toggleAssocVisible(<?= $mid ?>, false)">Limpar</button>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-secondary text-decoration-none" onclick="markAssoc(<?= $mid ?>, 'none')">Limpar</button>
                               </div>
                             </div>
                             <div class="list-group pm-maxh-310" id="assocList-<?= $mid ?>">
-                              <?php foreach ($installations as $inst): ?>
+                              <?php foreach ($assocBases as $inst): ?>
                                 <?php
                                   $iid = (int)$inst['id'];
+                                  $instDepCount = (int)($assocDepCount[$iid] ?? 0);
                                   $linkedRow = $activeDepByInst[$iid] ?? null;
-                                  $searchHay = strtolower((string)$inst['name'] . ' ' . (string)$inst['url'] . ' ' . (string)$inst['mapos_version']);
+                                  $searchHay = strtolower((string)$inst['name'] . ' ' . (string)$inst['url'] . ' ' . (string)$inst['mapos_version'] . ($instDepCount === 0 ? ' sem módulos' : ''));
                                 ?>
-                                <div class="list-group-item d-flex align-items-center justify-content-between gap-2 py-2 assoc-item" data-search="<?= h($searchHay) ?>" data-linked="<?= $linkedRow ? '1' : '0' ?>">
+                                <div class="list-group-item d-flex align-items-center justify-content-between gap-2 py-2 assoc-item" data-search="<?= h($searchHay) ?>" data-linked="<?= $linkedRow ? '1' : '0' ?>" data-empty="<?= $instDepCount === 0 ? '1' : '0' ?>">
                                   <label class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 mb-0 pm-cursor-pointer">
-                                    <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" name="installation_ids[]" value="<?= $iid ?>" <?= $linkedRow ? 'checked' : '' ?> />
+                                    <input class="form-check-input mt-0 flex-shrink-0 assoc-check" type="checkbox" name="installation_ids[]" value="<?= $iid ?>" data-empty="<?= $instDepCount === 0 ? '1' : '0' ?>" <?= $linkedRow ? 'checked' : '' ?> onchange="updateAssocCount(<?= $mid ?>)" />
                                     <div class="min-w-0">
                                       <div class="fw-semibold text-truncate"><?= h($inst['name']) ?> <span class="text-secondary font-mono fw-normal">(v<?= h($inst['mapos_version']) ?>)</span></div>
                                       <div class="text-secondary font-mono text-truncate pm-fs-11"><?= h($inst['url']) ?></div>
@@ -4145,8 +5195,10 @@ try {
                                     <?php if ($linkedRow): ?>
                                       <span class="badge text-bg-success">Associada</span>
                                       <button class="btn btn-outline-danger btn-sm py-0 px-2" type="submit" form="undeployForm-<?= (int)$linkedRow['id'] ?>">Remover</button>
+                                    <?php elseif ($instDepCount === 0): ?>
+                                      <span class="badge text-bg-warning">Sem módulos</span>
                                     <?php else: ?>
-                                      <span class="badge text-bg-light border text-secondary">Disponível</span>
+                                      <span class="badge text-bg-light border text-secondary">Disponível · <?= $instDepCount ?> módulo(s)</span>
                                     <?php endif; ?>
                                   </div>
                                 </div>
@@ -4165,7 +5217,7 @@ try {
                       <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>
                         <?php if (!empty($installations)): ?>
-                          <button type="submit" form="assocForm-<?= $mid ?>" class="btn btn-primary btn-sm"><i class="bx bx-check-shield me-1"></i>Associar e instalar com backup</button>
+                          <button type="submit" form="assocForm-<?= $mid ?>" class="btn btn-primary btn-sm" id="assocApply-<?= $mid ?>"><i class="bx bx-check-shield me-1"></i><span>Associar e instalar com backup</span></button>
                         <?php endif; ?>
                       </div>
                     </div>
@@ -4215,11 +5267,11 @@ try {
                                 if ((int)$candInst['id'] === (int)$ref['principalInstId']) { $refPrincipalName = (string)$candInst['name']; break; }
                             }
                           ?>
-                          <div class="card border<?= (string)$refDep['installed_version'] !== (string)$refMod['version'] ? ' pm-versao-divergente' : '' ?>" data-pm-modulo data-divergente="<?= (string)$refDep['installed_version'] !== (string)$refMod['version'] ? '1' : '0' ?>" data-estado="<?= ($refDep['connection_status'] ?? '') === 'connected' ? 'conectado' : 'disponivel' ?>" data-busca="<?= h(strtolower(moduleDisplayName($refMod) . ' ' . (string)$refMod['slug'] . ' ' . (string)$refMod['category'])) ?>">
+                          <div class="card border<?= moduleCatalogVersionIsNewer((string)$refMod['version'], (string)$refDep['installed_version']) ? ' pm-versao-divergente' : '' ?>" data-pm-modulo data-divergente="<?= moduleCatalogVersionIsNewer((string)$refMod['version'], (string)$refDep['installed_version']) ? '1' : '0' ?>" data-estado="<?= ($refDep['connection_status'] ?? '') === 'connected' ? 'conectado' : 'disponivel' ?>" data-busca="<?= h(strtolower(moduleDisplayName($refMod) . ' ' . (string)$refMod['slug'] . ' ' . (string)$refMod['category'])) ?>">
                             <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2 small">
                               <strong><?= h(moduleDisplayName($refMod)) ?></strong>
                               <code>v<?= h((string)$refDep['installed_version']) ?> na base</code>
-                              <?php if ((string)$refDep['installed_version'] !== (string)$refMod['version']): ?><span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i>no Painel: v<?= h((string)$refMod['version']) ?></span><?php endif; ?>
+                              <?php if (moduleCatalogVersionIsNewer((string)$refMod['version'], (string)$refDep['installed_version'])): ?><span class="badge text-bg-warning"><i class="bx bx-error-circle me-1"></i>no Painel: v<?= h((string)$refMod['version']) ?></span><?php endif; ?>
                               <?php if (($refDep['connection_status'] ?? '') === 'connected'): ?>
                                 <span class="d-inline-flex align-items-center gap-1 fw-semibold text-success"><span class="pm-dot pm-dot-ok"></span> Conectado</span>
                               <?php elseif (($refDep['connection_status'] ?? '') === 'auto_disabled_incompatible'): ?>
@@ -4247,6 +5299,11 @@ try {
                   </div>
                 </div>
               <?php endif; ?>
+              <?php if (!empty($segment['groupLast'])): ?>
+                    </div>
+                  </div>
+                </div><!-- /bases sem modulos -->
+              <?php endif; ?>
             <?php endforeach; /* segmentos: bases, integracoes, catalogo */ ?>
           </div>
           <script>
@@ -4258,8 +5315,9 @@ try {
               list.querySelectorAll('.assoc-item').forEach(function(row) {
                 var hay = row.getAttribute('data-search') || '';
                 var linked = row.getAttribute('data-linked') === '1';
+                var empty = row.getAttribute('data-empty') === '1';
                 var matchQ = !st.q || hay.indexOf(st.q) !== -1;
-                var matchMode = st.mode === 'all' || (st.mode === 'linked' && linked) || (st.mode === 'unlinked' && !linked);
+                var matchMode = st.mode === 'all' || (st.mode === 'linked' && linked) || (st.mode === 'unlinked' && !linked) || (st.mode === 'empty' && empty);
                 row.classList.toggle('d-none', !(matchQ && matchMode));
               });
             }
@@ -4293,17 +5351,32 @@ try {
                   card.classList.toggle('d-none', !ok);
                   if (ok) visiveis++;
                 });
+                var basesVisiveis = 0;
                 document.querySelectorAll('[data-pm-segmento]').forEach(function(seg) {
                   var algum = seg.querySelector('[data-pm-modulo]:not(.d-none)');
-                  seg.classList.toggle('d-none', !algum && (!!q || !!estado));
-                  if ((q || estado) && algum && window.bootstrap) {
+                  var semModulos = seg.getAttribute('data-pm-sem-modulos') === '1';
+                  var baseCasa = !!q && norm(seg.getAttribute('data-pm-base-busca')).indexOf(q) !== -1;
+                  var mostrar = estado === 'sem-modulos'
+                    ? (semModulos && (!q || baseCasa))
+                    : (!!algum || baseCasa || (!q && !estado));
+                  seg.classList.toggle('d-none', !mostrar);
+                  if (mostrar && semModulos) basesVisiveis++;
+                  if ((q || estado) && mostrar && window.bootstrap) {
                     var alvo = seg.getAttribute('data-pm-collapse');
                     var el = alvo ? document.querySelector(alvo) : null;
                     if (el && !el.classList.contains('show')) bootstrap.Collapse.getOrCreateInstance(el, {toggle: false}).show();
+                    if (semModulos) {
+                      var grupoBody = document.getElementById('pmBasesSemModulosBody');
+                      if (grupoBody && !grupoBody.classList.contains('show')) bootstrap.Collapse.getOrCreateInstance(grupoBody, {toggle: false}).show();
+                    }
                   }
                 });
-                if (count) count.textContent = visiveis + ' de ' + cards.length + ' módulo(s)';
-                if (empty) empty.classList.toggle('d-none', visiveis !== 0);
+                var grupoVazias = document.getElementById('pmBasesSemModulos');
+                if (grupoVazias) grupoVazias.classList.toggle('d-none', !grupoVazias.querySelector('[data-pm-segmento]:not(.d-none)'));
+                if (count) count.textContent = estado === 'sem-modulos'
+                  ? basesVisiveis + ' base(s) sem módulos'
+                  : visiveis + ' de ' + cards.length + ' módulo(s)';
+                if (empty) empty.classList.toggle('d-none', visiveis !== 0 || basesVisiveis !== 0);
               }
               if (search) search.addEventListener('input', aplicar);
               if (filter) filter.addEventListener('change', aplicar);
@@ -4317,7 +5390,7 @@ try {
               var recolhido = true;
               if (toggleAll) toggleAll.addEventListener('click', function() {
                 recolhido = !recolhido;
-                document.querySelectorAll('[data-pm-segmento]').forEach(function(seg) {
+                document.querySelectorAll('[data-pm-segmento], [data-pm-grupo-vazias]').forEach(function(seg) {
                   var alvo = seg.getAttribute('data-pm-collapse');
                   var el = alvo ? document.querySelector(alvo) : null;
                   if (el && window.bootstrap) {
@@ -4330,10 +5403,20 @@ try {
                   : '<i class="bx bx-collapse-vertical me-1"></i>Recolher seções';
               });
               aplicar();
+              // Print do módulo (1.10.15m): só carrega quando o card expande.
+              document.addEventListener('shown.bs.collapse', function(ev) {
+                ev.target.querySelectorAll('img[data-pm-print-src]').forEach(function(img) {
+                  img.src = img.getAttribute('data-pm-print-src');
+                  img.removeAttribute('data-pm-print-src');
+                });
+              });
               function expandirHash() {
                 if (!location.hash || !window.bootstrap) return;
                 var alvo = document.querySelector(location.hash);
                 if (!alvo) return;
+                if (alvo.classList.contains('collapse') && !alvo.classList.contains('show')) {
+                  bootstrap.Collapse.getOrCreateInstance(alvo, {toggle: false}).show();
+                }
                 var no = alvo.parentElement;
                 while (no) {
                   if (no.classList && no.classList.contains('collapse') && !no.classList.contains('show')) {
@@ -4349,7 +5432,34 @@ try {
               var list = document.getElementById('assocList-' + mid);
               if (!list) return;
               list.querySelectorAll('.assoc-item:not(.d-none) input[type="checkbox"]').forEach(function(cb) { cb.checked = checked; });
+              updateAssocCount(mid);
             }
+            function markAssoc(mid, mode) {
+              var list = document.getElementById('assocList-' + mid);
+              if (!list) return;
+              list.querySelectorAll('.assoc-check').forEach(function(cb) {
+                if (mode === 'all') cb.checked = true;
+                else if (mode === 'none') cb.checked = false;
+                else if (mode === 'empty') cb.checked = cb.getAttribute('data-empty') === '1';
+              });
+              updateAssocCount(mid);
+            }
+            function updateAssocCount(mid) {
+              var list = document.getElementById('assocList-' + mid);
+              if (!list) return;
+              var marcados = list.querySelectorAll('.assoc-check:checked').length;
+              var count = document.getElementById('assocCount-' + mid);
+              if (count) count.textContent = marcados + ' marcada(s)';
+              var apply = document.getElementById('assocApply-' + mid);
+              if (apply) {
+                apply.disabled = marcados === 0;
+                var label = apply.querySelector('span');
+                if (label) label.textContent = marcados > 0 ? 'Instalar em ' + marcados + ' base(s) com backup' : 'Associar e instalar com backup';
+              }
+            }
+            document.querySelectorAll('[id^="assocList-"]').forEach(function(list) {
+              updateAssocCount(list.id.replace('assocList-', ''));
+            });
           </script>
         <?php endif; ?>
 
@@ -4618,7 +5728,7 @@ try {
           }
         ?>
         <div class="mb-4">
-          <h1 class="h4 fw-bold mb-0">Instalações &amp; Conexão API / FTP</h1>
+          <h1 class="h4 fw-bold mb-0">Ambientes</h1><div class="small text-secondary">Qualquer base, site ou sistema. MapOS é só um dos tipos.</div>
         </div>
 
         <?php if ($isAdmin && $editInst): ?>
@@ -4633,35 +5743,54 @@ try {
                 <input type="hidden" name="action" value="update_installation" />
                 <input type="hidden" name="installation_id" value="<?= (int)$editInst['id'] ?>" />
                 <div class="col-md-6">
-                  <label class="form-label small fw-semibold">Nome da Instalação</label>
+                  <label class="form-label small fw-semibold">Tipo de ambiente</label>
+                  <input class="form-control form-control-sm" value="<?= h(basePluginLabel($editInst)) ?>" readonly />
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Nome do ambiente</label>
                   <input class="form-control form-control-sm" name="name" value="<?= h($editInst['name']) ?>" required />
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label small fw-semibold">Versão da base</label>
+                  <label class="form-label small fw-semibold">Versão do ambiente</label>
                   <input class="form-control form-control-sm font-mono" name="mapos_version" value="<?= h($editInst['mapos_version']) ?>" required />
                 </div>
                 <div class="col-md-7">
-                  <label class="form-label small fw-semibold">URL da base</label>
-                  <input class="form-control form-control-sm font-mono" name="url" value="<?= h($editInst['url']) ?>" required placeholder="https://exemplo.com.br" />
+                  <label class="form-label small fw-semibold">URL do ambiente</label>
+                  <input class="form-control form-control-sm font-mono" name="url" value="<?= h($editInst['url']) ?>" required placeholder="https://seu-sistema.exemplo.com.br" />
                 </div>
-                <div class="col-md-5">
+                <div class="col-md-5" <?= ambienteEhGenerico($editInst) ? 'hidden' : '' ?>>
                   <label class="form-label small fw-semibold">Rota da API da base</label>
                   <input class="form-control form-control-sm font-mono" name="api_docs_path" value="<?= h((string)($editInst['api_docs_path'] ?: '/api/docs/openapi.json')) ?>" placeholder="/api/v1 ou /api/docs/openapi.json" />
                 </div>
+                <?php if (ambienteEhGenerico($editInst)): $pmConector = ambienteConectorResumo($editInst); ?>
                 <div class="col-12">
+                  <label class="form-label small fw-semibold">Arquivo integrador (caminho na URL)</label>
+                  <input class="form-control form-control-sm font-mono" name="connector_path" value="<?= h($pmConector['caminho'] ?: '/painel-conector.php') ?>" />
+                  <div class="form-text">Estado: <?= h($pmConector['status'] ?: 'sem chave') ?><?= $pmConector['ultimo_contato'] !== '' ? ' · último contato ' . h($pmConector['ultimo_contato']) : '' ?><?= $pmConector['capacidades'] ? ' · capacidades: ' . h(implode(', ', $pmConector['capacidades'])) : '' ?>. Baixe o arquivo, suba p/ a raiz do ambiente e verifique pela URL.</div>
+                </div>
+                <?php endif; ?>
+                <?php if (siteBaseEhSite($editInst)): ?>
+                <div class="col-12">
+                  <div class="border rounded p-3 d-flex flex-wrap align-items-center gap-2">
+                    <div class="flex-grow-1 small"><strong>Site + MapOS</strong><br /><span class="text-secondary">Pareamento, módulos, produtos e sincronização: tudo no modal, sem token p/ copiar nem arquivo p/ editar.</span></div>
+                    <?= siteBaseConectarBotaoHtml($editInst, 'Conectar site ao MapOS') ?>
+                  </div>
+                </div>
+                <?php endif; ?>
+                <div class="col-12" <?= (ambienteEhGenerico($editInst) || siteBaseEhSite($editInst)) ? 'hidden' : '' ?>>
                   <label class="form-label small fw-semibold">Caminho físico no servidor</label>
                   <input class="form-control form-control-sm font-mono" name="mapos_root_path" value="<?= h((string)($editInst['mapos_root_path'] ?? '')) ?>" placeholder="/home/usuario/public_html" />
                 </div>
-                <div class="col-12">
+                <div class="col-12" <?= (ambienteEhGenerico($editInst) || siteBaseEhSite($editInst)) ? 'hidden' : '' ?>>
                   <label class="form-label small fw-semibold">Token da API (opcional)</label>
                   <input class="form-control form-control-sm font-mono" type="password" name="api_token" placeholder="<?= !empty($editInst['api_token_enc']) ? 'Configurado' : 'Vazio = capturar pelo login abaixo' ?>" />
                   <div class="form-text">Requer <code>API_ENABLED=true</code> no <code>.env</code> da base.</div>
                 </div>
-                <div class="col-md-6">
+                <div class="col-md-6" <?= (siteBaseEhSite($editInst) || ambienteEhGenerico($editInst)) ? 'hidden' : '' ?>>
                   <label class="form-label small fw-semibold">E-mail / usuário da base</label>
                   <input class="form-control form-control-sm" type="email" name="mapos_login_email" value="<?= h((string)($editInst['mapos_login_email'] ?? '')) ?>" placeholder="admin@suaempresa.com.br" />
                 </div>
-                <div class="col-md-6">
+                <div class="col-md-6" <?= (siteBaseEhSite($editInst) || ambienteEhGenerico($editInst)) ? 'hidden' : '' ?>>
                   <label class="form-label small fw-semibold">Senha da base (vazio = manter)</label>
                   <input class="form-control form-control-sm" type="password" name="mapos_login_password" placeholder="<?= !empty($editInst['mapos_login_pass_enc']) ? 'Salva' : 'Senha da base' ?>" />
                 </div>
@@ -4673,11 +5802,37 @@ try {
                   <div class="form-text">Só ligue se o certificado da base estiver assim e não der para corrigir agora. Fica registrado na auditoria.</div>
                 </div>
                 <div class="col-12 d-flex flex-wrap gap-2">
-                  <button class="btn btn-primary btn-sm px-3" type="submit">Salvar conexão e login da base</button>
-                  <button class="btn btn-outline-success btn-sm" type="submit" name="action" value="capture_mapos_token"><i class="bx bx-key me-1"></i>Capturar Token da API agora</button>
+                  <button class="btn btn-primary btn-sm px-3" type="submit">Salvar ambiente</button>
+                  <?php if (($editInst['base_type'] ?? 'mapos') === 'mapos'): ?><button class="btn btn-outline-success btn-sm" type="submit" name="action" value="capture_mapos_token"><i class="bx bx-key me-1"></i>Capturar Token da API agora</button><?php endif; ?>
                   <a class="btn btn-outline-secondary btn-sm" href="index.php?page=installations">Fechar</a>
                 </div>
               </form>
+              <?php if (siteBaseEhSite($editInst)): ?><?= siteBaseConectarModalHtml($db, $cfg, $editInst, (string)$_SESSION['csrf_token'], 'index.php?page=installations&edit=' . (int)$editInst['id']) ?><?php endif; ?>
+              <?php if (ambienteEhGenerico($editInst)): ?>
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <?php foreach ([['connector_download','Baixar arquivo integrador'],['test_installation_api','Verificar pela URL'],['connector_rotate','Renovar chave'],['connector_revoke','Revogar conector']] as $btnGen): ?>
+                <form method="post" class="m-0">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="<?= h($btnGen[0]) ?>" />
+                  <input type="hidden" name="installation_id" value="<?= (int)$editInst['id'] ?>" />
+                  <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit"><?= h($btnGen[1]) ?></button>
+                </form>
+                <?php endforeach; ?>
+              </div>
+              <?php endif; ?>
+              <?php if (siteBaseEhSite($editInst)): ?>
+              <div class="d-flex flex-wrap gap-2 mt-3">
+                <?php foreach ([['test_installation_api','Testar site'],['site_base_sincronizar','Sincronizar empresa e pedidos'],['site_base_importar_produtos','Importar produtos do site'],['site_base_atualizar','Atualizar site (pacote guardado)'],['site_base_renovar_token','Renovar pareamento']] as $btnSite): ?>
+                <form method="post" class="m-0">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="<?= h($btnSite[0]) ?>" />
+                  <input type="hidden" name="installation_id" value="<?= (int)$editInst['id'] ?>" />
+                  <input type="hidden" name="voltar" value="index.php?page=installations&amp;edit=<?= (int)$editInst['id'] ?>" />
+                  <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit"><?= h($btnSite[1]) ?></button>
+                </form>
+                <?php endforeach; ?>
+              </div>
+              <?php endif; ?>
             </div>
           </div>
         <?php endif; ?>
@@ -4687,7 +5842,7 @@ try {
             <div class="col-12 col-xl-6">
               <div class="card border h-100">
                 <div class="card-body">
-                  <h2 class="h6 fw-semibold mb-3">Diretório base de varredura FTP</h2>
+                  <h2 class="h6 fw-semibold mb-3">Procurar bases MapOS no servidor (FTP)</h2>
                   <form method="post">
                     <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
                     <input type="hidden" name="action" value="scan_ftp" />
@@ -4717,37 +5872,52 @@ try {
             <div class="col-12 col-xl-6">
               <div class="card border h-100">
                 <div class="card-body">
-                  <h2 class="h6 fw-semibold mb-3">Cadastrar Instalação Manualmente</h2>
+                  <h2 class="h6 fw-semibold mb-3">Cadastrar ambiente</h2>
                   <form method="post" class="row g-2">
                     <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
                     <input type="hidden" name="action" value="create_installation" />
                     <div class="col-md-6">
-                      <input class="form-control form-control-sm" name="name" required placeholder="Nome (ex: MapOS Loja 1)" />
+                      <label class="form-label small fw-semibold">Tipo de ambiente</label>
+                      <select class="form-select form-select-sm" name="base_type" id="pmNovoAmbienteTipo">
+                        <?php foreach (ambienteTipos() as $tipoId => $tipoLabel): ?>
+                          <option value="<?= h($tipoId) ?>"><?= h($tipoLabel) ?></option>
+                        <?php endforeach; ?>
+                      </select>
                     </div>
                     <div class="col-md-6">
-                      <input class="form-control form-control-sm font-mono" name="url" required placeholder="https://meumapos.com.br" />
+                      <label class="form-label small fw-semibold">Nome</label>
+                      <input class="form-control form-control-sm" name="name" required placeholder="Ex.: Loja 1, Site da empresa, ERP" />
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-semibold">URL do ambiente</label>
+                      <input class="form-control form-control-sm font-mono" name="url" required placeholder="https://sistema.suaempresa.com.br" />
+                    </div>
+                    <div class="col-12" data-pm-ambiente-generico>
+                      <label class="form-label small fw-semibold">Arquivo integrador (caminho na URL)</label>
+                      <input class="form-control form-control-sm font-mono" name="connector_path" value="/painel-conector.php" />
+                      <div class="form-text">Ao cadastrar, baixe o arquivo gerado, suba p/ a raiz do ambiente e clique em Verificar pela URL. O Painel procura o arquivo e confere a assinatura — a chave não trafega.</div>
                     </div>
                     <div class="col-md-4">
                       <input class="form-control form-control-sm font-mono" name="mapos_version" value="6.0.0" placeholder="Versão" />
                     </div>
                     <div class="col-md-8">
-                      <input class="form-control form-control-sm font-mono" name="mapos_root_path" placeholder="Caminho FTP (opcional)" />
+                      <input class="form-control form-control-sm font-mono" name="mapos_root_path" placeholder="Caminho FTP da base MapOS (opcional)" />
                     </div>
                     <div class="col-md-6">
-                      <input class="form-control form-control-sm" type="email" name="mapos_login_email" placeholder="E-mail MapOS (para abrir telas)" />
+                      <input class="form-control form-control-sm" type="email" name="mapos_login_email" placeholder="E-mail do MapOS (só p/ MapOS)" />
                     </div>
                     <div class="col-md-6">
-                      <input class="form-control form-control-sm" type="password" name="mapos_login_password" placeholder="Senha MapOS (opcional)" />
+                      <input class="form-control form-control-sm" type="password" name="mapos_login_password" placeholder="Senha do MapOS (só p/ MapOS)" />
                     </div>
                     <div class="col-12">
-                      <input class="form-control form-control-sm font-mono" type="password" name="api_token" placeholder="Token Bearer da APIv2 (opcional)" />
+                      <input class="form-control form-control-sm font-mono" type="password" name="api_token" placeholder="Token da APIv2 do MapOS (opcional, só p/ MapOS)" />
                     </div>
                     <div class="col-12"><div class="form-check">
                       <input class="form-check-input" type="checkbox" name="tls_inseguro" value="1" id="pmTlsInseguroNovo" />
                       <label class="form-check-label small" for="pmTlsInseguroNovo">Certificado HTTPS da base não confere (autoassinado ou vencido)</label>
                     </div></div>
                     <div class="col-12">
-                      <button class="btn btn-outline-primary btn-sm" type="submit">Adicionar Instalação</button>
+                      <button class="btn btn-outline-primary btn-sm" type="submit">Adicionar ambiente</button>
                     </div>
                   </form>
                 </div>
@@ -4756,11 +5926,17 @@ try {
           </div>
         <?php endif; ?>
 
+        <script>
+        (function(){var sel=document.getElementById('pmNovoAmbienteTipo');if(!sel)return;
+        function aplicar(){var gen=sel.value==='generico';
+          document.querySelectorAll('[data-pm-ambiente-generico]').forEach(function(el){el.hidden=!gen;});}
+        sel.addEventListener('change',aplicar);aplicar();})();
+        </script>
         <div class="card border">
           <div class="card-body p-0">
             <div class="table-responsive">
               <table class="table table-hover align-middle mb-0">
-                <thead><tr><th>Instalação</th><th>URL &amp; Rota API</th><th>Caminho FTP</th><th>Ações</th></tr></thead>
+                <thead><tr><th>Ambiente</th><th>URL &amp; integração</th><th>Caminho FTP</th><th>Ações</th></tr></thead>
                 <tbody>
                   <?php foreach ($installations as $inst): ?>
                     <tr>
@@ -4772,7 +5948,9 @@ try {
                           $instConnected = array_values(array_filter($instDeps, static fn(array $d): bool => ($d['connection_status'] ?? '') === 'connected'));
                         ?>
                         <div class="small text-secondary mt-1">
-                          Integração com o Core: <?= !empty($inst['api_token_enc']) ? 'token da API configurado' : (!empty($inst['mapos_login_email']) ? 'login salvo (token renovável pelo Core)' : 'sem credencial da API') ?>
+                          Integração com o Core: <?= ambienteEhGenerico($inst)
+                              ? ((($inst['connector_status'] ?? '') === 'verificado') ? 'arquivo integrador verificado' : (!empty($inst['connector_key_enc']) ? 'aguardando arquivo integrador na URL' : 'sem chave do conector'))
+                              : (!empty($inst['api_token_enc']) ? 'pareamento gerenciado pelo Painel' : (!empty($inst['mapos_login_email']) ? 'login salvo (token renovável pelo Core)' : 'sem credencial da API')) ?>
                           · módulos conectados: <strong><?= count($instConnected) ?></strong><?= count($instDeps) > count($instConnected) ? ' de ' . count($instDeps) . ' implantados' : '' ?>
                           <?php if (!empty($instConnected)): ?>(<?= h(implode(', ', array_map(static fn(array $d): string => moduleDisplayName($d) . ' v' . (string)$d['installed_version'], $instConnected))) ?>)<?php endif; ?>
                         </div>
@@ -4799,26 +5977,51 @@ try {
                         <?php if (!empty($inst['last_test_message'])): ?>
                           <div class="small <?= ($inst['last_test_status'] ?? '') === 'online' ? 'text-success' : 'text-warning' ?> mt-1"><?= h((string)$inst['last_test_message']) ?></div>
                         <?php endif; ?>
+                        <?php if ($isAdmin && siteBaseEhSite($inst)): ?>
+                          <?= siteBaseConectarBotaoHtml($inst) ?><?= siteBaseConectarModalHtml($db, $cfg, $inst, (string)$_SESSION['csrf_token'], 'index.php?page=installations#instDetail-' . (int)$inst['id']) ?>
+                        <?php endif; ?>
                         </div>
                       </td>
-                      <td>
+                      <td data-label="URL &amp; Rota API">
                         <div><code><?= h($inst['url']) ?></code></div>
-                        <div class="small text-secondary font-mono">API: <?= h((string)($inst['api_docs_path'] ?: '/api/docs/openapi.json')) ?> · Token: <?= !empty($inst['api_token_enc']) ? 'Configurado' : 'Não definido' ?></div>
+                        <div class="small text-secondary font-mono"><?= ambienteEhGenerico($inst)
+                            ? 'Conector: ' . h((string)($inst['connector_path'] ?: '/painel-conector.php')) . ' · ' . h((string)($inst['connector_status'] ?: 'sem chave'))
+                            : 'API: ' . h((string)($inst['api_docs_path'] ?: '/api/docs/openapi.json')) . ' · Pareamento: ' . (!empty($inst['api_token_enc']) ? 'automático' : 'ao conectar') ?></div>
                       </td>
-                      <td><code><?= h($inst['mapos_root_path'] ?: '—') ?></code></td>
-                      <td>
+                      <td data-label="Caminho FTP"><code><?= h($inst['mapos_root_path'] ?: '—') ?></code></td>
+                      <td data-label="Ações">
                         <?php if ($isAdmin): ?>
                           <div class="d-flex flex-wrap gap-2">
                             <a class="btn btn-primary btn-sm text-nowrap" href="index.php?page=installations&amp;edit=<?= (int)$inst['id'] ?>">
                               <i class="bx bx-edit me-1"></i>Editar URL / API
                             </a>
+                            <?php if (($inst['base_type'] ?? 'mapos') === 'mapos'): ?>
                             <a class="btn btn-outline-secondary btn-sm text-nowrap" href="index.php?page=workbench&amp;tab=github&amp;inst_id=<?= (int)$inst['id'] ?>"><i class="bx bx-git-branch me-1"></i>Restaurar original (GitHub)</a>
                             <a class="btn btn-outline-danger btn-sm text-nowrap" href="index.php?page=workbench&amp;tab=fabrica&amp;inst_id=<?= (int)$inst['id'] ?>" title="Restaurar em lote os arquivos da base alterados pelos módulos, com backup prévio"><i class="bx bx-reset me-1"></i>Modo de fábrica</a>
+                            <?php else: ?>
+                            <?php if (siteBaseEhSite($inst)): ?><?= siteBaseConectarBotaoHtml($inst, 'Conectar ao MapOS') ?><?php else: ?><a class="btn btn-success btn-sm text-nowrap" href="index.php?page=installations&amp;edit=<?= (int)$inst['id'] ?>">Conectar ao MapOS</a><?php endif; ?>
+                            <?php foreach ([['site_base_sincronizar','Sincronizar'],['site_base_atualizar','Atualizar site']] as $btnSite): ?>
+                            <form method="post" class="m-0">
+                              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                              <input type="hidden" name="action" value="<?= h($btnSite[0]) ?>" />
+                              <input type="hidden" name="installation_id" value="<?= (int)$inst['id'] ?>" />
+                              <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit"><?= h($btnSite[1]) ?></button>
+                            </form>
+                            <?php endforeach; ?>
+                            <?php endif; ?>
+                            <?php if (ambienteEhGenerico($inst)): ?>
+                            <form method="post" class="m-0">
+                              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                              <input type="hidden" name="action" value="connector_download" />
+                              <input type="hidden" name="installation_id" value="<?= (int)$inst['id'] ?>" />
+                              <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit">Baixar arquivo integrador</button>
+                            </form>
+                            <?php endif; ?>
                             <form method="post" class="m-0">
                               <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
                               <input type="hidden" name="action" value="test_installation_api" />
                               <input type="hidden" name="installation_id" value="<?= (int)$inst['id'] ?>" />
-                              <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit">Testar API</button>
+                              <button class="btn btn-outline-secondary btn-sm text-nowrap" type="submit"><?= ambienteEhGenerico($inst) ? 'Verificar pela URL' : (siteBaseEhSite($inst) ? 'Testar site' : 'Testar API') ?></button>
                             </form>
                           </div>
                         <?php else: ?>
@@ -5335,6 +6538,44 @@ try {
             </div></div>
           </div>
         </div>
+
+        <?php $pmCofre = cofrePacotesListar($db); $pmCofreTotal = array_sum(array_map('count', $pmCofre)); ?>
+        <div class="card border mb-3" id="cofre-pacotes"><div class="card-body py-3">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div><h2 class="h6 fw-semibold mb-0">📦 Cofre de pacotes</h2>
+            <p class="small text-secondary mb-0">ZIP da última versão de cada módulo, guardado ao importar/comprar. Baixe, restaure ou reinstale sem depender de fora. <?= count($pmCofre) ?> módulo(s), <?= $pmCofreTotal ?> versão(ões).</p></div>
+            <div class="d-flex flex-wrap gap-2">
+              <form method="post" class="m-0"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" /><input type="hidden" name="action" value="cofre_semear" />
+                <button class="btn btn-outline-primary btn-sm" type="submit">Guardar catálogo atual</button></form>
+              <form method="post" class="d-flex gap-1 m-0"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" /><input type="hidden" name="action" value="cofre_retencao" />
+                <input class="form-control form-control-sm" style="width:70px" type="number" min="1" max="20" name="manter" value="<?= cofrePacotesRetencao($db) ?>" title="Versões guardadas por módulo" />
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Manter</button></form>
+            </div>
+          </div>
+          <?php if (!$pmCofre): ?><p class="small text-secondary mb-0">Nenhum pacote guardado ainda. Importe um módulo ou toque em “Guardar catálogo atual”.</p><?php endif; ?>
+          <?php foreach ($pmCofre as $pmSlug => $pmVersoes): $pmUltima = $pmVersoes[0]; ?>
+            <div class="border-top py-2">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div><span class="fw-semibold"><?= h($pmUltima['name'] ?: $pmSlug) ?></span>
+                  <span class="badge text-bg-success">v<?= h($pmUltima['version']) ?></span>
+                  <span class="small text-secondary"><?= h(formatBytesHuman((float)$pmUltima['size_bytes'])) ?> · <?= h($pmUltima['origin']) ?> · <?= h($pmUltima['created_at']) ?><?= $pmUltima['existe'] ? '' : ' · <span class="text-danger fw-semibold">arquivo sumiu</span>' ?></span></div>
+                <div class="d-inline-flex flex-wrap gap-1">
+                  <a class="btn btn-outline-secondary btn-sm" href="?page=download_pacote&amp;id=<?= (int)$pmUltima['id'] ?>">Baixar ZIP</a>
+                  <?php foreach ([['cofre_conferir','Conferir','btn-outline-secondary'],['cofre_restaurar','Restaurar','btn-outline-warning'],['cofre_reinstalar','Reinstalar','btn-outline-primary']] as $pmBtn): ?>
+                  <form method="post" class="m-0"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                    <input type="hidden" name="action" value="<?= $pmBtn[0] ?>" /><input type="hidden" name="pacote_id" value="<?= (int)$pmUltima['id'] ?>" />
+                    <button class="btn <?= $pmBtn[2] ?> btn-sm" type="submit"><?= $pmBtn[1] ?></button></form>
+                  <?php endforeach; ?>
+                </div>
+              </div>
+              <?php if (count($pmVersoes) > 1): ?><div class="small text-secondary mt-1">Anteriores:
+                <?php foreach (array_slice($pmVersoes, 1) as $pmV): ?>
+                  <span class="me-2">v<?= h($pmV['version']) ?> (<?= h($pmV['created_at']) ?>)
+                  <a href="?page=download_pacote&amp;id=<?= (int)$pmV['id'] ?>">baixar</a></span>
+                <?php endforeach; ?></div><?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div></div>
 
         <form method="get" class="card border mb-3"><div class="card-body py-2">
           <input type="hidden" name="page" value="backups" />
@@ -6918,82 +8159,998 @@ try {
         <?php endforeach; ?>
         </div>
         <?php if (!$ddnsLista): ?><div class="card border"><div class="card-body small text-secondary">Nenhum lugar ainda. Crie o primeiro acima.</div></div><?php endif; ?>
-        <script>
-        (function () {
-          document.querySelectorAll('[data-pm-copy]').forEach(function (b) {
-            b.addEventListener('click', function () {
-              var texto = b.getAttribute('data-pm-copy');
-              function feito() { var antes = b.textContent; b.textContent = 'Copiado'; setTimeout(function () { b.textContent = antes; }, 1500); }
-              function reserva() {
-                var a = document.createElement('textarea');
-                a.value = texto; a.style.position = 'fixed'; a.style.opacity = '0';
-                document.body.appendChild(a); a.select();
-                try { document.execCommand('copy'); feito(); } catch (e) {}
-                document.body.removeChild(a);
+        <?php
+          $ddnsBrPro = ddnsProEstado($db);
+          $ddnsBrCred = ddnsRegistroBrConfigResumo($db);
+          $ddnsBrPreco = ddnsDominioPrecoAnoCents($db);
+          $ddnsBrPedidos = ddnsDominiosListar($db);
+          $ddnsBrConsulta = $_SESSION['ddns_br_consulta'] ?? null;
+          unset($_SESSION['ddns_br_consulta']);
+          $ddnsBrPesquisa = $_SESSION['ddns_br_pesquisa'] ?? null;
+          unset($_SESSION['ddns_br_pesquisa']);
+          $ddnsBrValidacao = $_SESSION['ddns_br_validacao'] ?? null;
+          unset($_SESSION['ddns_br_validacao']);
+          $ddnsBrStatusTxt = ['aguardando_pagamento' => 'aguardando pagamento',
+            'pago' => 'pago — pronto p/ registrar', 'registrado' => 'registrado',
+            'pendente_dns' => 'pendente de DNS', 'pendente_doc' => 'pendente de documento',
+            'transferencia_pendente' => 'transferência pendente', 'erro' => 'erro'];
+        ?>
+        <div class="card border mb-3" id="ddns-dominio-br" data-pm-tour="ddns-dominio-br"><div class="card-body">
+          <h2 class="h6 fw-semibold mb-1">Domínio .br — pesquise e compre sozinho</h2>
+          <p class="small text-secondary mb-2">Pesquise pelo nome, confira disponibilidade e preço, valide os dados e compre aqui (ou na PM Store). <strong>Comprar o domínio libera os recursos Pro do DDNS</strong> neste Painel. Registro de verdade só com a credencial de provedor EPP do Registro.br configurada abaixo — sem ela, a consulta é indicativa e nada é registrado.</p>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <span class="badge <?= $ddnsBrPro['ok'] ? 'text-bg-success' : 'text-bg-warning' ?>"><?= $ddnsBrPro['ok'] ? 'DDNS Pro ativo' : 'DDNS Pro libera ao comprar o domínio' ?></span>
+            <span class="badge <?= $ddnsBrCred['completa'] ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $ddnsBrCred['completa'] ? 'Credencial EPP completa' : 'Sem credencial EPP completa' ?></span>
+            <span class="badge text-bg-light border">Preço: <?= $ddnsBrPreco > 0 ? h(formatBRL($ddnsBrPreco)) . '/ano' : 'não configurado' ?></span>
+          </div>
+          <?php if (!$ddnsBrPro['ok']): ?><div class="alert alert-warning small py-2"><?= h($ddnsBrPro['mensagem']) ?></div><?php endif; ?>
+          <?php if (is_array($ddnsBrConsulta)): ?>
+          <div class="alert <?= !empty($ddnsBrConsulta['disponivel']) ? 'alert-success' : 'alert-secondary' ?> small py-2">
+            <code><?= h((string)($ddnsBrConsulta['dominio'] ?? '')) ?></code> — <?= h((string)($ddnsBrConsulta['mensagem'] ?? $ddnsBrConsulta['erro'] ?? '')) ?>
+            <?php if (!empty($ddnsBrConsulta['disponivel']) && $ddnsBrPreco > 0): ?> Preço: <strong><?= h(formatBRL($ddnsBrPreco)) ?>/ano</strong>.<?php endif; ?>
+          </div>
+          <?php endif; ?>
+          <?php if (is_array($ddnsBrPesquisa) && !empty($ddnsBrPesquisa['resultados'])): ?>
+          <div class="mb-2">
+            <?php foreach ($ddnsBrPesquisa['resultados'] as $ddnsBrR): ?>
+            <div class="d-flex flex-wrap align-items-center gap-2 border rounded px-2 py-1 mb-1 small">
+              <code><?= h($ddnsBrR['dominio']) ?></code>
+              <span class="badge <?= $ddnsBrR['disponivel'] === true ? 'text-bg-success' : ($ddnsBrR['disponivel'] === false ? 'text-bg-secondary' : 'text-bg-warning') ?>"><?= $ddnsBrR['disponivel'] === true ? 'disponível' : ($ddnsBrR['disponivel'] === false ? 'indisponível' : 'conferir') ?></span>
+              <span><?= (int)$ddnsBrR['preco_ano_cents'] > 0 ? h(formatBRL((int)$ddnsBrR['preco_ano_cents'])) . '/ano' : 'preço não configurado' ?></span>
+              <span class="text-secondary"><?= h($ddnsBrR['mensagem']) ?></span>
+            </div>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+          <?php if (is_array($ddnsBrValidacao) && !empty($ddnsBrValidacao['itens'])): ?>
+          <div class="alert alert-light border small py-2"><strong>Validação da compra</strong>
+            <?php foreach ($ddnsBrValidacao['itens'] as $ddnsBrItem): ?>
+            <div><?= !empty($ddnsBrItem['ok']) ? '✓' : '•' ?> <strong><?= h($ddnsBrItem['rotulo']) ?>:</strong> <?= h($ddnsBrItem['detalhe']) ?></div>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+          <form method="post" class="row g-2 align-items-center mb-2">
+            <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+            <input type="hidden" name="action" value="ddns_br_pesquisar" />
+            <div class="col-md-5"><input class="form-control form-control-sm font-mono" name="ddns_br_dominio" placeholder="sualoja ou sualoja.com.br" value="<?= h((string)($ddnsBrConsulta['dominio'] ?? '')) ?>" required /></div>
+            <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit">Pesquisar domínio</button></div>
+          </form>
+          <details class="mb-2" <?= !empty($ddnsBrConsulta['disponivel']) ? 'open' : '' ?>>
+            <summary class="small fw-semibold">Comprar este domínio (libera o Pro)</summary>
+            <form method="post" class="row g-2 align-items-center mt-1">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+              <input type="hidden" name="action" value="ddns_br_pedido" />
+              <div class="col-md-3"><input class="form-control form-control-sm font-mono" name="ddns_br_dominio" placeholder="sualoja.com.br" value="<?= h((string)($ddnsBrConsulta['dominio'] ?? '')) ?>" required /></div>
+              <div class="col-md-3"><input class="form-control form-control-sm" name="titular_nome" placeholder="Nome do titular" required /></div>
+              <div class="col-md-2"><input class="form-control form-control-sm" name="titular_documento" placeholder="CPF ou CNPJ" required /></div>
+              <div class="col-md-2"><input class="form-control form-control-sm" type="email" name="titular_email" placeholder="E-mail do titular" required /></div>
+              <div class="col-md-1"><input class="form-control form-control-sm" type="number" name="anos" value="1" min="1" max="10" title="Anos de registro" /></div>
+              <div class="col-md-1"><button class="btn btn-primary btn-sm w-100" type="submit">Comprar</button></div>
+              <div class="col-md-3"><input class="form-control form-control-sm" type="date" name="titular_nascimento" title="Nascimento do titular (CPF, opcional)" /></div>
+              <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="auto_renovar" value="1" id="ddnsBrAutoRenovar" /><label class="form-check-label small" for="ddnsBrAutoRenovar">Renovar automaticamente</label></div></div>
+              <div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="confirmou_dados" value="1" required id="ddnsBrConfirmou" /><label class="form-check-label small" for="ddnsBrConfirmou">Conferi domínio, titular, anos e preço<?= $ddnsBrPreco > 0 ? ' (' . h(formatBRL($ddnsBrPreco)) . '/ano)' : '' ?></label></div></div>
+              <div class="col-12 form-text">A compra nasce aguardando pagamento (também aparece em Minhas compras na PM Store). Ao confirmar o pagamento, o Pro do DDNS libera e o registro é feito com a credencial EPP válida.</div>
+            </form>
+          </details>
+          <?php foreach ($ddnsBrPedidos as $ddnsBrP): ?>
+          <div class="border rounded p-2 mb-2">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <code><?= h($ddnsBrP['dominio']) ?></code>
+              <span class="badge text-bg-secondary"><?= h($ddnsBrStatusTxt[$ddnsBrP['status']] ?? $ddnsBrP['status']) ?></span>
+              <span class="small text-secondary"><?= h($ddnsBrP['titular_nome']) ?> · <?= h($ddnsBrP['titular_documento']) ?> · <?= (int)$ddnsBrP['anos'] ?> ano(s) · <?= h(formatBRL((int)$ddnsBrP['preco_cents'])) ?><?= $ddnsBrP['expira_em'] !== '' ? ' · vence ' . h(substr((string)$ddnsBrP['expira_em'], 0, 10)) : '' ?><?= $ddnsBrP['ticket'] !== '' ? ' · ticket ' . h($ddnsBrP['ticket']) : '' ?></span>
+            </div>
+            <?php if ($ddnsBrP['ultimo_erro'] !== ''): ?><div class="small text-danger mt-1"><?= h($ddnsBrP['ultimo_erro']) ?></div><?php endif; ?>
+            <?php if ($ddnsBrP['ns']): ?><div class="small text-secondary mt-1">DNS: <?= h(implode(', ', $ddnsBrP['ns'])) ?></div><?php endif; ?>
+            <form method="post" class="row g-2 align-items-center mt-1">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+              <input type="hidden" name="ddns_br_id" value="<?= (int)$ddnsBrP['id'] ?>" />
+              <div class="col-auto d-flex flex-wrap gap-1">
+                <?php if ($ddnsBrP['status'] === 'aguardando_pagamento'): ?><button class="btn btn-outline-success btn-sm" type="submit" name="action" value="ddns_br_pagar">Confirmar pagamento</button><?php endif; ?>
+                <?php if (in_array($ddnsBrP['status'], ['pago', 'erro', 'pendente_dns', 'pendente_doc'], true)): ?><button class="btn btn-primary btn-sm" type="submit" name="action" value="ddns_br_registrar">Registrar</button><?php endif; ?>
+                <button class="btn btn-outline-secondary btn-sm" type="submit" name="action" value="ddns_br_status">Atualizar status</button>
+                <button class="btn btn-outline-info btn-sm" type="submit" name="action" value="ddns_br_validar">Validar compra</button>
+              </div>
+              <div class="col-md-1"><input class="form-control form-control-sm" type="number" name="anos" value="1" min="1" max="10" title="Anos p/ renovar" /></div>
+              <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit" name="action" value="ddns_br_renovar">Renovar</button></div>
+              <div class="col-md-3"><input class="form-control form-control-sm font-mono" name="ns" value="<?= h(implode(' ', $ddnsBrP['ns'])) ?>" placeholder="ns1... ns2..." title="Servidores DNS" /></div>
+              <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit" name="action" value="ddns_br_dns">Salvar DNS</button></div>
+              <div class="col-md-2"><input class="form-control form-control-sm" name="authinfo" placeholder="Código transferência" autocomplete="off" /></div>
+              <div class="col-auto"><button class="btn btn-outline-secondary btn-sm" type="submit" name="action" value="ddns_br_transferir">Transferir p/ cá</button></div>
+              <div class="col-md-3"><input class="form-control form-control-sm" type="email" name="titular_email" value="<?= h($ddnsBrP['titular_email']) ?>" title="E-mail do titular" /></div>
+              <div class="col-auto"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="auto_renovar" value="1" <?= !empty($ddnsBrP['auto_renovar']) ? 'checked' : '' ?> id="ddnsBrAuto<?= (int)$ddnsBrP['id'] ?>" /><label class="form-check-label small" for="ddnsBrAuto<?= (int)$ddnsBrP['id'] ?>">Renovação automática</label></div></div>
+              <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit" name="action" value="ddns_br_configurar">Salvar configurações</button></div>
+            </form>
+          </div>
+          <?php endforeach; ?>
+          <details class="mt-2">
+            <summary class="small fw-semibold">Preço e credencial do Registro.br (só administrador)</summary>
+            <form method="post" class="row g-2 align-items-center mt-1 mb-3">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+              <input type="hidden" name="action" value="ddns_br_preco" />
+              <div class="col-md-3"><label class="form-label small mb-1">Preço de venda por ano (R$)</label><input class="form-control form-control-sm" name="ddns_br_preco" value="<?= h(number_format($ddnsBrPreco / 100, 2, ',', '')) ?>" inputmode="decimal" /></div>
+              <div class="col-auto align-self-end"><button class="btn btn-outline-primary btn-sm" type="submit">Salvar preço</button></div>
+              <div class="col-md-6 form-text">Custo oficial de referência no Registro.br: <?= h(formatBRL(DDNS_REGISTROBR_CUSTO_ANO_CENTS)) ?>/ano. Se houver produto “Domínio .br” na PM Store, o preço de lá manda e este campo espelha nele.</div>
+            </form>
+            <p class="small text-secondary"><?= h($ddnsBrCred['mensagem']) ?> O EPP exige provedor homologado pelo NIC.br (contrato, certificado TLS próprio, IP liberado e depósito inicial). Segredo fica cifrado e nunca aparece nesta tela; campo vazio mantém o atual.</p>
+            <form method="post" class="row g-2">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+              <input type="hidden" name="action" value="ddns_br_credencial" />
+              <div class="col-md-2"><label class="form-label small mb-1">Ambiente</label><select class="form-select form-select-sm" name="ambiente"><option value="producao" <?= $ddnsBrCred['ambiente'] !== 'teste' ? 'selected' : '' ?>>Produção</option><option value="teste" <?= $ddnsBrCred['ambiente'] === 'teste' ? 'selected' : '' ?>>Testes (beta)</option></select></div>
+              <div class="col-md-2"><label class="form-label small mb-1">Usuário EPP</label><input class="form-control form-control-sm" name="usuario_epp" autocomplete="off" placeholder="<?= $ddnsBrCred['usuario_configurado'] ? 'configurado' : '' ?>" /></div>
+              <div class="col-md-2"><label class="form-label small mb-1">Senha EPP</label><input class="form-control form-control-sm" type="password" name="senha_epp" autocomplete="new-password" placeholder="<?= $ddnsBrCred['senha_configurada'] ? 'configurada' : '' ?>" /></div>
+              <div class="col-md-2"><label class="form-label small mb-1">Senha do certificado</label><input class="form-control form-control-sm" type="password" name="cert_senha" autocomplete="new-password" /></div>
+              <div class="col-md-4"><label class="form-label small mb-1">Servidores DNS padrão (2+)</label><input class="form-control form-control-sm font-mono" name="ns_epp" value="<?= h(implode(' ', $ddnsBrCred['ns'])) ?>" placeholder="ns1.suaempresa.com.br ns2.suaempresa.com.br" /></div>
+              <div class="col-md-2"><label class="form-label small mb-1">Contato admin (ID)</label><input class="form-control form-control-sm" name="contato_admin" autocomplete="off" /></div>
+              <div class="col-md-2"><label class="form-label small mb-1">Contato técnico (ID)</label><input class="form-control form-control-sm" name="contato_tech" autocomplete="off" /></div>
+              <div class="col-md-2"><label class="form-label small mb-1">Contato cobrança (ID)</label><input class="form-control form-control-sm" name="contato_billing" autocomplete="off" /></div>
+              <div class="col-12"><label class="form-label small mb-1">Certificado TLS do provedor (PEM: certificado + chave) <?= $ddnsBrCred['certificado_configurado'] ? '— já configurado, cole só p/ trocar' : '' ?></label><textarea class="form-control form-control-sm font-mono" name="cert_pem" rows="3" autocomplete="off"></textarea></div>
+              <div class="col-auto"><button class="btn btn-primary btn-sm" type="submit">Salvar credencial</button></div>
+              <div class="col-auto"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="remover_credencial" value="1" id="ddnsBrRemover" /><label class="form-check-label small" for="ddnsBrRemover">Remover credencial</label></div></div>
+            </form>
+          </details>
+        </div></div>
+        <?php endif; ?>
+
+      <?php elseif ($page === 'licencas'): ?>
+        <?php if (!$isAdmin): ?>
+          <div class="card border"><div class="card-body small text-secondary">Licenças é só para administradores do Painel.</div></div>
+        <?php else: ?>
+        <?php
+          ensureLicencasSchema($db);
+          $licPassos = telemetryPassosValidacao($db);
+          $licLista = licencaListar($db);
+          $licAceitacoes = licencaAceitacoesRecentes($db, 15);
+          $licChaveNova = (string)($_SESSION['licenca_chave_nova'] ?? '');
+          unset($_SESSION['licenca_chave_nova']);
+          $licModulos = [];
+          try {
+              $licModulos = frenteCDbAll($db,
+                  'SELECT slug, name, display_name, license, version FROM ext_modules ORDER BY slug ASC');
+          } catch (Throwable $e) {
+          }
+          $licEndpoint = licencaEndpoint($db, $cfg);
+          $licEmissorId = licencaEmissorIdentificacao($db);
+          $licCert = licencaCertificadoAtual($db);
+          $licPro = licencaRecursoEstado($db, LICENCA_PRO_SLUG);
+        ?>
+        <div class="mb-3">
+          <h1 class="h4 fw-bold mb-1">Licenças</h1>
+          <p class="small text-secondary mb-0">Módulo vendido tem chave: ativa em <strong>um servidor só</strong>, por prazo ou vitalícia. Módulo livre (MIT) só registra a aceitação, sem trava. Arquivo de módulo licenciado alterado para o módulo até reinstalar o pacote original.</p>
+        </div>
+        <?php if ($licChaveNova !== ''): ?>
+          <div class="alert alert-warning small">
+            <div class="fw-semibold mb-1">Chave nova — copie agora, ela só aparece esta vez:</div>
+            <code class="user-select-all text-break fs-6"><?= h($licChaveNova) ?></code>
+            <div class="mt-1">Entregue ao cliente. No Painel fica só a conferência dela, sem a chave guardada.</div>
+          </div>
+        <?php endif; ?>
+
+        <div class="card border mb-3"><div class="card-body">
+          <h2 class="h6 fw-semibold mb-2">Validação desta instalação</h2>
+          <ul class="list-unstyled small mb-0">
+            <?php foreach ($licPassos as $passo): ?>
+              <li class="py-1 border-bottom">
+                <span class="badge <?= !empty($passo['ok']) ? 'text-bg-success' : 'text-bg-warning' ?>"><?= !empty($passo['ok']) ? 'ok' : 'pendente' ?></span>
+                <?= h((string)$passo['texto']) ?>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+          <div class="form-text mt-2">Sem internet, a licença continua valendo pela carência de <?= (int)licencaCarenciaDias($db) ?> dias da última validação. Depois disso o módulo licenciado pausa até revalidar.</div>
+        </div></div>
+
+        <div class="card border mb-3"><div class="card-body">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h2 class="h6 fw-semibold mb-0">Painel Pro (mesmo Painel, recursos à parte)</h2>
+            <span class="badge <?= $licPro['ok'] ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $licPro['ok'] ? 'Pro ativo' : 'Pro desligado' ?></span>
+            <button type="button" class="btn btn-<?= $licPro['ok'] ? 'outline-success' : 'success' ?> btn-sm ms-auto" data-bs-toggle="modal" data-bs-target="#pmProModal"><?= $licPro['ok'] ? 'Ver o Pro' : 'Ativar Pro' ?></button>
+          </div>
+          <?= licencaProModalHtml($db, (string)$_SESSION['csrf_token'], $isSuperAdmin, $cfg) ?>
+          <p class="small text-secondary mb-2">Não existe outra versão: o recurso Pro liga pela licença vinculada ao titular da empresa. O certificado A1 só confere titular e validade — sozinho ele não ativa nada, e o de outra empresa não ativa o seu Pro. A chave privada nunca fica guardada nem sai deste servidor.</p>
+          <?php if (!$licPro['ok'] && $licPro['codigo'] !== 'sem_licenca_pro'): ?>
+            <div class="alert alert-warning small py-2"><?= h($licPro['mensagem']) ?></div>
+          <?php endif; ?>
+          <?php if ($licCert): ?>
+            <div class="small mb-2">Certificado: <strong><?= h($licCert['titular']) ?></strong>
+              · <?= h(licencaCnpjFormatar((string)$licCert['cnpj'])) ?>
+              · válido até <?= h(licencaDataBr($licCert['valido_ate'] ?? null)) ?>
+              <?= $licCert['emissor'] ? '· ' . h($licCert['emissor']) : '' ?></div>
+          <?php else: ?>
+            <div class="small text-secondary mb-2">Nenhum certificado importado ainda.</div>
+          <?php endif; ?>
+          <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+            <input type="hidden" name="action" value="licenca_certificado_importar" />
+            <div class="col-md-5"><label class="form-label small mb-1">Certificado A1 da empresa (.pfx/.p12)</label>
+              <input class="form-control form-control-sm" type="file" name="certificado" accept=".pfx,.p12" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Senha do certificado</label>
+              <input class="form-control form-control-sm" type="password" name="certificado_senha" autocomplete="off" required /></div>
+            <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit">Importar e conferir</button></div>
+            <?php if ($licCert): ?>
+            <div class="col-auto">
+              <button class="btn btn-outline-danger btn-sm" type="submit" name="action" value="licenca_certificado_remover" formnovalidate
+                onclick="return confirm('Remover o certificado da validação?')">Remover</button>
+            </div>
+            <?php endif; ?>
+          </form>
+          <div class="form-text mt-2">A senha é usada só p/ abrir o arquivo aqui e conferir titular/validade. Não guardamos senha, arquivo nem chave privada.</div>
+        </div></div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6">
+            <div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-semibold mb-2">Ativar chave neste servidor</h2>
+              <form method="post" class="row g-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="licenca_ativar" />
+                <div class="col-12"><label class="form-label small mb-1">Chave da licença</label>
+                  <input class="form-control form-control-sm font-mono text-uppercase" name="chave" placeholder="PM-XXXX-XXXX-XXXX-XXXX-XXXX" required autocomplete="off" /></div>
+                <div class="col-12"><label class="form-label small mb-1">Módulo (opcional, p/ conferir)</label>
+                  <select class="form-select form-select-sm" name="modulo_slug">
+                    <option value="">Conferir pela própria chave</option>
+                    <?php foreach ($licModulos as $m): ?>
+                      <option value="<?= h($m['slug']) ?>"><?= h(($m['display_name'] ?: $m['name']) . ' (' . $m['slug'] . ')') ?></option>
+                    <?php endforeach; ?>
+                  </select></div>
+                <div class="col-12">
+                  <details class="small mb-2"><summary class="text-secondary">Ler o contrato de uso</summary>
+                    <div class="border rounded p-2 mt-1" style="white-space:pre-wrap"><?= h(licencaContratoTexto('comercial')) ?></div>
+                  </details>
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="aceitar_contrato" value="1" id="licAceite" required />
+                    <label class="form-check-label small" for="licAceite">Li e aceito o contrato. Sei que a licença vale p/ este servidor.</label>
+                  </div>
+                </div>
+                <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">Ativar</button></div>
+              </form>
+            </div></div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-semibold mb-2">Gerar licença p/ cliente</h2>
+              <form method="post" class="row g-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="licenca_gerar" />
+                <div class="col-md-7"><label class="form-label small mb-1">Módulo</label>
+                  <select class="form-select form-select-sm" name="modulo_slug" required>
+                    <option value="">Escolha o módulo…</option>
+                    <option value="painel-pro">Painel Pro (recursos à parte)</option>
+                    <?php foreach ($licModulos as $m): ?>
+                      <option value="<?= h($m['slug']) ?>"><?= h(($m['display_name'] ?: $m['name']) . ' · ' . ($m['license'] ?: 'MIT')) ?></option>
+                    <?php endforeach; ?>
+                  </select></div>
+                <div class="col-md-5"><label class="form-label small mb-1">Tipo</label>
+                  <select class="form-select form-select-sm" name="tipo">
+                    <option value="prazo">Por prazo</option>
+                    <option value="vitalicia">Vitalícia</option>
+                  </select></div>
+                <div class="col-md-7"><label class="form-label small mb-1">Cliente</label>
+                  <input class="form-control form-control-sm" name="cliente_nome" placeholder="Nome da empresa/cliente" required /></div>
+                <div class="col-md-5"><label class="form-label small mb-1">Prazo (dias)</label>
+                  <input class="form-control form-control-sm" type="number" name="dias" value="365" min="1" max="3650" /></div>
+                <div class="col-md-7"><label class="form-label small mb-1">Contato (opcional)</label>
+                  <input class="form-control form-control-sm" name="cliente_contato" placeholder="E-mail ou WhatsApp" /></div>
+                <div class="col-md-5"><label class="form-label small mb-1">Servidores</label>
+                  <input class="form-control form-control-sm" type="number" name="max_servidores" value="1" min="1" max="50" title="Padrão: 1 servidor por licença" /></div>
+                <div class="col-md-7"><label class="form-label small mb-1">CNPJ do titular (Pro/certificado)</label>
+                  <input class="form-control form-control-sm font-mono" name="titular_documento" placeholder="00.000.000/0000-00" /></div>
+                <div class="col-md-5"><label class="form-label small mb-1">Recursos</label>
+                  <input class="form-control form-control-sm font-mono" name="recursos" placeholder="painel-pro" title="Recursos liberados, separados por vírgula" /></div>
+                <div class="col-12"><button class="btn btn-outline-primary btn-sm" type="submit">Gerar chave</button>
+                  <span class="form-text ms-1">A chave aparece uma vez só.</span></div>
+              </form>
+            </div></div>
+          </div>
+        </div>
+
+        <h2 class="h6 fw-semibold mb-2">Licenças</h2>
+        <?php if (!$licLista): ?>
+          <div class="card border mb-3"><div class="card-body small text-secondary">Nenhuma licença ainda. Gere uma p/ um cliente ou ative a chave que você recebeu.</div></div>
+        <?php endif; ?>
+        <?php foreach ($licLista as $lic):
+          $licAtivaAqui = null;
+          foreach ((array)$lic['ativacoes'] as $ativ) {
+              if ((string)$ativ['status'] === 'ativa'
+                  && hash_equals((string)$ativ['fingerprint'], licencaFingerprint($db))) {
+                  $licAtivaAqui = $ativ;
               }
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(texto).then(feito).catch(reserva);
-              } else { reserva(); }
-            });
-          });
-        })();
-        </script>
+          }
+          $licBadge = $lic['estado'] === 'ativa' ? 'text-bg-success'
+              : ($lic['estado'] === 'vencida' ? 'text-bg-warning' : 'text-bg-danger');
+        ?>
+        <div class="card border mb-3"><div class="card-body">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <strong><?= h($lic['modulo_nome'] ?: $lic['modulo_slug']) ?></strong>
+            <code><?= h($lic['modulo_slug']) ?></code>
+            <span class="badge <?= $licBadge ?>"><?= h($lic['estado']) ?></span>
+            <span class="badge text-bg-secondary"><?= $lic['tipo'] === 'vitalicia' ? 'vitalícia' : 'até ' . h(licencaDataBr($lic['vence_em'] ?? null)) ?></span>
+            <?php if ($licAtivaAqui): ?><span class="badge text-bg-info">ativada neste servidor</span><?php endif; ?>
+            <span class="small text-secondary"><?= h($lic['cliente_nome']) ?><?= $lic['cliente_contato'] ? ' · ' . h($lic['cliente_contato']) : '' ?> · chave <?= h($lic['chave_prefixo']) ?>…</span>
+          </div>
+          <details class="small mt-2">
+            <summary class="text-secondary">Detalhes e ações</summary>
+            <div class="mt-2">
+              <?php if ((array)$lic['ativacoes']): ?>
+                <ul class="list-unstyled mb-2">
+                  <?php foreach ((array)$lic['ativacoes'] as $ativ): ?>
+                    <li class="py-1 border-bottom">
+                      Servidor <strong><?= h($ativ['host'] ?: 'local') ?></strong>
+                      · <?= h($ativ['status']) ?>
+                      · ativada em <?= h(licencaDataBr($ativ['ativada_em'])) ?>
+                      <?php if (!empty($ativ['validada_ate'])): ?>· validada até <?= h(licencaDataBr($ativ['validada_ate'])) ?><?php endif; ?>
+                    </li>
+                  <?php endforeach; ?>
+                </ul>
+              <?php else: ?>
+                <div class="text-secondary mb-2">Ainda não ativada em nenhum servidor.</div>
+              <?php endif; ?>
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <?php if ($licAtivaAqui): ?>
+                <form method="post" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="licenca_revalidar" />
+                  <input type="hidden" name="modulo_slug" value="<?= h($lic['modulo_slug']) ?>" />
+                  <button class="btn btn-outline-success btn-sm" type="submit">Revalidar agora</button>
+                </form>
+                <form method="post" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="licenca_integridade" />
+                  <input type="hidden" name="modulo_slug" value="<?= h($lic['modulo_slug']) ?>" />
+                  <button class="btn btn-outline-secondary btn-sm" type="submit" title="Registra a conferência dos arquivos do pacote como original">Registrar conferência dos arquivos</button>
+                </form>
+                <?php endif; ?>
+                <?php if ($lic['estado'] === 'ativa' || $lic['estado'] === 'vencida'): ?>
+                <form method="post" class="d-inline-flex gap-1 align-items-center">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="licenca_id" value="<?= (int)$lic['id'] ?>" />
+                  <?php if ($lic['tipo'] !== 'vitalicia'): ?>
+                  <input class="form-control form-control-sm" style="width:6rem" type="number" name="dias" value="365" min="1" max="3650" title="Dias a somar" />
+                  <button class="btn btn-outline-primary btn-sm" type="submit" name="action" value="licenca_renovar">Renovar</button>
+                  <?php endif; ?>
+                  <button class="btn btn-outline-warning btn-sm" type="submit" name="action" value="licenca_transferir"
+                    onclick="return confirm('Liberar o servidor atual? A mesma chave passa a ativar em outro servidor, e este para de usar.')">Transferir</button>
+                  <button class="btn btn-outline-danger btn-sm" type="submit" name="action" value="licenca_revogar"
+                    onclick="return confirm('Revogar esta licença? O módulo para na próxima validação.')">Revogar</button>
+                </form>
+                <?php endif; ?>
+              </div>
+            </div>
+          </details>
+        </div></div>
+        <?php endforeach; ?>
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6">
+            <div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-semibold mb-2">Módulos livres (MIT)</h2>
+              <?php $licMit = array_filter($licModulos, static fn(array $m): bool => !licencaModuloEhLicenciado($m)); ?>
+              <?php if (!$licMit): ?><div class="small text-secondary">Nenhum módulo MIT no catálogo.</div><?php endif; ?>
+              <?php foreach ($licMit as $m):
+                $aceita = licencaAceitacaoAtual($db, (string)$m['slug'], 'mit'); ?>
+                <div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom small">
+                  <span class="flex-grow-1"><strong><?= h($m['display_name'] ?: $m['name']) ?></strong>
+                    <span class="text-secondary"><?= $aceita ? '· aceito por ' . h($aceita['aceito_por_nome'] ?: $aceita['aceito_por_email']) . ' em ' . h(licencaDataBr($aceita['aceito_em'])) : '· aceitação pendente' ?></span></span>
+                  <?php if (!$aceita): ?>
+                  <form method="post" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                    <input type="hidden" name="action" value="licenca_aceitar" />
+                    <input type="hidden" name="tipo" value="mit" />
+                    <input type="hidden" name="modulo_slug" value="<?= h($m['slug']) ?>" />
+                    <button class="btn btn-outline-primary btn-sm" type="submit">Aceitar MIT</button>
+                  </form>
+                  <?php endif; ?>
+                </div>
+              <?php endforeach; ?>
+              <details class="small mt-2"><summary class="text-secondary">Texto da aceitação MIT</summary>
+                <div class="border rounded p-2 mt-1" style="white-space:pre-wrap"><?= h(licencaContratoTexto('mit')) ?></div>
+              </details>
+            </div></div>
+          </div>
+          <div class="col-lg-6">
+            <div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-semibold mb-2">Configurações</h2>
+              <form method="post" class="row g-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="licenca_config" />
+                <div class="col-12"><label class="form-label small mb-1">Endereço de validação (Painel de quem vendeu)</label>
+                  <input class="form-control form-control-sm font-mono" name="licenca_endpoint" value="<?= h($licEndpoint) ?>"
+                    placeholder="https://painel.exemplo.com.br/index.php?api=licenca&amp;route=validar" /></div>
+                <div class="col-md-5"><label class="form-label small mb-1">Carência offline (dias)</label>
+                  <input class="form-control form-control-sm" type="number" name="licenca_carencia_dias" value="<?= (int)licencaCarenciaDias($db) ?>" min="1" max="90" /></div>
+                <div class="col-12"><div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="licenca_pro_exigir_certificado" value="1" id="licExigirCert"
+                    <?= licencaProExigirCertificado($db) ? 'checked' : '' ?> />
+                  <label class="form-check-label small" for="licExigirCert">Exigir certificado A1 do titular p/ liberar o Pro</label>
+                </div></div>
+                <div class="col-auto align-self-end"><button class="btn btn-outline-primary btn-sm" type="submit">Salvar</button></div>
+              </form>
+              <div class="form-text mt-2">
+                Quem vende: deixe o endereço vazio neste Painel — as licenças geradas aqui são validadas aqui, e o cliente aponta o endereço deste Painel.
+                <?php if ($licEmissorId !== ''): ?>Identificação do emissor: <code><?= h($licEmissorId) ?></code>.<?php endif; ?>
+              </div>
+              <?php if ($licAceitacoes): ?>
+              <h3 class="h6 fw-semibold mt-3 mb-1">Aceitações recentes</h3>
+              <ul class="list-unstyled small mb-0">
+                <?php foreach ($licAceitacoes as $ac): ?>
+                  <li class="py-1 border-bottom"><?= h($ac['modulo_slug']) ?> · <?= $ac['tipo'] === 'mit' ? 'MIT' : 'comercial' ?>
+                    · <?= h($ac['aceito_por_nome'] ?: $ac['aceito_por_email']) ?> · <?= h(licencaDataBr($ac['aceito_em'])) ?></li>
+                <?php endforeach; ?>
+              </ul>
+              <?php endif; ?>
+            </div></div>
+          </div>
+        </div>
+        <?php endif; ?>
+
+
+      <?php elseif ($page === 'pmstore'): ?>
+        <?php
+          $pmStoreSlug = strtolower(trim((string)($_GET['slug'] ?? '')));
+          $pmStoreCat = pmstoreCatalogo($db, ['busca' => trim((string)($_GET['q'] ?? '')),
+              'categoria' => trim((string)($_GET['cat'] ?? '')), 'tipo' => trim((string)($_GET['tipo'] ?? '')),
+              'ordenacao' => trim((string)($_GET['ordenar'] ?? 'destaque'))]);
+          $pmStoreDet = $pmStoreSlug !== '' ? pmstoreDetalhe($db, $pmStoreSlug) : null;
+          $pmStoreResumo = pmstoreResumo($db);
+          $pmAba = in_array((string)($_GET['aba'] ?? 'loja'), ['loja', 'compras', 'admin'], true)
+              ? (string)($_GET['aba'] ?? 'loja') : 'loja';
+          $pmModo = pmstoreModo($db);
+          $pmConfigLoja = pmstoreConfigLoja($db);
+          $pmCompras = $pmAba === 'compras' ? pmstoreCompras($db) : [];
+          $pmAtualizacoes = pmstoreAtualizacoes($db);
+          $pmSaldos = pmstoreCreditosSaldos($db);
+          $pmCotas = pmstoreCotasSaldos($db);
+          $pmProdutosAdmin = $pmAba === 'admin' && $isSuperAdmin ? pmstoreProdutosAdmin($db) : [];
+          $pmVendas = $pmAba === 'admin' && $isSuperAdmin
+              ? pmstoreVendasAdmin($db) : ['pendentes' => [], 'recentes' => []];
+          $pmEditar = null;
+          if ($pmAba === 'admin' && $isSuperAdmin && trim((string)($_GET['editar'] ?? '')) !== '') {
+              $pmEditar = pmstoreProdutoRow($db, strtolower(trim((string)$_GET['editar'])));
+          }
+        ?>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div><h1 class="h4 fw-bold mb-0">🛍️ PM Store</h1>
+          <p class="small text-secondary mb-0">Módulos grátis e Pro. Compra vinculada a este Painel: importe direto ou baixe o ZIP.</p></div>
+          <span class="badge text-bg-secondary"><?= (int)$pmStoreResumo['publicados'] ?> à venda · <?= (int)$pmStoreResumo['pro'] ?> Pro · modo <?= $pmModo === 'loja' ? 'loja' : 'cliente' ?></span>
+        </div>
+        <ul class="nav nav-pills gap-1 mb-3">
+          <li class="nav-item"><a class="nav-link <?= $pmAba === 'loja' ? 'active' : '' ?>" href="?page=pmstore">Loja</a></li>
+          <li class="nav-item"><a class="nav-link <?= $pmAba === 'compras' ? 'active' : '' ?>" href="?page=pmstore&amp;aba=compras">Minhas compras<?php if ($pmAtualizacoes): ?> <span class="badge text-bg-warning"><?= count($pmAtualizacoes) ?> atualização(ões)</span><?php endif; ?></a></li>
+          <?php if ($isSuperAdmin): ?><li class="nav-item"><a class="nav-link <?= $pmAba === 'admin' ? 'active' : '' ?>" href="?page=pmstore&amp;aba=admin">Administração da loja<?php if (!empty($pmStoreResumo['vendas_pendentes'])): ?> <span class="badge text-bg-warning"><?= (int)$pmStoreResumo['vendas_pendentes'] ?> a confirmar</span><?php endif; ?></a></li><?php endif; ?>
+        </ul>
+        <?php if ($pmAba === 'compras'): ?>
+          <?php if ($pmAtualizacoes): ?>
+          <div class="alert alert-info py-2 small">
+            <strong>Atualização disponível</strong> p/ <?= count($pmAtualizacoes) ?> módulo(s) seu(s).
+            Atualizar aqui ativa a licença nova neste Painel; depois aplique nas bases em Módulos.
+            <?php foreach ($pmAtualizacoes as $at): ?>
+            <form method="post" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+              <input type="hidden" name="action" value="pmstore_importar" />
+              <input type="hidden" name="slug" value="<?= h($at['slug']) ?>" />
+              <span class="flex-grow-1"><?= h($at['nome']) ?>: v<?= h($at['versao_atual']) ?> → <strong>v<?= h($at['versao_nova']) ?></strong></span>
+              <?php if ($isAdmin): ?><button class="btn btn-primary btn-sm">Atualizar neste Painel</button><?php endif; ?>
+            </form>
+            <?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+          <div class="row g-3 mb-3">
+            <div class="col-12 col-lg-7"><div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-bold">Minhas compras</h2>
+              <?php if (!$pmCompras): ?><p class="small text-secondary mb-0">Nada comprado ainda. Veja a <a href="?page=pmstore">loja</a>.</p><?php endif; ?>
+              <?php foreach ($pmCompras as $c): ?>
+              <div class="border-top py-2 small">
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                  <strong><?= h($c['modulo_nome']) ?></strong>
+                  <span class="badge <?= $c['status'] === 'pendente_pagamento' ? 'text-bg-warning' : (in_array($c['status'], ['confirmada', 'instalada'], true) ? 'text-bg-success' : 'text-bg-secondary') ?>">
+                    <?= h(['pendente_pagamento' => 'aguardando confirmação do pagamento', 'confirmada' => 'confirmada', 'instalada' => 'instalada', 'cancelada' => 'cancelada', 'revogada' => 'revogada'][$c['status']] ?? $c['status']) ?></span>
+                </div>
+                <span class="text-secondary">#<?= (int)$c['id'] ?> · <?= h(pmstoreProdutoTipos()[$c['produto_tipo'] ?? 'modulo'] ?? 'Produto') ?>
+                  · <?= (int)$c['preco_cents'] > 0 ? h(formatBRL((int)$c['preco_cents'])) : 'Grátis' ?>
+                  <?php if (!empty($c['creditos_cents'])): ?>· <?= h(formatBRL((int)$c['creditos_cents'])) ?> em créditos<?= !empty($c['entregue_em']) ? ' (já inseridos)' : '' ?><?php endif; ?>
+                  <?php if (!empty($c['cotas'])): ?>· <?= (int)$c['cotas'] ?> cota(s) de uso<?= !empty($c['entregue_em']) ? ' (no saldo)' : '' ?><?php endif; ?>
+                  <?php if (!empty($c['licenca_prefixo'])): ?>· licença <?= h($c['licenca_prefixo']) ?>…<?php endif; ?></span>
+                <?php if ($c['status'] === 'pendente_pagamento'): ?>
+                <div class="text-secondary"><?= h($pmConfigLoja['instrucoes_pagamento']) ?><?php if ($pmConfigLoja['contato'] !== ''): ?> Contato: <?= h($pmConfigLoja['contato']) ?><?php endif; ?></div>
+                <?php endif; ?>
+                <?php if ($isAdmin && ($c['produto_tipo'] ?? 'modulo') === 'modulo' && in_array($c['status'], ['confirmada', 'instalada'], true)): ?>
+                <div class="d-flex flex-wrap gap-2 mt-1">
+                  <form method="post"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                    <input type="hidden" name="action" value="pmstore_importar" /><input type="hidden" name="slug" value="<?= h($c['modulo_slug']) ?>" />
+                    <button class="btn btn-outline-primary btn-sm">Importar/atualizar neste Painel</button></form>
+                  <a class="btn btn-outline-secondary btn-sm" href="?page=pmstore_baixar&amp;slug=<?= h($c['modulo_slug']) ?>">Baixar ZIP vinculado</a>
+                </div>
+                <?php endif; ?>
+                <?php if ($isAdmin && $c['status'] === 'pendente_pagamento'): ?>
+                <form method="post" class="mt-1"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="pmstore_cancelar" /><input type="hidden" name="aba" value="compras" />
+                  <input type="hidden" name="compra_id" value="<?= (int)$c['id'] ?>" />
+                  <button class="btn btn-outline-danger btn-sm" onclick="return confirm('Cancelar esta compra pendente?')">Cancelar compra</button></form>
+                <?php endif; ?>
+              </div>
+              <?php endforeach; ?>
+            </div></div></div>
+            <div class="col-12 col-lg-5"><div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-bold">Créditos</h2>
+              <?php foreach ($pmSaldos as $saldo): ?>
+              <div class="d-flex justify-content-between border-top py-2 small">
+                <span><?= h($saldo['nome']) ?></span><strong><?= h($saldo['saldo_formatado']) ?></strong></div>
+              <?php endforeach; ?>
+              <?php if (!$pmSaldos): ?><p class="small text-secondary">Nenhuma empresa/base cadastrada.</p><?php endif; ?>
+              <p class="small text-secondary">Compre um pacote de créditos na loja ou insira manualmente abaixo (com motivo, fica registrado).</p>
+              <?php if ($isAdmin && $pmSaldos): ?>
+              <form method="post" class="row g-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_creditos_inserir" /><input type="hidden" name="aba" value="compras" />
+                <input type="hidden" name="idempotency_key" value="<?= h(bin2hex(random_bytes(8))) ?>" />
+                <div class="col-12"><select class="form-select form-select-sm" name="installation_id" required>
+                  <?php foreach ($pmSaldos as $saldo): ?><option value="<?= (int)$saldo['installation_id'] ?>"><?= h($saldo['nome']) ?></option><?php endforeach; ?></select></div>
+                <div class="col-5"><input class="form-control form-control-sm" name="valor" inputmode="decimal" placeholder="Valor R$" required /></div>
+                <div class="col-7"><input class="form-control form-control-sm" name="motivo" placeholder="Motivo (ex.: Pix recebido)" required /></div>
+                <div class="col-12"><button class="btn btn-primary btn-sm w-100">Inserir créditos</button></div>
+              </form>
+              <?php endif; ?>
+            </div></div></div>
+          </div>
+          <div class="card border mb-3"><div class="card-body">
+            <h2 class="h6 fw-bold">Cotas de uso dos módulos</h2>
+            <p class="small text-secondary">1 cota = módulo em 1 MapOS/base. 2 cotas = em 2 bases. Desinstalar de uma base libera a cota.</p>
+            <?php if (!$pmCotas): ?><p class="small text-secondary mb-0">Nenhum módulo vendido por cota ainda.<?php if ($isSuperAdmin): ?> Configure em Administração da loja, no produto do módulo.<?php endif; ?></p><?php endif; ?>
+            <?php foreach ($pmCotas as $cota): ?>
+            <div class="border-top py-2 small">
+              <div class="d-flex flex-wrap justify-content-between gap-2">
+                <strong><?= h($cota['nome']) ?></strong>
+                <span><strong><?= (int)$cota['disponiveis'] ?></strong> disponível(is) · <?= (int)$cota['em_uso'] ?> em uso · <?= (int)$cota['compradas'] ?> cota(s)<?= $cota['legado'] ? ' · ' . (int)$cota['legado'] . ' antiga(s)' : '' ?></span>
+              </div>
+              <?php if ($cota['bases']): ?><div class="text-secondary">Em uso em: <?= h(implode(', ', array_map(static fn($b) => $b['nome'] . ($b['origem'] === 'legado' ? ' (antiga)' : ''), $cota['bases']))) ?></div><?php endif; ?>
+              <div class="d-flex flex-wrap gap-2 mt-1 align-items-center">
+                <a class="btn btn-outline-primary btn-sm" href="?page=pmstore&amp;slug=<?= h($cota['slug']) ?>">Comprar mais cotas (<?= h($cota['cota_preco_formatado']) ?>/cota)</a>
+                <?php if ($isSuperAdmin): ?>
+                <form method="post" class="d-flex flex-wrap gap-1">
+                  <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="pmstore_cotas_ajustar" /><input type="hidden" name="aba" value="compras" />
+                  <input type="hidden" name="slug" value="<?= h($cota['slug']) ?>" />
+                  <input type="hidden" name="idempotency_key" value="<?= h(bin2hex(random_bytes(8))) ?>" />
+                  <input class="form-control form-control-sm" style="width:6rem" type="number" name="delta" placeholder="+2 / -1" required title="Cotas que entram (+) ou saem (−)" />
+                  <input class="form-control form-control-sm" style="width:12rem" name="motivo" placeholder="Motivo do ajuste" required />
+                  <button class="btn btn-outline-secondary btn-sm">Ajustar cotas</button>
+                </form>
+                <?php endif; ?>
+              </div>
+            </div>
+            <?php endforeach; ?>
+          </div></div>
+        <?php elseif ($pmAba === 'admin'): ?>
+          <?php if (!$isSuperAdmin): ?>
+          <div class="alert alert-warning small">A administração da loja é do Super Admin.</div>
+          <?php else: ?>
+          <div class="row g-3 mb-3">
+            <div class="col-12 col-lg-4"><div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-bold">Modo desta instalação</h2>
+              <p class="small text-secondary">Agora: <strong><?= $pmModo === 'loja' ? 'Loja (você vende)' : 'Cliente (você compra)' ?></strong>.
+                No servidor de quem vende, ligue o modo loja p/ configurar produtos e confirmar pagamentos.
+                No Painel de quem compra, fica em modo cliente.</p>
+              <form method="post" class="d-flex gap-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_modo" /><input type="hidden" name="aba" value="admin" />
+                <button class="btn btn-sm <?= $pmModo === 'loja' ? 'btn-primary' : 'btn-outline-primary' ?>" name="modo" value="loja">Modo loja</button>
+                <button class="btn btn-sm <?= $pmModo === 'cliente' ? 'btn-primary' : 'btn-outline-primary' ?>" name="modo" value="cliente">Modo cliente</button>
+              </form>
+              <hr />
+              <h2 class="h6 fw-bold">Dados da loja</h2>
+              <form method="post" class="row g-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_config_loja" /><input type="hidden" name="aba" value="admin" />
+                <div class="col-12"><label class="form-label small mb-0">Nome da loja</label>
+                  <input class="form-control form-control-sm" name="nome" value="<?= h($pmConfigLoja['nome']) ?>" /></div>
+                <div class="col-12"><label class="form-label small mb-0">Como o cliente paga (sem gateway: confirmação manual)</label>
+                  <textarea class="form-control form-control-sm" name="instrucoes_pagamento" rows="3"><?= h($pmConfigLoja['instrucoes_pagamento']) ?></textarea></div>
+                <div class="col-12"><label class="form-label small mb-0">Contato p/ o cliente</label>
+                  <input class="form-control form-control-sm" name="contato" value="<?= h($pmConfigLoja['contato']) ?>" placeholder="WhatsApp/e-mail" /></div>
+                <div class="col-12"><button class="btn btn-primary btn-sm">Salvar dados da loja</button></div>
+              </form>
+            </div></div></div>
+            <div class="col-12 col-lg-8"><div class="card border h-100"><div class="card-body">
+              <h2 class="h6 fw-bold"><?= $pmEditar ? 'Editar produto' : 'Novo produto à venda' ?></h2>
+              <form method="post" class="row g-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_produto_salvar" /><input type="hidden" name="aba" value="admin" />
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Tipo</label>
+                  <select class="form-select form-select-sm" name="produto_tipo">
+                    <?php foreach (pmstoreProdutoTipos() as $v => $l): ?>
+                    <option value="<?= $v ?>" <?= (($pmEditar['produto_tipo'] ?? 'modulo') === $v) ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Código (slug)</label>
+                  <input class="form-control form-control-sm" name="slug" required value="<?= h($pmEditar['modulo_slug'] ?? '') ?>" placeholder="ex.: creditos-100" /></div>
+                <div class="col-12 col-md-6"><label class="form-label small mb-0">Nome</label>
+                  <input class="form-control form-control-sm" name="nome" value="<?= h($pmEditar['nome'] ?? '') ?>" placeholder="Nome que o cliente vê" /></div>
+                <div class="col-12"><label class="form-label small mb-0">Descrição curta</label>
+                  <input class="form-control form-control-sm" name="descricao" value="<?= h($pmEditar['descricao'] ?? '') ?>" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Preço R$ (0 = grátis)</label>
+                  <input class="form-control form-control-sm" name="preco" inputmode="decimal" value="<?= h(number_format(((int)($pmEditar['preco_cents'] ?? 0)) / 100, 2, ',', '')) ?>" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Período</label>
+                  <select class="form-select form-select-sm" name="periodo">
+                    <?php foreach (['unico' => 'Único/vitalício', 'mensal' => 'Mensal', 'anual' => 'Anual'] as $v => $l): ?>
+                    <option value="<?= $v ?>" <?= (($pmEditar['periodo'] ?? 'unico') === $v) ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Dias de licença</label>
+                  <input class="form-control form-control-sm" type="number" min="0" max="3650" name="dias_licenca" value="<?= (int)($pmEditar['dias_licenca'] ?? 0) ?>" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Créditos que entrega R$</label>
+                  <input class="form-control form-control-sm" name="creditos" inputmode="decimal" value="<?= h(number_format(((int)($pmEditar['creditos_cents'] ?? 0)) / 100, 2, ',', '')) ?>" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Categoria</label>
+                  <input class="form-control form-control-sm" name="categoria" value="<?= h($pmEditar['categoria'] ?? '') ?>" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Tipo de base (módulo base)</label>
+                  <input class="form-control form-control-sm" name="base_tipo" value="<?= h($pmEditar['base_tipo'] ?? '') ?>" placeholder="ex.: mapos" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">À venda de</label>
+                  <input class="form-control form-control-sm" type="date" name="vigencia_inicio" value="<?= h($pmEditar['vigencia_inicio'] ?? '') ?>" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">À venda até</label>
+                  <input class="form-control form-control-sm" type="date" name="vigencia_fim" value="<?= h($pmEditar['vigencia_fim'] ?? '') ?>" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-0">Preço por cota R$</label>
+                  <input class="form-control form-control-sm" name="cota_preco" inputmode="decimal" value="<?= h(number_format(((int)($pmEditar['cota_preco_cents'] ?? 0)) / 100, 2, ',', '')) ?>" title="1 cota = módulo em 1 MapOS/base" /></div>
+                <div class="col-12 d-flex flex-wrap gap-3 align-items-center">
+                  <label class="form-check small"><input class="form-check-input" type="checkbox" name="publicado" value="1" <?= !isset($pmEditar['publicado']) || (int)$pmEditar['publicado'] === 1 ? 'checked' : '' ?> /> Publicar na loja</label>
+                  <label class="form-check small"><input class="form-check-input" type="checkbox" name="destaque" value="1" <?= !empty($pmEditar['destaque']) ? 'checked' : '' ?> /> Destaque</label>
+                  <input type="hidden" name="venda_por_cota" value="0" />
+                  <label class="form-check small"><input class="form-check-input" type="checkbox" name="venda_por_cota" value="1" <?= !empty($pmEditar['venda_por_cota']) ? 'checked' : '' ?> /> Vender por cota (1 cota = 1 MapOS/base)</label>
+                  <button class="btn btn-primary btn-sm ms-auto"><?= $pmEditar ? 'Salvar produto' : 'Adicionar à loja' ?></button>
+                  <?php if ($pmEditar): ?><a class="btn btn-outline-secondary btn-sm" href="?page=pmstore&amp;aba=admin">Cancelar edição</a><?php endif; ?>
+                </div>
+                <p class="small text-secondary mb-0">Módulo: use o código de um módulo já importado no catálogo. Módulo base, créditos e serviço você cadastra aqui.</p>
+              </form>
+            </div></div></div>
+          </div>
+          <div class="card border mb-3"><div class="card-body">
+            <h2 class="h6 fw-bold">Produtos da loja</h2>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+              <thead><tr><th>Produto</th><th>Tipo</th><th>Preço</th><th>Vigência</th><th>Situação</th><th class="text-end">Ações</th></tr></thead>
+              <tbody>
+              <?php foreach ($pmProdutosAdmin as $it): ?>
+              <tr>
+                <td><strong><?= h($it['nome']) ?></strong><div class="small text-secondary"><?= h($it['slug']) ?><?= $it['versao'] !== '' ? ' · v' . h($it['versao']) : '' ?></div></td>
+                <td><?= h(pmstoreProdutoTipos()[$it['produto_tipo']] ?? $it['produto_tipo']) ?></td>
+                <td><?= h($it['preco_formatado']) ?><?= $it['periodo'] !== 'unico' ? ' /' . h($it['periodo']) : '' ?><?php if (!empty($it['creditos_cents'])): ?><div class="small text-secondary">entrega <?= h(formatBRL((int)$it['creditos_cents'])) ?></div><?php endif; ?><?php if (!empty($it['venda_por_cota'])): ?><div class="small text-secondary">por cota: <?= h($it['cota_preco_formatado'] ?? '') ?>/cota · <?= (int)($it['cotas']['disponiveis'] ?? 0) ?> disp. / <?= (int)($it['cotas']['em_uso'] ?? 0) ?> em uso</div><?php endif; ?></td>
+                <td class="small"><?= h($it['vigencia_inicio'] ?: '—') ?> a <?= h($it['vigencia_fim'] ?: '—') ?></td>
+                <td><span class="badge <?= $it['publicado'] && $it['vigente'] ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $it['publicado'] ? ($it['vigente'] ? 'à venda' : 'fora da vigência') : 'oculto' ?></span></td>
+                <td class="text-end"><div class="d-flex gap-1 justify-content-end flex-wrap">
+                  <a class="btn btn-outline-primary btn-sm" href="?page=pmstore&amp;aba=admin&amp;editar=<?= h(urlencode($it['slug'])) ?>">Editar</a>
+                  <form method="post"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                    <input type="hidden" name="action" value="pmstore_publicar" /><input type="hidden" name="aba" value="admin" />
+                    <input type="hidden" name="slug" value="<?= h($it['slug']) ?>" />
+                    <input type="hidden" name="publicar" value="<?= $it['publicado'] ? '0' : '1' ?>" />
+                    <button class="btn btn-outline-secondary btn-sm"><?= $it['publicado'] ? 'Ocultar' : 'Publicar' ?></button></form>
+                </div></td>
+              </tr>
+              <?php endforeach; ?>
+              </tbody></table></div>
+          </div></div>
+          <div class="card border"><div class="card-body">
+            <h2 class="h6 fw-bold">Vendas — confirmar pagamento manualmente</h2>
+            <?php if (!$pmVendas['pendentes']): ?><p class="small text-secondary">Nenhuma venda aguardando confirmação.</p><?php endif; ?>
+            <?php foreach ($pmVendas['pendentes'] as $c): ?>
+            <form method="post" class="row g-2 align-items-center border-top py-2 small">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+              <input type="hidden" name="aba" value="admin" /><input type="hidden" name="compra_id" value="<?= (int)$c['id'] ?>" />
+              <div class="col-12 col-md-4"><strong>#<?= (int)$c['id'] ?> <?= h($c['modulo_nome']) ?></strong>
+                <div class="text-secondary"><?= h($c['cliente_nome']) ?> · <?= h(formatBRL((int)$c['preco_cents'])) ?><?= !empty($c['cotas']) ? ' · ' . (int)$c['cotas'] . ' cota(s) de uso' : '' ?></div></div>
+              <div class="col-6 col-md-3"><input class="form-control form-control-sm" name="metodo" placeholder="Forma (Pix, transferência…)" /></div>
+              <div class="col-6 col-md-3"><input class="form-control form-control-sm" name="referencia" placeholder="Referência/comprovante" /></div>
+              <div class="col-12 col-md-2 d-flex gap-1">
+                <button class="btn btn-success btn-sm flex-grow-1" name="action" value="pmstore_confirmar">Confirmar</button>
+                <button class="btn btn-outline-danger btn-sm" name="action" value="pmstore_cancelar" onclick="return confirm('Cancelar esta venda pendente?')">Cancelar</button>
+              </div>
+            </form>
+            <?php endforeach; ?>
+            <h3 class="h6 fw-bold mt-3">Últimas vendas</h3>
+            <?php foreach (array_slice($pmVendas['recentes'], 0, 20) as $c): ?>
+            <div class="d-flex flex-wrap justify-content-between gap-2 border-top py-1 small">
+              <span>#<?= (int)$c['id'] ?> <?= h($c['modulo_nome']) ?> · <?= h($c['cliente_nome']) ?></span>
+              <span class="text-secondary"><?= h($c['status']) ?> · <?= h(formatBRL((int)$c['preco_cents'])) ?>
+                <?php if ($c['status'] === 'confirmada' || $c['status'] === 'instalada'): ?>
+                <form method="post" class="d-inline"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="pmstore_revogar" /><input type="hidden" name="aba" value="admin" />
+                  <input type="hidden" name="compra_id" value="<?= (int)$c['id'] ?>" />
+                  <button class="btn btn-outline-danger btn-sm py-0" onclick="return confirm('Revogar esta venda e a licença dela?')">Revogar</button></form>
+                <?php endif; ?></span>
+            </div>
+            <?php endforeach; ?>
+          </div></div>
+          <?php endif; ?>
+        <?php else: ?>
+        <?php
+          $pmDomPesquisa = $_SESSION['pmstore_dominio_pesquisa'] ?? null;
+          unset($_SESSION['pmstore_dominio_pesquisa']);
+          $pmDomPreco = ddnsDominioPrecoAnoCents($db);
+        ?>
+        <div class="card border mb-3" id="pmstore-dominio"><div class="card-body">
+          <h2 class="h6 fw-semibold mb-1">🌐 Domínio .br</h2>
+          <p class="small text-secondary mb-2">Pesquise e compre seu domínio sem sair da loja<?= $pmDomPreco > 0 ? ' por <strong>' . h(formatBRL($pmDomPreco)) . '/ano</strong>' : '' ?>. <strong>A compra libera os recursos Pro do DDNS.</strong> Depois, gerencie DNS e renovação no menu DDNS.</p>
+          <form method="post" class="row g-2 align-items-center mb-2">
+            <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+            <input type="hidden" name="action" value="pmstore_dominio_pesquisar" />
+            <div class="col-md-5"><input class="form-control form-control-sm font-mono" name="termo" placeholder="sualoja ou sualoja.com.br" required /></div>
+            <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit">Pesquisar domínio</button></div>
+          </form>
+          <?php if (is_array($pmDomPesquisa) && !empty($pmDomPesquisa['resultados'])): ?>
+            <?php foreach ($pmDomPesquisa['resultados'] as $pmDomR): ?>
+            <div class="d-flex flex-wrap align-items-center gap-2 border rounded px-2 py-1 mb-1 small">
+              <code><?= h($pmDomR['dominio']) ?></code>
+              <span class="badge <?= $pmDomR['disponivel'] === true ? 'text-bg-success' : ($pmDomR['disponivel'] === false ? 'text-bg-secondary' : 'text-bg-warning') ?>"><?= $pmDomR['disponivel'] === true ? 'disponível' : ($pmDomR['disponivel'] === false ? 'indisponível' : 'conferir') ?></span>
+              <span><?= (int)$pmDomR['preco_ano_cents'] > 0 ? h(formatBRL((int)$pmDomR['preco_ano_cents'])) . '/ano' : 'preço não configurado' ?></span>
+              <span class="text-secondary"><?= h($pmDomR['mensagem']) ?></span>
+            </div>
+            <?php endforeach; ?>
+          <?php endif; ?>
+          <?php if ($isAdmin): ?>
+          <details <?= is_array($pmDomPesquisa) ? 'open' : '' ?>>
+            <summary class="small fw-semibold">Comprar domínio</summary>
+            <form method="post" class="row g-2 align-items-center mt-1">
+              <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+              <input type="hidden" name="action" value="pmstore_dominio_comprar" />
+              <div class="col-md-3"><input class="form-control form-control-sm font-mono" name="dominio" placeholder="sualoja.com.br" value="<?= h((string)($pmDomPesquisa['resultados'][0]['dominio'] ?? '')) ?>" required /></div>
+              <div class="col-md-3"><input class="form-control form-control-sm" name="titular_nome" placeholder="Nome do titular" required /></div>
+              <div class="col-md-2"><input class="form-control form-control-sm" name="titular_documento" placeholder="CPF ou CNPJ" required /></div>
+              <div class="col-md-2"><input class="form-control form-control-sm" type="email" name="titular_email" placeholder="E-mail do titular" required /></div>
+              <div class="col-md-1"><input class="form-control form-control-sm" type="number" name="anos" value="1" min="1" max="10" title="Anos" /></div>
+              <div class="col-md-1"><button class="btn btn-primary btn-sm w-100" type="submit">Comprar</button></div>
+              <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="auto_renovar" value="1" id="pmDomAuto" /><label class="form-check-label small" for="pmDomAuto">Renovar automaticamente</label></div></div>
+              <div class="col-md-9"><div class="form-check"><input class="form-check-input" type="checkbox" name="confirmou_dados" value="1" required id="pmDomConfirmou" /><label class="form-check-label small" for="pmDomConfirmou">Conferi domínio, titular, anos e preço</label></div></div>
+            </form>
+          </details>
+          <?php endif; ?>
+        </div></div>
+        <form method="get" class="row g-2 mb-3">
+          <input type="hidden" name="page" value="pmstore" />
+          <div class="col-12 col-md"><input class="form-control form-control-sm" name="q" value="<?= h($_GET['q'] ?? '') ?>" placeholder="Buscar módulo…" /></div>
+          <div class="col-auto"><select class="form-select form-select-sm" name="cat"><option value="">Todas as categorias</option>
+            <?php foreach ($pmStoreCat['categorias'] as $c): ?><option <?= (($_GET['cat'] ?? '') === $c) ? 'selected' : '' ?>><?= h($c) ?></option><?php endforeach; ?></select></div>
+          <div class="col-auto"><select class="form-select form-select-sm" name="tipo">
+            <option value="">Grátis e Pro</option><option value="gratis" <?= (($_GET['tipo'] ?? '') === 'gratis') ? 'selected' : '' ?>>Grátis</option>
+            <option value="pro" <?= (($_GET['tipo'] ?? '') === 'pro') ? 'selected' : '' ?>>Pro</option></select></div>
+          <div class="col-auto"><select class="form-select form-select-sm" name="ordenar">
+            <?php foreach (['destaque' => 'Destaques', 'avaliacao' => 'Melhor avaliação', 'instalacoes' => 'Mais instalados', 'recentes' => 'Recentes'] as $v => $l): ?>
+            <option value="<?= $v ?>" <?= (($_GET['ordenar'] ?? 'destaque') === $v) ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+          <div class="col-auto"><button class="btn btn-primary btn-sm">Buscar</button></div>
+        </form>
+        <?php if ($pmStoreDet): $it = $pmStoreDet['item']; ?>
+          <div class="card border mb-3"><div class="card-body">
+            <a class="small" href="?page=pmstore">← Voltar à loja</a>
+            <h2 class="h5 fw-bold mt-2 mb-1"><?= h($it['nome']) ?> <span class="badge <?= $it['gratis'] && empty($it['venda_por_cota']) ? 'text-bg-success' : 'text-bg-warning' ?>"><?= !empty($it['venda_por_cota']) ? h($it['cota_preco_formatado']) . ' / cota' : h($it['preco_formatado']) ?></span></h2>
+            <p class="small text-secondary mb-2">v<?= h($it['versao']) ?> · <?= h($it['autor']) ?> · <?= h($it['categoria']) ?> ·
+              ⭐ <?= number_format((float)$it['avaliacao_media'], 1, ',', '.') ?> (<?= (int)$it['avaliacoes_total'] ?>) · ⬇ <?= (int)$it['instalacoes'] ?> instalações</p>
+            <?php if (!empty($it['venda_por_cota'])): ?>
+            <p class="small mb-2"><strong>Cotas de uso:</strong> 1 cota = módulo em 1 MapOS/base. Saldo: <strong><?= (int)($it['cotas']['disponiveis'] ?? 0) ?> disponível(is)</strong> · <?= (int)($it['cotas']['em_uso'] ?? 0) ?> em uso · <?= (int)($it['cotas']['compradas'] ?? 0) ?> cota(s).</p>
+            <?php endif; ?>
+            <p><?= h($pmStoreDet['abas']['descricao']['longa']) ?></p>
+            <?php if ($isAdmin): ?>
+            <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+              <?php if (!empty($it['venda_por_cota']) || (!$it['comprado'] && !$it['pendente_pagamento'])): ?>
+              <form method="post" class="d-flex flex-wrap gap-1 align-items-center"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_comprar" /><input type="hidden" name="slug" value="<?= h($it['slug']) ?>" />
+                <input type="hidden" name="idempotency_key" value="<?= h(bin2hex(random_bytes(8))) ?>" />
+                <?php if (!empty($it['venda_por_cota'])): ?>
+                <label class="small">Cotas <input class="form-control form-control-sm d-inline-block" style="width:5rem" type="number" name="cotas" value="1" min="1" max="1000" required title="1 cota = 1 MapOS/base" /></label>
+                <?php endif; ?>
+                <button class="btn btn-primary btn-sm"><?= !empty($it['venda_por_cota']) ? 'Comprar cotas' : ($it['gratis'] ? 'Obter grátis' : 'Comprar') ?></button></form>
+              <?php endif; ?>
+              <?php if ($it['pendente_pagamento'] && $isSuperAdmin): ?>
+              <form method="post"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_confirmar" /><input type="hidden" name="compra_id" value="<?= (int)($it['compra']['id'] ?? 0) ?>" />
+                <button class="btn btn-success btn-sm">Confirmar pagamento</button></form>
+              <?php endif; ?>
+              <?php if ($it['comprado']): ?>
+              <form method="post"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_importar" /><input type="hidden" name="slug" value="<?= h($it['slug']) ?>" />
+                <button class="btn btn-primary btn-sm">Importar direto p/ o Painel</button></form>
+              <a class="btn btn-outline-primary btn-sm" href="?page=pmstore_baixar&amp;slug=<?= h($it['slug']) ?>">Baixar ZIP vinculado</a>
+              <?php endif; ?>
+              <a class="btn btn-outline-secondary btn-sm" href="?page=docs&amp;doc=wiki-modulo-<?= h($it['slug']) ?>">Wiki</a>
+            </div>
+            <?php endif; ?>
+            <ul class="nav nav-tabs" role="tablist">
+              <?php foreach (['recursos' => 'Recursos', 'casos' => 'Casos de uso', 'configuracao' => 'Configurações', 'faq' => 'FAQ', 'changelog' => 'Changelog', 'avaliacoes' => 'Avaliações'] as $k => $l): ?>
+              <li class="nav-item"><button class="nav-link <?= $k === 'recursos' ? 'active' : '' ?>" data-bs-toggle="tab" data-bs-target="#pmstore-<?= $k ?>" type="button"><?= $l ?></button></li>
+              <?php endforeach; ?>
+            </ul>
+            <div class="tab-content border border-top-0 rounded-bottom p-3">
+              <div class="tab-pane fade show active" id="pmstore-recursos"><ul class="mb-0">
+                <?php foreach ($pmStoreDet['abas']['recursos'] as $r): ?><li><strong><?= h($r['titulo'] ?? '') ?></strong> <?= h($r['texto'] ?? '') ?></li><?php endforeach; ?></ul></div>
+              <div class="tab-pane fade" id="pmstore-casos">
+                <?php foreach ($pmStoreDet['abas']['casos'] as $caso): ?><p class="mb-1"><strong><?= h($caso['titulo'] ?? '') ?></strong></p>
+                <ol><?php foreach ((array)($caso['passos'] ?? []) as $passo): ?><li><?= h($passo) ?></li><?php endforeach; ?></ol><?php endforeach; ?></div>
+              <div class="tab-pane fade" id="pmstore-configuracao"><ul class="mb-0">
+                <?php foreach ($pmStoreDet['abas']['configuracao'] as $c): ?><li><strong><?= h($c['titulo']) ?></strong> <?= h($c['texto']) ?></li><?php endforeach; ?></ul></div>
+              <div class="tab-pane fade" id="pmstore-faq">
+                <?php foreach ($pmStoreDet['abas']['faq'] as $f): ?><p class="mb-2"><strong><?= h($f['pergunta']) ?></strong><br /><?= h($f['resposta']) ?></p><?php endforeach; ?></div>
+              <div class="tab-pane fade" id="pmstore-changelog">
+                <?php foreach ((array)$pmStoreDet['abas']['changelog'] as $ch): ?><p class="mb-1"><strong><?= h(is_array($ch) ? ($ch['versao'] ?? '') : '') ?></strong> <?= h(is_array($ch) ? ($ch['texto'] ?? implode(' ', (array)($ch['itens'] ?? []))) : $ch) ?></p><?php endforeach; ?></div>
+              <div class="tab-pane fade" id="pmstore-avaliacoes">
+                <?php foreach ((array)($pmStoreDet['abas']['avaliacoes']['itens'] ?? []) as $av): ?>
+                <p class="mb-2">⭐ <?= (int)$av['nota'] ?> · <strong><?= h($av['autor_nome'] ?? 'Usuário') ?></strong><br /><?= h($av['texto'] ?? '') ?></p><?php endforeach; ?>
+                <form method="post" class="row g-2"><input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                  <input type="hidden" name="action" value="pmstore_avaliar" /><input type="hidden" name="slug" value="<?= h($it['slug']) ?>" />
+                  <div class="col-auto"><select class="form-select form-select-sm" name="nota"><?php for ($n = 5; $n >= 1; $n--): ?><option><?= $n ?></option><?php endfor; ?></select></div>
+                  <div class="col"><input class="form-control form-control-sm" name="texto" placeholder="Sua avaliação" /></div>
+                  <div class="col-auto"><button class="btn btn-outline-primary btn-sm">Avaliar</button></div></form>
+              </div>
+            </div>
+          </div></div>
+        <?php else: ?>
+          <div class="row g-3">
+          <?php foreach ($pmStoreCat['itens'] as $it): ?>
+            <div class="col-12 col-md-6 col-xl-4"><div class="card border h-100"><div class="card-body d-flex flex-column">
+              <div class="d-flex justify-content-between gap-2"><strong><?= h($it['nome']) ?></strong>
+                <span class="badge <?= $it['gratis'] && empty($it['venda_por_cota']) ? 'text-bg-success' : 'text-bg-warning' ?>"><?= !empty($it['venda_por_cota']) ? h($it['cota_preco_formatado']) . ' / cota' : h($it['preco_formatado']) ?></span></div>
+              <p class="small text-secondary flex-grow-1 mb-2"><?= h($it['descricao']) ?></p>
+              <p class="small mb-2">⭐ <?= number_format((float)$it['avaliacao_media'], 1, ',', '.') ?> (<?= (int)$it['avaliacoes_total'] ?>) ·
+                ⬇ <?= (int)$it['instalacoes'] ?> · v<?= h($it['versao']) ?><?= $it['comprado'] ? ' · <span class="text-success">comprado</span>' : '' ?><?= $it['pendente_pagamento'] ? ' · <span class="text-warning">pagamento pendente</span>' : '' ?><?= !empty($it['venda_por_cota']) ? ' · <strong>' . (int)($it['cotas']['disponiveis'] ?? 0) . ' cota(s) disponível(is)</strong>' : '' ?></p>
+              <?php if (($it['produto_tipo'] ?? 'modulo') === 'modulo'): ?>
+              <a class="btn btn-outline-primary btn-sm" href="?page=pmstore&amp;slug=<?= h($it['slug']) ?>">Ver detalhes</a>
+              <?php elseif ($isAdmin): ?>
+              <form method="post" class="row g-2">
+                <input type="hidden" name="csrf_token" value="<?= h($_SESSION['csrf_token']) ?>" />
+                <input type="hidden" name="action" value="pmstore_comprar" /><input type="hidden" name="slug" value="<?= h($it['slug']) ?>" />
+                <input type="hidden" name="idempotency_key" value="<?= h(bin2hex(random_bytes(8))) ?>" />
+                <?php if ($it['produto_tipo'] === 'creditos' && count($pmSaldos) > 1): ?>
+                <div class="col-12"><select class="form-select form-select-sm" name="installation_id" required>
+                  <option value="">Créditos p/ qual empresa?</option>
+                  <?php foreach ($pmSaldos as $saldo): ?><option value="<?= (int)$saldo['installation_id'] ?>"><?= h($saldo['nome']) ?></option><?php endforeach; ?></select></div>
+                <?php elseif ($it['produto_tipo'] === 'creditos' && count($pmSaldos) === 1): ?>
+                <input type="hidden" name="installation_id" value="<?= (int)$pmSaldos[0]['installation_id'] ?>" />
+                <?php endif; ?>
+                <div class="col-12"><button class="btn btn-primary btn-sm w-100"><?= $it['gratis'] ? 'Obter grátis' : 'Comprar' ?><?= !empty($it['creditos_cents']) ? ' · recebe ' . h(formatBRL((int)$it['creditos_cents'])) . ' em créditos' : '' ?></button></div>
+              </form>
+              <?php endif; ?>
+            </div></div></div>
+          <?php endforeach; ?>
+          </div>
+          <?php if (!$pmStoreCat['itens']): ?><div class="card border"><div class="card-body small text-secondary">Nada à venda aqui ainda.<?php if ($isSuperAdmin): ?> Configure em <a href="?page=pmstore&amp;aba=admin">Administração da loja</a>.<?php endif; ?></div></div><?php endif; ?>
+        <?php endif; ?>
         <?php endif; ?>
 
       <?php elseif ($page === 'docs'): ?>
         <?php
-          $pmDocBusca = trim((string)($_GET['q'] ?? ''));
-          $pmDocSlug = trim((string)($_GET['doc'] ?? ''));
-          $pmDoc = $pmDocSlug !== '' ? painelDocsObter($db, $pmDocSlug) : null;
-          $pmDocs = $pmDoc ? null : painelDocsBuscar($db, $pmDocBusca);
-          $pmDocsMostrados = $pmDocs ? array_slice($pmDocs['itens'], 0, 60) : [];
+          // Wiki (1.8.26m): manual completo do Painel e dos módulos,
+          // com busca e navegação por assunto. Documentos técnicos
+          // (docs/*.md + README) continuam na mesma busca, abaixo.
+          $pmWikiBusca = trim((string)($_GET['q'] ?? ''));
+          $pmWikiCat = trim((string)($_GET['cat'] ?? ''));
+          $pmWikiSlug = trim((string)($_GET['doc'] ?? ''));
+          $pmWikiArtigo = $pmWikiSlug !== '' ? wikiObter($db, $pmWikiSlug) : null;
+          $pmDoc = (!$pmWikiArtigo && $pmWikiSlug !== '') ? painelDocsObter($db, $pmWikiSlug) : null;
+          $pmWikiTodos = wikiArtigos($db);
+          $pmWikiCats = wikiCategorias($pmWikiTodos);
+          if (!in_array($pmWikiCat, $pmWikiCats, true)) $pmWikiCat = '';
+          $pmWiki = (!$pmWikiArtigo && !$pmDoc) ? wikiBuscar($db, $pmWikiBusca, $pmWikiCat) : null;
+          $pmDocsTec = (!$pmWikiArtigo && !$pmDoc && $pmWikiBusca !== '')
+              ? painelDocsBuscar($db, $pmWikiBusca) : null;
+          $pmWikiUrl = static fn(array $extra = []): string => '?page=docs'
+              . ($extra ? '&amp;' . http_build_query($extra, '', '&amp;') : '');
         ?>
         <div class="mb-3">
-          <h1 class="h4 fw-bold mb-0">Documentação</h1>
-          <p class="small text-secondary mb-0">PAINEL Master v<?= h($painelVer) ?> · guias, documentos do Painel e README dos módulos.</p>
+          <h1 class="h4 fw-bold mb-0">Wiki</h1>
+          <p class="small text-secondary mb-0">Manual completo do Painel e de todos os módulos, com casos de uso. A Wiki de cada módulo também fica nas configurações dele, dentro da base.</p>
         </div>
         <form method="get" class="card border mb-3"><div class="card-body py-2">
           <input type="hidden" name="page" value="docs" />
+          <?php if ($pmWikiCat !== ''): ?><input type="hidden" name="cat" value="<?= h($pmWikiCat) ?>" /><?php endif; ?>
           <div class="row g-2">
-            <div class="col"><input class="form-control form-control-sm" name="q" value="<?= h($pmDocBusca) ?>" placeholder="Buscar na documentação (ex.: backup, 2FA, instalar módulo)" autofocus /></div>
+            <div class="col"><input class="form-control form-control-sm" name="q" value="<?= h($pmWikiBusca) ?>" placeholder="Buscar na Wiki (ex.: vale, instalar módulo, backup, Pix)" autofocus /></div>
             <div class="col-auto d-flex gap-1">
               <button class="btn btn-primary btn-sm" type="submit">Buscar</button>
-              <?php if ($pmDocBusca !== '' || $pmDoc): ?><a class="btn btn-outline-secondary btn-sm" href="?page=docs">Limpar</a><?php endif; ?>
+              <?php if ($pmWikiBusca !== '' || $pmWikiCat !== '' || $pmWikiSlug !== ''): ?><a class="btn btn-outline-secondary btn-sm" href="?page=docs">Limpar</a><?php endif; ?>
             </div>
           </div>
+          <div class="d-flex flex-wrap gap-1 mt-2">
+            <a class="btn btn-sm <?= $pmWikiCat === '' ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= $pmWikiUrl($pmWikiBusca !== '' ? ['q' => $pmWikiBusca] : []) ?>">Tudo</a>
+            <?php foreach ($pmWikiCats as $pmCat): ?>
+              <a class="btn btn-sm <?= $pmWikiCat === $pmCat ? 'btn-primary' : 'btn-outline-secondary' ?>" href="<?= $pmWikiUrl(array_filter(['cat' => $pmCat, 'q' => $pmWikiBusca])) ?>"><?= h($pmCat) ?></a>
+            <?php endforeach; ?>
+          </div>
         </div></form>
-        <?php if ($pmDoc): ?>
+        <?php if ($pmWikiArtigo): ?>
           <div class="card border"><div class="card-body">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-              <span class="badge text-bg-secondary"><?= h($pmDoc['fonte']) ?></span>
-              <a class="btn btn-outline-secondary btn-sm" href="?page=docs<?= $pmDocBusca !== '' ? '&amp;q=' . h(urlencode($pmDocBusca)) : '' ?>">Voltar p/ a lista</a>
+              <span class="d-flex gap-1">
+                <span class="badge text-bg-secondary"><?= h($pmWikiArtigo['categoria']) ?></span>
+                <span class="badge text-bg-secondary"><?= h($pmWikiArtigo['fonte']) ?></span>
+              </span>
+              <a class="btn btn-outline-secondary btn-sm" href="<?= $pmWikiUrl(array_filter(['cat' => $pmWikiCat, 'q' => $pmWikiBusca])) ?>">Voltar p/ a Wiki</a>
+            </div>
+            <h2 class="h5 fw-bold mb-1"><?= h($pmWikiArtigo['titulo']) ?></h2>
+            <?php if ($pmWikiArtigo['resumo'] !== ''): ?><p class="mb-2"><?= h($pmWikiArtigo['resumo']) ?></p><?php endif; ?>
+            <?php if ($pmWikiArtigo['onde'] !== ''): ?><p class="small text-secondary mb-3"><strong>Onde fica:</strong> <?= h($pmWikiArtigo['onde']) ?></p><?php endif; ?>
+            <?php $pmWikiImagens = array_values(array_filter((array)($pmWikiArtigo['imagens'] ?? []), static fn($n): bool => wikiImagemArquivo((string)$n) !== null)); ?>
+            <?php if ($pmWikiImagens): ?>
+              <div class="row g-3 mb-3">
+                <?php foreach ($pmWikiImagens as $pmWikiImagem): ?>
+                  <figure class="col-12 <?= count($pmWikiImagens) > 1 ? 'col-md-6 col-xl-3' : '' ?> mb-0">
+                    <img class="img-fluid rounded border" src="<?= h(wikiImagemUrl((string)$pmWikiImagem)) ?>" alt="<?= h(wikiImagens()[$pmWikiImagem] ?? $pmWikiArtigo['titulo']) ?>" loading="lazy" />
+                    <figcaption class="small text-secondary mt-1"><?= h(wikiImagemLegenda((string)$pmWikiImagem)) ?></figcaption>
+                  </figure>
+                <?php endforeach; ?>
+              </div>
+            <?php endif; ?>
+            <?php if ($pmWikiArtigo['recursos']): ?>
+              <h3 class="h6 fw-bold mt-3">Recursos</h3>
+              <ul class="ps-3 mb-2">
+                <?php foreach ($pmWikiArtigo['recursos'] as $pmRec): ?>
+                  <li class="mb-2"><strong><?= h($pmRec['titulo']) ?>.</strong> <?= h($pmRec['texto']) ?></li>
+                <?php endforeach; ?>
+              </ul>
+            <?php endif; ?>
+            <?php if ($pmWikiArtigo['casos']): ?>
+              <h3 class="h6 fw-bold mt-3">Casos de uso</h3>
+              <?php foreach ($pmWikiArtigo['casos'] as $pmCaso): ?>
+                <p class="fw-semibold mb-1"><?= h($pmCaso['titulo']) ?></p>
+                <ol class="ps-3 mb-3">
+                  <?php foreach ((array)$pmCaso['passos'] as $pmPasso): ?><li><?= h((string)$pmPasso) ?></li><?php endforeach; ?>
+                </ol>
+              <?php endforeach; ?>
+            <?php endif; ?>
+            <?php if ($pmWikiArtigo['configuracoes']): ?>
+              <h3 class="h6 fw-bold mt-3">Configurações e permissões</h3>
+              <ul class="ps-3 mb-2">
+                <?php foreach ($pmWikiArtigo['configuracoes'] as $pmCfg): ?><li><?= h((string)$pmCfg) ?></li><?php endforeach; ?>
+              </ul>
+            <?php endif; ?>
+            <?php if ($pmWikiArtigo['atencao']): ?>
+              <h3 class="h6 fw-bold mt-3">Atenção</h3>
+              <ul class="ps-3 mb-0">
+                <?php foreach ($pmWikiArtigo['atencao'] as $pmAt): ?><li><?= h((string)$pmAt) ?></li><?php endforeach; ?>
+              </ul>
+            <?php endif; ?>
+          </div></div>
+        <?php elseif ($pmDoc): ?>
+          <div class="card border"><div class="card-body">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <span class="badge text-bg-secondary"><?= h($pmDoc['fonte']) ?> · documento técnico</span>
+              <a class="btn btn-outline-secondary btn-sm" href="?page=docs<?= $pmWikiBusca !== '' ? '&amp;q=' . h(urlencode($pmWikiBusca)) : '' ?>">Voltar p/ a Wiki</a>
             </div>
             <div class="small"><?= painelDocsRenderMd((string)$pmDoc['conteudo']) ?></div>
           </div></div>
-        <?php elseif ($pmDocSlug !== ''): ?>
-          <div class="alert alert-warning small">Documento não encontrado. <a href="?page=docs">Ver a lista</a>.</div>
+        <?php elseif ($pmWikiSlug !== ''): ?>
+          <div class="alert alert-warning small">Assunto não encontrado. <a href="?page=docs">Ver a Wiki</a>.</div>
         <?php else: ?>
-          <p class="small text-secondary"><?= $pmDocs['total'] ?> documento(s)<?= $pmDocBusca !== '' ? ' com "' . h($pmDocBusca) . '"' : '' ?><?= $pmDocs['total'] > count($pmDocsMostrados) ? ' — mostrando os primeiros ' . count($pmDocsMostrados) . ', refine a busca' : '' ?>.</p>
-          <div class="card border"><div class="list-group list-group-flush">
-            <?php foreach ($pmDocsMostrados as $pmItem): ?>
-              <a class="list-group-item list-group-item-action py-2" href="?page=docs&amp;doc=<?= h(urlencode((string)$pmItem['slug'])) ?><?= $pmDocBusca !== '' ? '&amp;q=' . h(urlencode($pmDocBusca)) : '' ?>">
-                <span class="d-flex flex-wrap align-items-center gap-2">
-                  <strong class="small flex-grow-1"><?= h($pmItem['titulo']) ?></strong>
-                  <span class="badge text-bg-secondary"><?= h($pmItem['fonte']) ?></span>
-                </span>
-                <?php if (!empty($pmItem['trecho'])): ?><span class="small text-secondary d-block mt-1"><?= h($pmItem['trecho']) ?></span><?php endif; ?>
-              </a>
+          <p class="small text-secondary"><?= $pmWiki['total'] ?> assunto(s)<?= $pmWikiBusca !== '' ? ' com "' . h($pmWikiBusca) . '"' : '' ?><?= $pmWikiCat !== '' ? ' em ' . h($pmWikiCat) : '' ?>.</p>
+          <?php $pmCatAtual = ''; ?>
+          <div class="row g-2">
+            <?php foreach ($pmWiki['itens'] as $pmItem): ?>
+              <?php if ($pmWikiCat === '' && $pmWikiBusca === '' && $pmItem['categoria'] !== $pmCatAtual): $pmCatAtual = $pmItem['categoria']; ?>
+                <div class="col-12 mt-3"><h2 class="h6 fw-bold mb-0"><?= h($pmCatAtual) ?></h2></div>
+              <?php endif; ?>
+              <div class="col-12 col-md-6 col-xl-4">
+                <a class="card border h-100 text-decoration-none text-reset" href="<?= $pmWikiUrl(array_filter(['doc' => $pmItem['slug'], 'cat' => $pmWikiCat, 'q' => $pmWikiBusca])) ?>">
+                  <div class="card-body py-3">
+                    <span class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                      <strong class="small flex-grow-1"><?= h($pmItem['titulo']) ?></strong>
+                      <span class="badge text-bg-secondary"><?= h($pmItem['categoria']) ?></span>
+                    </span>
+                    <span class="small text-secondary d-block"><?= h($pmItem['resumo']) ?></span>
+                    <span class="small text-secondary d-block mt-1"><?= count($pmItem['recursos']) ?> recursos · <?= count($pmItem['casos']) ?> casos de uso</span>
+                  </div>
+                </a>
+              </div>
             <?php endforeach; ?>
-            <?php if (!$pmDocsMostrados): ?>
-              <div class="list-group-item small text-secondary py-3">Nada encontrado. Tente outra palavra.</div>
+            <?php if (!$pmWiki['itens']): ?>
+              <div class="col-12"><div class="card border"><div class="card-body small text-secondary">Nada encontrado na Wiki. Tente outra palavra.</div></div></div>
             <?php endif; ?>
-          </div></div>
+          </div>
+          <?php if ($pmDocsTec && $pmDocsTec['itens']): ?>
+            <h2 class="h6 fw-bold mt-4">Documentos técnicos</h2>
+            <div class="card border"><div class="list-group list-group-flush">
+              <?php foreach (array_slice($pmDocsTec['itens'], 0, 30) as $pmItemTec): ?>
+                <a class="list-group-item list-group-item-action py-2" href="?page=docs&amp;doc=<?= h(urlencode((string)$pmItemTec['slug'])) ?>&amp;q=<?= h(urlencode($pmWikiBusca)) ?>">
+                  <span class="d-flex flex-wrap align-items-center gap-2">
+                    <strong class="small flex-grow-1"><?= h($pmItemTec['titulo']) ?></strong>
+                    <span class="badge text-bg-secondary"><?= h($pmItemTec['fonte']) ?></span>
+                  </span>
+                  <?php if (!empty($pmItemTec['trecho'])): ?><span class="small text-secondary d-block mt-1"><?= h($pmItemTec['trecho']) ?></span><?php endif; ?>
+                </a>
+              <?php endforeach; ?>
+            </div></div>
+          <?php endif; ?>
         <?php endif; ?>
       <?php endif; ?>
     </main>
     <div class="pm-statusbar" id="pmStatusbar" role="status">
       <a href="index.php?page=modules" id="pmStatusbarLink">
-        <span id="pmStatusbarJob" class="d-none"><i class="bx bx-loader-alt bx-spin me-1"></i><span id="pmStatusbarJobTxt"></span></span>
+        <span id="pmStatusbarJob"><i class="bx bx-check-circle me-1"></i><span id="pmStatusbarJobTxt">Painel Master v<?= h($painelVer) ?> · pronto</span></span>
         <span id="pmStatusbarPending" class="<?= !empty($_SESSION['pending_base_updates']) ? '' : 'd-none' ?>"><i class="bx bx-up-arrow-circle me-1"></i><span id="pmStatusbarPendingTxt"><?= !empty($_SESSION['pending_base_updates']) ? count($_SESSION['pending_base_updates']) . ' atualização(ões) de módulo esperando confirmação nas bases — toque para ver' : '' ?></span></span>
       </a>
     </div>
@@ -7098,8 +9255,7 @@ try {
     var job=document.getElementById('pmStatusbarJob'), jobTxt=document.getElementById('pmStatusbarJobTxt');
     var pend=document.getElementById('pmStatusbarPending'), pendTxt=document.getElementById('pmStatusbarPendingTxt');
     function refresh(){
-      var on=!job.classList.contains('d-none')||!pend.classList.contains('d-none');
-      bar.classList.toggle('pm-on',on); document.body.classList.toggle('pm-statusbar-on',on);
+      bar.classList.add('pm-on'); document.body.classList.add('pm-statusbar-on');
     }
     refresh();
     <?php if ($isAdmin): ?>
@@ -7108,23 +9264,84 @@ try {
         .then(function(r){return r.json();})
         .then(function(j){
           if(j&&j.ok&&j.status&&j.status!=='none'&&j.status!=='done'){
-            job.classList.remove('d-none');
-            jobTxt.textContent='Instalando/atualizando em segundo plano: '+j.done+' de '+j.total+' — toque para ver';
-          } else { job.classList.add('d-none'); }
+            var passo={validando:'Validando',extraindo:'Extraindo',importando:'Importando',instalando:'Instalando'}[j.step]||'Importando';
+            jobTxt.textContent=passo+': '+(j.step_label||j.current||'')+' · '+j.done+' de '+j.total+' item(ns) ('+(j.percent||0)+'%)'+(j.files_total?' · '+j.files_total+' arquivo(s) no pacote':'')+(j.current_file?' · arquivo: '+j.current_file:'')+' — toque para ver';
+          } else if(j&&j.ok&&j.status==='done'){
+            jobTxt.textContent='Concluído: '+j.done+' de '+j.total+' item(ns)'+(j.summary?' · '+j.summary:'');
+          }
           if(j&&j.pending_count>0&&pend.classList.contains('d-none')){
             pend.classList.remove('d-none');
             pendTxt.textContent=j.pending_count+' atualização(ões) de módulo esperando confirmação nas bases — toque para ver';
           }
           refresh();
-          setTimeout(consultar, job.classList.contains('d-none')?30000:4000);
+          setTimeout(consultar,4000);
         })
         .catch(function(){ setTimeout(consultar,30000); });
     }
+    document.addEventListener('submit',function(e){
+      var inp=e.target.querySelector?e.target.querySelector('input[type="file"]'):null;
+      if(inp&&inp.files&&inp.files.length){
+        var nomes=[]; for(var i=0;i<Math.min(inp.files.length,3);i++) nomes.push(inp.files[i].name);
+        jobTxt.textContent='Importando: enviando '+inp.files.length+' arquivo(s) — '+nomes.join(', ')+(inp.files.length>3?' e mais '+(inp.files.length-3):'');
+      }
+    },true);
     setTimeout(consultar,1500);
     <?php endif; ?>
   })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+(function(){
+  function resultado(form, classe, linhas){
+    var box=form.querySelector('.pm-site-connect-result,.pm-pro-result');
+    if(!box) return;
+    box.innerHTML='';
+    var div=document.createElement('div');
+    div.className='alert '+classe+' small py-2 mb-0';
+    linhas.forEach(function(linha){
+      var item=document.createElement('div'); item.textContent=linha; div.appendChild(item);
+    });
+    box.appendChild(div);
+  }
+  document.querySelectorAll('.pm-site-connect-form,.pm-pro-form').forEach(function(form){
+    form.addEventListener('submit',function(e){
+      var btn=e.submitter;
+      if(btn && btn.value==='connector_download') return; // download normal
+      e.preventDefault();
+      var fd=new FormData(form);
+      if(btn && btn.name) fd.set(btn.name,btn.value);
+      fd.set('ajax','1');
+      var original=btn?btn.innerHTML:'';
+      if(btn){btn.disabled=true;btn.textContent='Conectando…';}
+      resultado(form,'alert-info',['Resolvendo aqui mesmo, sem sair desta tela…']);
+      fetch('index.php',{method:'POST',credentials:'same-origin',body:fd})
+        .then(function(r){return r.json();})
+        .then(function(j){
+          var linhas=[];
+          (j.passos||[]).forEach(function(x){linhas.push('✅ '+x);});
+          (j.avisos||[]).forEach(function(x){linhas.push('⚠️ '+x);});
+          if(j.mensagem && !linhas.length) linhas.push(j.mensagem);
+          if(j.erro) linhas.push(j.erro);
+          if(!linhas.length) linhas.push(j.ok?'Pronto.':'Não deu agora. Tente de novo.');
+          resultado(form,j.ok?'alert-success':'alert-warning',linhas);
+          if(j.ok && form.classList.contains('pm-pro-form')){
+            setTimeout(function(){location.reload();},700);
+          }
+          if(j.ok && form.classList.contains('pm-site-connect-form')){
+            var fechar=form.querySelector('[data-bs-dismiss="modal"]');
+            if(fechar) fechar.textContent='Fechar e atualizar';
+            form.addEventListener('hidden.bs.modal',function(){location.reload();},{once:true});
+            var modal=form.closest('.modal');
+            if(modal) modal.addEventListener('hidden.bs.modal',function(){location.reload();},{once:true});
+          }
+        })
+        .catch(function(){resultado(form,'alert-danger',['Não consegui falar com o Painel agora. Tente de novo aqui mesmo.']);})
+        .finally(function(){if(btn){btn.disabled=false;btn.innerHTML=original;}});
+    });
+  });
+})();
+</script>
 <?php
 // Modal pos-importacao (instalar/atualizar nas bases): so abre
 // sozinho logo apos importar/atualizar modulo (marca
@@ -7150,7 +9367,10 @@ if (!empty($_SESSION['pending_base_updates'])): ?>
         <div class="modal-body">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <input type="search" class="form-control form-control-sm flex-grow-1 pm-min-220" id="pmPendingSearch" placeholder="Buscar módulo ou base…" aria-label="Buscar na lista de importação" />
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="pmPendingAll">Marcar todas</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" id="pmPendingUpdates">Marcar atualizações</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="pmPendingInstalls">Marcar instalações</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="pmPendingEmpty">Marcar bases sem módulos</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" id="pmPendingNone">Desmarcar tudo</button>
             <span class="small text-secondary" id="pmPendingCount" aria-live="polite"></span>
           </div>
@@ -7169,7 +9389,7 @@ if (!empty($_SESSION['pending_base_updates'])): ?>
                   <?= $rowKind === 'update' ? '<i class="bx bx-refresh me-1"></i>Atualizar' : '<i class="bx bx-plus-circle me-1"></i>Instalar' ?>
                 </div>
               <?php endif; ?>
-              <label class="list-group-item d-flex gap-3 align-items-start py-2 <?= empty($row['compatible']) ? 'opacity-75' : '' ?>" data-pm-pending data-kind="<?= $rowKind ?>" data-pm-ack="<?= !empty($row['security']['requiresAck']) ? '1' : '0' ?>" data-busca="<?= h(strtolower(moduleDisplayName($row) . ' ' . (string)($row['slug'] ?? '') . ' ' . (string)$row['inst_name'])) ?>">
+              <label class="list-group-item d-flex gap-3 align-items-start py-2 <?= empty($row['compatible']) ? 'opacity-75' : '' ?>" data-pm-pending data-kind="<?= $rowKind ?>" data-empty="<?= !empty($row['base_empty']) ? '1' : '0' ?>" data-pm-ack="<?= !empty($row['security']['requiresAck']) ? '1' : '0' ?>" data-busca="<?= h(strtolower(moduleDisplayName($row) . ' ' . (string)($row['slug'] ?? '') . ' ' . (string)$row['inst_name'] . (!empty($row['base_empty']) ? ' sem módulos' : ''))) ?>">
                 <input class="form-check-input mt-1" type="checkbox" name="pending_keys[]" value="<?= (int)$i ?>" <?= empty($row['compatible']) ? 'disabled' : ($rowKind === 'update' ? 'checked' : '') ?> />
                 <span class="flex-grow-1">
                   <span class="fw-semibold"><?= h(moduleDisplayName($row)) ?></span>
@@ -7180,7 +9400,7 @@ if (!empty($_SESSION['pending_base_updates'])): ?>
                     <span class="badge text-bg-warning">Atualizar (já instalado)</span>
                     <span class="text-secondary small">v<?= h($row['installed_version']) ?> → v<?= h($row['version']) ?></span><br />
                   <?php endif; ?>
-                  <span class="small">Base: <strong><?= h($row['inst_name']) ?></strong></span><br />
+                  <span class="small">Base: <strong><?= h($row['inst_name']) ?></strong></span><?php if (!empty($row['base_empty'])): ?> <span class="badge text-bg-warning">Sem módulos</span><?php endif; ?><br />
                   <?php if (!empty($row['compatible']) && empty($row['compat_detail'])): ?>
                     <span class="badge text-bg-success">Compatível</span>
                   <?php elseif (!empty($row['compatible'])): ?>
@@ -7195,7 +9415,7 @@ if (!empty($_SESSION['pending_base_updates'])): ?>
                     // (inclusive limpo); atualização só informa se abrir
                     // brecha nova — mudança só visual não mostra nada.
                     $rowSec = is_array($row['security'] ?? null) ? $row['security'] : null;
-                    // 1.0.1: bloco vermelho por módulo só no modo
+                    // 1.7.1m: bloco vermelho por módulo só no modo
                     // 'sempre'; 'leva' resume embaixo e 'nunca' (padrão)
                     // não mostra aviso travando.
                     if ($rowSec !== null && (moduleSecurityAckMode($db) === 'sempre' || empty($rowSec['requiresAck']))) {
@@ -7303,13 +9523,26 @@ if (!empty($_SESSION['pending_base_updates'])): ?>
     document.querySelectorAll('.pm-sec-ack-item').forEach(function(ai){ ai.addEventListener('change', atualizar); });
     if (search) search.addEventListener('input', atualizar);
     list.addEventListener('change', atualizar);
-    var btnUpdates = document.getElementById('pmPendingUpdates');
-    if (btnUpdates) btnUpdates.addEventListener('click', function(){
+    function marcarPendentes(predicado){
       list.querySelectorAll('[data-pm-pending]').forEach(function(row){
         var cb = row.querySelector('input[type="checkbox"]');
-        if (cb && !cb.disabled) cb.checked = row.getAttribute('data-kind') === 'update';
+        if (cb && !cb.disabled) cb.checked = predicado(row);
       });
       atualizar();
+    }
+    var btnAll = document.getElementById('pmPendingAll');
+    if (btnAll) btnAll.addEventListener('click', function(){ marcarPendentes(function(){ return true; }); });
+    var btnUpdates = document.getElementById('pmPendingUpdates');
+    if (btnUpdates) btnUpdates.addEventListener('click', function(){
+      marcarPendentes(function(row){ return row.getAttribute('data-kind') === 'update'; });
+    });
+    var btnInstalls = document.getElementById('pmPendingInstalls');
+    if (btnInstalls) btnInstalls.addEventListener('click', function(){
+      marcarPendentes(function(row){ return row.getAttribute('data-kind') === 'install'; });
+    });
+    var btnEmpty = document.getElementById('pmPendingEmpty');
+    if (btnEmpty) btnEmpty.addEventListener('click', function(){
+      marcarPendentes(function(row){ return row.getAttribute('data-empty') === '1'; });
     });
     var btnNone = document.getElementById('pmPendingNone');
     if (btnNone) btnNone.addEventListener('click', function(){
@@ -7324,5 +9557,23 @@ if (!empty($_SESSION['pending_base_updates'])): ?>
          "Importar e aplicar módulo" nesta tela; andamento no navegador. */ ?>
 <style><?= painelTutorialCssSource() ?></style>
 <script><?= painelTutorialJsSource() ?></script>
+<script>
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest ? ev.target.closest('[data-pm-copy]') : null;
+  if (!b) return;
+  var texto = b.getAttribute('data-pm-copy') || '';
+  function feito() { var antes = b.textContent; b.textContent = 'Copiado ✓'; setTimeout(function () { b.textContent = antes; }, 1600); }
+  function reserva() {
+    var a = document.createElement('textarea');
+    a.value = texto; a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.select();
+    try { document.execCommand('copy'); feito(); } catch (e) {}
+    document.body.removeChild(a);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(feito).catch(reserva);
+  } else { reserva(); }
+});
+</script>
 </body>
 </html>

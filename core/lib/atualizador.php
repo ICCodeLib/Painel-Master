@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * PAINEL Master — domínio: atualizador (1.0.1)
+ * PAINEL Master — domínio: atualizador (1.7.3m)
  * App Windows "Painel-Atualizador.exe" conversa com o Painel por
  * index.php?api=atualizador&route=... (hospedagem pode não servir
  * /api/). Cada local (loja, caixa, escritório) tem token próprio,

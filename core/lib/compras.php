@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: compras
  * Compras (NF-e/XML, comprovantes, API) — inclui o parser nfe*.
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -392,9 +392,394 @@ function comprasParseTextoComprovante(string $texto): array {
         'total_declarado' => $totalDeclarado, 'soma_itens' => $soma, 'avisos' => $avisos];
 }
 
+
+/* =====================================================================
+ * IA de leitura da notinha do fornecedor (foto -> prévia de compra).
+ * O Painel chama o provedor server-side (a chave nunca vai ao
+ * navegador nem à base): foto(s) + prompt pedindo JSON estruturado
+ * no mesmo formato da prévia de XML; a resposta é normalizada e cai
+ * no fluxo atual de prévia/confirmação — nada importa direto.
+ * Provedor primeiro: Gemini (Google AI); a lista é extensível por
+ * comprasIaProvedores() sem mexer na tela. Campo ilegível volta
+ * vazio p/ preencher na prévia, nunca inventado. Uso registrado em
+ * ext_ia_uso (quem/quando/provedor/modelo — sem chave, sem imagem).
+ * ===================================================================== */
+
+/** Provedores de IA conhecidos: id => rótulo/modelo padrão. */
+function comprasIaProvedores(): array {
+    return ['gemini' => ['rotulo' => 'Gemini (Google AI)',
+        'modelo_padrao' => 'gemini-2.5-flash']];
+}
+
+/** Erro curto pt-BR da IA, sempre com próximo passo. */
+function comprasIaErro(string $codigo): array {
+    $manual = ' Você pode lançar a compra manual ou importar o XML enquanto isso.';
+    $mapa = [
+        'IA_DESLIGADA' => [422, 'Leitura por IA desligada. Um administrador liga em Extras → Configurações do Painel → Compras → IA (leitura da notinha).' . $manual],
+        'IA_SEM_CHAVE' => [422, 'Chave de API da IA não configurada. Um administrador cola a chave em Extras → Configurações do Painel → Compras → IA (leitura da notinha) e salva.' . $manual],
+        'IA_CHAVE_INVALIDA' => [422, 'O provedor recusou a chave/modelo da IA. Confira a chave e o modelo em Extras → Configurações do Painel → Compras → IA e use "Testar conexão".' . $manual],
+        'IA_LIMITE' => [429, 'Limite do provedor de IA atingido agora. Aguarde alguns minutos e tente de novo.' . $manual],
+        'IA_SEM_INTERNET' => [502, 'O Painel não conseguiu falar com o provedor de IA (sem internet ou demorou demais). Confira a conexão do servidor e tente de novo.' . $manual],
+        'IA_ILEGIVEL' => [422, 'Não deu p/ ler a notinha nesta foto. Tire outra foto de perto, sem reflexo e com a nota inteira — ou lance manual/importe o XML.'],
+        'IA_PROVEDOR' => [502, 'O provedor de IA respondeu com erro. Tente de novo em alguns minutos.' . $manual],
+        'IA_PROVEDOR_DESCONHECIDO' => [422, 'Provedor de IA desconhecido nas configurações. Um administrador escolhe um provedor válido em Extras → Configurações do Painel → Compras → IA.' . $manual],
+    ];
+    [$status, $msg] = $mapa[$codigo] ?? $mapa['IA_PROVEDOR'];
+    return ['ok' => false, 'status' => $status, 'code' => $codigo, 'erro' => $msg];
+}
+
+/**
+ * Valida as fotos da notinha: 1 a 4 imagens JPG/PNG/WebP de até
+ * 5 MB cada (10 MB no total), conferidas pelos bytes (não só pelo
+ * mime declarado). Entrada: [{nome,mime,conteudo_base64}].
+ * Retorna ['ok'=>true,'imagens'=>[{nome,mime,bytes,hash}]] ou erro.
+ */
+function comprasIaValidarImagens(array $entrada): array {
+    $imagens = [];
+    $total = 0;
+    foreach ($entrada as $img) {
+        if (!is_array($img)) continue;
+        $b64 = (string)($img['conteudo_base64'] ?? '');
+        if (str_contains($b64, ',')) $b64 = substr($b64, strpos($b64, ',') + 1);
+        $bytes = base64_decode($b64, true);
+        if ($bytes === false || $bytes === '') continue;
+        $imagens[] = ['nome' => mb_substr(trim((string)($img['nome'] ?? 'notinha.jpg')) ?: 'notinha.jpg', 0, 190),
+            'bytes' => $bytes];
+        $total += strlen($bytes);
+        if (count($imagens) > 4) {
+            return ['ok' => false, 'status' => 422, 'code' => 'VALIDATION',
+                'erro' => 'Máximo de 4 fotos por notinha. Envie só as páginas da nota.'];
+        }
+    }
+    if (!$imagens) {
+        return ['ok' => false, 'status' => 422, 'code' => 'VALIDATION',
+            'erro' => 'Envie a foto da notinha (JPG, PNG ou WebP).'];
+    }
+    if ($total > 10 * 1024 * 1024) {
+        return ['ok' => false, 'status' => 422, 'code' => 'VALIDATION',
+            'erro' => 'Fotos acima de 10 MB no total. Envie fotos menores (até 4 páginas).'];
+    }
+    foreach ($imagens as &$img) {
+        if (strlen($img['bytes']) > 5 * 1024 * 1024) {
+            return ['ok' => false, 'status' => 422, 'code' => 'VALIDATION',
+                'erro' => 'Foto "' . $img['nome'] . '" acima de 5 MB. Envie uma foto menor.'];
+        }
+        $info = @getimagesizefromstring($img['bytes']);
+        $mime = is_array($info) ? (string)($info['mime'] ?? '') : '';
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            return ['ok' => false, 'status' => 422, 'code' => 'VALIDATION',
+                'erro' => 'Arquivo "' . $img['nome'] . '" não é foto JPG, PNG ou WebP.'];
+        }
+        $img['mime'] = $mime;
+        $img['hash'] = hash('sha256', $img['bytes']);
+    }
+    unset($img);
+    return ['ok' => true, 'imagens' => $imagens];
+}
+
+/** Prompt + schema JSON pedidos ao provedor (nunca inventar). */
+function comprasIaPrompt(): string {
+    return 'Você lê foto(s) de notinha/recibo de fornecedor brasileiro e extrai os dados da compra. '
+        . 'Responda SOMENTE com o JSON do schema. Regras: copie apenas o que estiver legível na foto; '
+        . 'campo ilegível ou ausente = null (nunca invente nome, documento, item ou valor). '
+        . 'Valores em reais como número com ponto decimal (ex.: 159.90). Quantidade como número. '
+        . 'data_emissao e vencimento no formato AAAA-MM-DD (null se não der p/ ler). '
+        . 'fornecedor_documento só dígitos do CNPJ/CPF. Itens na ordem da nota, um por linha de produto/serviço; '
+        . 'não crie item para total, troco, desconto ou pagamento. '
+        . 'forma_pagamento como está na nota (Pix, Boleto, Dinheiro, Cartão de Crédito etc.) ou null. '
+        . 'Se a imagem não for uma notinha de compra legível, devolva itens vazio e os demais campos null.';
+}
+
+function comprasIaSchemaJson(): array {
+    $num = ['type' => 'NUMBER', 'nullable' => true];
+    $txt = ['type' => 'STRING', 'nullable' => true];
+    return ['type' => 'OBJECT', 'properties' => [
+        'fornecedor_nome' => $txt, 'fornecedor_documento' => $txt,
+        'numero' => $txt, 'serie' => $txt, 'data_emissao' => $txt,
+        'valor_total' => $num, 'valor_desconto' => $num, 'valor_frete' => $num,
+        'forma_pagamento' => $txt, 'vencimento' => $txt,
+        'parcelas' => ['type' => 'INTEGER', 'nullable' => true],
+        'itens' => ['type' => 'ARRAY', 'items' => ['type' => 'OBJECT', 'properties' => [
+            'descricao' => $txt, 'codigo' => $txt, 'ean' => $txt, 'unidade' => $txt,
+            'quantidade' => $num, 'valor_unitario' => $num, 'valor_total' => $num,
+        ]]],
+    ], 'required' => ['itens']];
+}
+
+/**
+ * Transporte HTTP padrão (cURL, TLS verificado, timeout). O teste
+ * injeta um mock com a mesma assinatura — nenhuma chamada real sem
+ * a chave do dono no servidor dele. Retorna
+ * ['status'=>int,'body'=>string,'erro_transporte'=>bool].
+ * A chave vai só no cabeçalho da chamada ao provedor; nunca é
+ * registrada em log nem devolvida.
+ */
+function comprasIaTransportePadrao(array $req): array {
+    if (!function_exists('curl_init')) {
+        return ['status' => 0, 'body' => '', 'erro_transporte' => true];
+    }
+    $ch = curl_init((string)$req['url']);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST => (string)($req['method'] ?? 'POST'),
+        CURLOPT_HTTPHEADER => (array)($req['headers'] ?? []),
+        CURLOPT_TIMEOUT => (int)($req['timeout'] ?? 45),
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ]);
+    if (isset($req['json'])) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS,
+            json_encode($req['json'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+    $body = curl_exec($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $falhou = $body === false;
+    curl_close($ch);
+    return ['status' => $status, 'body' => $falhou ? '' : (string)$body,
+        'erro_transporte' => $falhou];
+}
+
+/** Mapeia HTTP do provedor p/ erro curto (sem vazar corpo/chave). */
+function comprasIaErroHttp(array $res): ?array {
+    if (!empty($res['erro_transporte']) || (int)($res['status'] ?? 0) === 0) {
+        return comprasIaErro('IA_SEM_INTERNET');
+    }
+    $status = (int)$res['status'];
+    if ($status === 200) return null;
+    if ($status === 429) return comprasIaErro('IA_LIMITE');
+    if (in_array($status, [400, 401, 403, 404], true)) {
+        return comprasIaErro('IA_CHAVE_INVALIDA');
+    }
+    return comprasIaErro('IA_PROVEDOR');
+}
+
+/** Número da IA (número ou texto pt-BR) -> float; null = ilegível. */
+function comprasIaNumero($v): ?float {
+    if ($v === null || $v === '') return null;
+    if (is_int($v) || is_float($v)) return (float)$v;
+    if (is_string($v) && trim($v) !== '') return comprasNumeroBr($v);
+    return null;
+}
+
+/** Data da IA -> AAAA-MM-DD válida ou '' (ilegível fica vazio). */
+function comprasIaData($v): string {
+    $v = trim((string)($v ?? ''));
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $v, $m)
+            && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+        return $m[1] . '-' . $m[2] . '-' . $m[3];
+    }
+    if (preg_match('#^(\d{2})/(\d{2})/(\d{4})$#', $v, $m)
+            && checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
+        return $m[3] . '-' . $m[2] . '-' . $m[1];
+    }
+    return '';
+}
+
+/**
+ * Normaliza o JSON da IA p/ o formato da prévia de XML
+ * (nota/fornecedor/itens) + pagamento sugerido + avisos de
+ * conferência (soma dos itens × total da nota; campo vazio).
+ */
+function comprasIaNormalizar(array $dados): array {
+    $avisos = [];
+    $itens = [];
+    foreach ((array)($dados['itens'] ?? []) as $it) {
+        if (!is_array($it)) continue;
+        $descricao = mb_substr(trim((string)($it['descricao'] ?? '')), 0, 255);
+        $qtd = comprasIaNumero($it['quantidade'] ?? null);
+        $unit = comprasIaNumero($it['valor_unitario'] ?? null);
+        $totalItem = comprasIaNumero($it['valor_total'] ?? null);
+        if ($descricao === '' && $qtd === null && $unit === null && $totalItem === null) continue;
+        if ($qtd !== null && $qtd > 0 && $unit === null && $totalItem !== null) {
+            $unit = round($totalItem / $qtd, 4);
+        }
+        if ($totalItem === null && $qtd !== null && $unit !== null) {
+            $totalItem = round($qtd * $unit, 2);
+        }
+        $ean = nfeDigitos((string)($it['ean'] ?? ''));
+        $itens[] = ['codigo' => mb_substr(trim((string)($it['codigo'] ?? '')), 0, 70),
+            'ean' => $ean, 'descricao' => $descricao, 'ncm' => '',
+            'unidade' => mb_substr(trim((string)($it['unidade'] ?? '')) ?: 'UN', 0, 10),
+            // Ilegível fica 0/vazio p/ preencher na prévia (confirmar
+            // exige quantidade > 0 e descrição).
+            'quantidade' => $qtd !== null && $qtd > 0 ? $qtd : 0.0,
+            'valor_unitario' => $unit !== null && $unit > 0 ? $unit : 0.0,
+            'valor_total' => $totalItem !== null && $totalItem > 0 ? round($totalItem, 2) : 0.0];
+        if (count($itens) >= 200) break;
+    }
+    $soma = round(array_sum(array_column($itens, 'valor_total')), 2);
+    $totalNota = comprasIaNumero($dados['valor_total'] ?? null);
+    $desconto = comprasIaNumero($dados['valor_desconto'] ?? null) ?? 0.0;
+    $frete = comprasIaNumero($dados['valor_frete'] ?? null) ?? 0.0;
+    if ($totalNota !== null && $totalNota > 0 && $itens
+            && abs(round($soma - $desconto + $frete, 2) - $totalNota) > 0.05) {
+        $avisos[] = 'Confira: soma dos itens (R$ ' . number_format($soma, 2, ',', '.')
+            . ') difere do total da notinha (R$ ' . number_format($totalNota, 2, ',', '.')
+            . '). Ajuste quantidades/valores na prévia antes de confirmar.';
+    }
+    $fornNome = mb_substr(trim((string)($dados['fornecedor_nome'] ?? '')), 0, 255);
+    $fornDoc = nfeDigitos((string)($dados['fornecedor_documento'] ?? ''));
+    if ($fornNome === '') $avisos[] = 'Fornecedor não lido na foto: busque ou cadastre na prévia.';
+    $semDescricao = 0; $semQtd = 0;
+    foreach ($itens as $it) {
+        if ($it['descricao'] === '') $semDescricao++;
+        if ($it['quantidade'] <= 0) $semQtd++;
+    }
+    if ($semDescricao) $avisos[] = $semDescricao . ' item(ns) sem descrição legível: preencha na prévia.';
+    if ($semQtd) $avisos[] = $semQtd . ' item(ns) sem quantidade legível: preencha na prévia.';
+    $data = comprasIaData($dados['data_emissao'] ?? '');
+    return [
+        'nota' => ['chave' => '',
+            'numero' => mb_substr(trim((string)($dados['numero'] ?? '')), 0, 32) ?: null,
+            'serie' => mb_substr(trim((string)($dados['serie'] ?? '')), 0, 8) ?: null,
+            'modelo' => null,
+            'data_emissao' => $data !== '' ? $data . ' 00:00:00' : null,
+            'valor_total' => $totalNota !== null && $totalNota > 0 ? round($totalNota, 2) : $soma,
+            'valor_produtos' => $soma,
+            'valor_desconto' => round(max(0, $desconto), 2),
+            'valor_frete' => round(max(0, $frete), 2)],
+        'fornecedor' => ['documento' => $fornDoc, 'nome' => $fornNome,
+            'nome_fantasia' => '', 'telefone' => '', 'endereco' => []],
+        'itens' => $itens, 'soma_itens' => $soma,
+        'pagamento' => [
+            'forma_pagamento' => mb_substr(trim((string)($dados['forma_pagamento'] ?? '')), 0, 40),
+            'vencimento' => comprasIaData($dados['vencimento'] ?? ''),
+            'parcelas' => max(1, min(12, (int)($dados['parcelas'] ?? 1) ?: 1)),
+        ],
+        'avisos' => $avisos,
+    ];
+}
+
+/**
+ * Chama o provedor configurado com as fotos e devolve a prévia
+ * normalizada. $ia = ['ativa','provedor','modelo','chave'] (chave
+ * só aqui, no servidor). $transporte injetável p/ teste (mock).
+ */
+function comprasIaExtrair(array $ia, array $imagens, ?callable $transporte = null): array {
+    $provedor = trim((string)($ia['provedor'] ?? 'gemini')) ?: 'gemini';
+    if (!isset(comprasIaProvedores()[$provedor])) {
+        return comprasIaErro('IA_PROVEDOR_DESCONHECIDO');
+    }
+    if (empty($ia['ativa'])) return comprasIaErro('IA_DESLIGADA');
+    $chave = trim((string)($ia['chave'] ?? ''));
+    if ($chave === '') return comprasIaErro('IA_SEM_CHAVE');
+    $modelo = trim((string)($ia['modelo'] ?? ''))
+        ?: comprasIaProvedores()[$provedor]['modelo_padrao'];
+    if (!preg_match('/^[A-Za-z0-9._-]{1,80}$/', $modelo)) {
+        return comprasIaErro('IA_CHAVE_INVALIDA');
+    }
+    $partes = [['text' => comprasIaPrompt()]];
+    foreach ($imagens as $img) {
+        $partes[] = ['inline_data' => ['mime_type' => (string)$img['mime'],
+            'data' => base64_encode((string)$img['bytes'])]];
+    }
+    $req = ['method' => 'POST', 'timeout' => 45,
+        'url' => 'https://generativelanguage.googleapis.com/v1beta/models/'
+            . rawurlencode($modelo) . ':generateContent',
+        'headers' => ['Content-Type: application/json',
+            'x-goog-api-key: ' . $chave],
+        'json' => ['contents' => [['parts' => $partes]],
+            'generationConfig' => ['temperature' => 0,
+                'responseMimeType' => 'application/json',
+                'responseSchema' => comprasIaSchemaJson()]]];
+    $res = ($transporte ?? 'comprasIaTransportePadrao')($req);
+    $erro = comprasIaErroHttp(is_array($res) ? $res : []);
+    if ($erro) return $erro;
+    $corpo = json_decode((string)($res['body'] ?? ''), true);
+    $texto = '';
+    foreach ((array)($corpo['candidates'][0]['content']['parts'] ?? []) as $parte) {
+        if (is_array($parte) && isset($parte['text'])) $texto .= (string)$parte['text'];
+    }
+    $texto = trim(preg_replace('/^```(?:json)?|```$/m', '', trim($texto)) ?? '');
+    $dados = $texto !== '' ? json_decode($texto, true) : null;
+    if (!is_array($dados)) return comprasIaErro('IA_ILEGIVEL');
+    $previa = comprasIaNormalizar($dados);
+    if (!$previa['itens']) return comprasIaErro('IA_ILEGIVEL');
+    $previa['ok'] = true;
+    $previa['provedor'] = $provedor;
+    $previa['modelo'] = $modelo;
+    return $previa;
+}
+
+/** Testa chave+modelo sem mandar foto (GET do modelo no provedor). */
+function comprasIaTestarConexao(array $ia, ?callable $transporte = null): array {
+    $provedor = trim((string)($ia['provedor'] ?? 'gemini')) ?: 'gemini';
+    if (!isset(comprasIaProvedores()[$provedor])) {
+        return comprasIaErro('IA_PROVEDOR_DESCONHECIDO');
+    }
+    if (empty($ia['ativa'])) return comprasIaErro('IA_DESLIGADA');
+    $chave = trim((string)($ia['chave'] ?? ''));
+    if ($chave === '') return comprasIaErro('IA_SEM_CHAVE');
+    $modelo = trim((string)($ia['modelo'] ?? ''))
+        ?: comprasIaProvedores()[$provedor]['modelo_padrao'];
+    if (!preg_match('/^[A-Za-z0-9._-]{1,80}$/', $modelo)) {
+        return comprasIaErro('IA_CHAVE_INVALIDA');
+    }
+    $req = ['method' => 'GET', 'timeout' => 20,
+        'url' => 'https://generativelanguage.googleapis.com/v1beta/models/'
+            . rawurlencode($modelo),
+        'headers' => ['x-goog-api-key: ' . $chave]];
+    $res = ($transporte ?? 'comprasIaTransportePadrao')($req);
+    $erro = comprasIaErroHttp(is_array($res) ? $res : []);
+    if ($erro) return $erro;
+    return ['ok' => true, 'provedor' => $provedor, 'modelo' => $modelo,
+        'mensagem' => 'Conexão com a IA OK (' . comprasIaProvedores()[$provedor]['rotulo']
+            . ' · modelo ' . $modelo . '). A foto da notinha já pode ser lida no Compras.'];
+}
+
+/** Tabela de uso da IA no banco do Painel (sem chave, sem imagem). */
+function ensureIaUsoSchema(LocalDbAdapter $db): void {
+    if ($db->driver === 'sqlite') {
+        $db->query("CREATE TABLE IF NOT EXISTS ext_ia_uso (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            installation_id INTEGER NOT NULL, module_slug TEXT NOT NULL,
+            usuario_id INTEGER NULL, usuario_nome TEXT NULL,
+            provedor TEXT NOT NULL, modelo TEXT NOT NULL,
+            acao TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0,
+            erro_codigo TEXT NULL, imagens INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    } else {
+        $db->query("CREATE TABLE IF NOT EXISTS ext_ia_uso (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            installation_id INT NOT NULL, module_slug VARCHAR(120) NOT NULL,
+            usuario_id INT NULL, usuario_nome VARCHAR(180) NULL,
+            provedor VARCHAR(40) NOT NULL, modelo VARCHAR(80) NOT NULL,
+            acao VARCHAR(40) NOT NULL, ok TINYINT(1) NOT NULL DEFAULT 0,
+            erro_codigo VARCHAR(40) NULL, imagens INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_ia_uso (installation_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+}
+
+/** Registra um uso da IA (quem/quando/provedor/modelo; nunca a chave/foto). */
+function comprasIaRegistrarUso(LocalDbAdapter $db, int $installationId,
+        int $usuarioId, string $usuarioNome, string $provedor, string $modelo,
+        string $acao, bool $ok, string $erroCodigo, int $imagens): void {
+    try {
+        ensureIaUsoSchema($db);
+        $st = $db->prepare('INSERT INTO ext_ia_uso
+            (installation_id, module_slug, usuario_id, usuario_nome, provedor,
+             modelo, acao, ok, erro_codigo, imagens)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $slug = 'mapos-compras';
+        $uid = $usuarioId ?: null;
+        $okInt = $ok ? 1 : 0;
+        $erro = $erroCodigo !== '' ? $erroCodigo : null;
+        $st->bind_param('isissssisi', $installationId, $slug, $uid, $usuarioNome,
+            $provedor, $modelo, $acao, $okInt, $erro, $imagens);
+        $st->execute();
+        $st->close();
+    } catch (Throwable $e) {
+        // Registro de uso é acessório: nunca derruba a leitura.
+    }
+}
+
 /* =====================================================================
  * Compras via Painel (backend das rotas compras/*) — módulo Compras
- * v1.0.0 (Core 1.0.1). Separa dos Pedidos todo o processo de compra:
+ * v1.0.0 (Core 1.6.7m). Separa dos Pedidos todo o processo de compra:
  * importação de NF-e/XML, compra manual, de/para de fornecedor e de
  * CADA item, entrada no estoque, conta a pagar (parcelas/vencimento),
  * troca/devolução ao fornecedor (baixa de estoque + crédito/conta a
@@ -566,14 +951,32 @@ function comprasConfig(LocalDbAdapter $db, array $inst, array $ctx): array {
         'exigir_fornecedor' => false, 'limite_lista' => 20,
         'gerar_conta_pagar' => true, 'parcelas_padrao' => 1,
         'vencimento_dias' => 30, 'forma_pagamento_padrao' => 'Boleto',
-        'relatorios_ativos' => true];
+        'relatorios_ativos' => true,
+        // IA da notinha: a chave NUNCA entra aqui (só se está
+        // configurada); o claro só em comprasIaConfig, no servidor.
+        'ia_ativa' => false, 'ia_provedor' => 'gemini',
+        'ia_modelo' => 'gemini-2.5-flash', 'ia_chave_configurada' => false];
     try {
         $slug = (string)($ctx['module_slug'] ?? '') ?: 'mapos-compras';
         $row = function_exists('moduleConfigModuleRow') ? moduleConfigModuleRow($db, $slug) : null;
         if ($row) {
             [, $values] = moduleConfigEffective($db, $inst, $row);
             foreach ($padrao as $k => $v) {
+                if ($k === 'ia_chave_configurada') continue;
                 if (array_key_exists($k, (array)$values)) $padrao[$k] = $values[$k];
+            }
+            $padrao['ia_chave_configurada'] =
+                (($values['ia_chave_api'] ?? '') !== '');
+            // Chave única de IA (Integrações Externas → Google
+            // Gemini): configurada lá também conta aqui.
+            if (!$padrao['ia_chave_configurada']
+                    && function_exists('moduleConfigStoredValues')) {
+                $integ = moduleConfigStoredValues($db,
+                    (int)($inst['id'] ?? $ctx['installation_id'] ?? 0),
+                    'mapos-integracoes-externas');
+                $padrao['ia_chave_configurada'] =
+                    is_string($integ['gemini_api_key'] ?? null)
+                    && $integ['gemini_api_key'] !== '';
             }
         }
     } catch (Throwable $e) { /* central ilegível: valem os padrões */ }
@@ -585,7 +988,42 @@ function comprasConfig(LocalDbAdapter $db, array $inst, array $ctx): array {
     $padrao['limite_lista'] = max(5, min(100, (int)$padrao['limite_lista']));
     $padrao['parcelas_padrao'] = max(1, min(12, (int)$padrao['parcelas_padrao']));
     $padrao['vencimento_dias'] = max(0, min(365, (int)$padrao['vencimento_dias']));
+    $padrao['ia_ativa'] = !empty($padrao['ia_ativa']);
+    $padrao['ia_provedor'] = trim((string)$padrao['ia_provedor']) ?: 'gemini';
+    $padrao['ia_modelo'] = trim((string)$padrao['ia_modelo']) ?: 'gemini-2.5-flash';
+    $padrao['ia_chave_configurada'] = !empty($padrao['ia_chave_configurada']);
     return $padrao;
+}
+
+/**
+ * Config da IA com a chave decifrada — SÓ p/ chamar o provedor no
+ * servidor do Painel. Nunca devolver este array p/ tela/API.
+ */
+function comprasIaConfig(LocalDbAdapter $db, array $cfg, array $inst,
+        array $ctx, array $config): array {
+    $chave = function_exists('moduleConfigSecretValue')
+        ? moduleConfigSecretValue($db, $cfg, (int)($inst['id'] ?? $ctx['installation_id'] ?? 0),
+            'mapos-compras', 'ia_chave_api')
+        : '';
+    $ativa = !empty($config['ia_ativa']);
+    $modelo = (string)($config['ia_modelo'] ?? 'gemini-2.5-flash');
+    // Chave única de IA: sem chave própria, usa a do módulo
+    // Integrações Externas (Google Gemini) pelo Painel — sem duplicar.
+    if ($chave === '' && function_exists('integracoesGeminiConfig')) {
+        $gemini = integracoesGeminiConfig($db, $cfg,
+            (int)($inst['id'] ?? $ctx['installation_id'] ?? 0));
+        if (($gemini['chave'] ?? '') !== '') {
+            $chave = (string)$gemini['chave'];
+            $ativa = $ativa || !empty($gemini['ligado']);
+            if (trim((string)($gemini['modelo'] ?? '')) !== '') {
+                $modelo = (string)$gemini['modelo'];
+            }
+        }
+    }
+    return ['ativa' => $ativa,
+        'provedor' => (string)($config['ia_provedor'] ?? 'gemini'),
+        'modelo' => $modelo,
+        'chave' => $chave];
 }
 
 function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $route, string $method, array $body, array $query): ?array {
@@ -607,6 +1045,7 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
         'compras/devolucoes/cancelar' => ['POST'],
         'compras/relatorios' => ['GET'], 'compras/config' => ['GET'],
         'compras/texto_previa' => ['POST'],
+        'compras/foto_ia_previa' => ['POST'], 'compras/ia_testar' => ['POST'],
         // Essenciais 2026-12-12.
         'compras/rascunho_salvar' => ['POST'], 'compras/rascunhos' => ['GET'],
         'compras/rascunho' => ['GET'], 'compras/rascunho_descartar' => ['POST'],
@@ -688,10 +1127,15 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
                ON DUPLICATE KEY UPDATE destino_id = VALUES(destino_id)",
             [$tipo, mb_substr($chave, 0, 190), $destinoId]);
     };
-    $chaveProdutoVinculo = function (?int $fornecedorId, string $ean, string $codigo): string {
+    $chaveProdutoVinculo = function (?int $fornecedorId, string $ean, string $codigo,
+            string $descricao = ''): string {
         $ean = trim($ean); $codigo = trim($codigo);
         if ($ean !== '') return 'ean:' . $ean;
         if ($codigo !== '') return 'cod:' . (int)$fornecedorId . ':' . $codigo;
+        // Notinha foto/IA costuma vir sem código: lembra pela
+        // descrição normalizada do mesmo fornecedor.
+        $desc = mb_strtolower(preg_replace('/\s+/', ' ', trim($descricao)) ?? '');
+        if ($desc !== '') return 'desc:' . (int)$fornecedorId . ':' . hash('sha256', $desc);
         return '';
     };
     $resumoCompra = function (array $r): array {
@@ -1078,6 +1522,80 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
         return ['equipamentos' => $gerados, 'avisos' => $avisos];
     };
 
+    // Monta a prévia editável (XML e foto/IA usam o mesmo formato):
+    // fornecedor existente/vinculado lembrado, produto sugerido por
+    // vínculo lembrado ou casamento, crédito do fornecedor, avisos.
+    $montarPrevia = function (array $nota, array $fornecedor, array $itensNota,
+            array $avisos, ?array $jaImportada, string $layout)
+            use ($db, $cfg, $ctxFull, $one, $p, $vinculoGet, $chaveProdutoVinculo, $resumoCompra): array {
+        $docForn = (string)($fornecedor['documento'] ?? '');
+        $existente = null;
+        $vinculadoId = $docForn !== '' ? $vinculoGet('fornecedor', 'doc:' . $docForn) : null;
+        if ($vinculadoId) {
+            $r = maposApiRequest($db, $cfg, $ctxFull, 'GET', 'clientes/' . $vinculadoId);
+            if ($r['ok']) $existente = ['id' => $vinculadoId,
+                'nome' => (string)($r['data']['data']['nome'] ?? ''), 'documento' => $docForn,
+                'fornecedor' => !empty($r['data']['data']['fornecedor']), 'via' => 'vinculo'];
+        }
+        if (!$existente) $existente = nfeBuscarFornecedor($db, $cfg, $ctxFull, $docForn);
+        // Sem documento, tenta casar pelo nome lido (foto/IA): só
+        // sugere se houver um cadastro com o mesmo nome exato.
+        if (!$existente && $docForn === '' && trim((string)($fornecedor['nome'] ?? '')) !== '') {
+            $r = maposApiRequest($db, $cfg, $ctxFull, 'GET',
+                'clientes?por_pagina=20&busca=' . urlencode(mb_substr(trim((string)$fornecedor['nome']), 0, 80)));
+            $lista = $r['data']['data'] ?? null;
+            if ($r['ok'] && is_array($lista)) {
+                $nomeNorm = mb_strtolower(trim((string)$fornecedor['nome']));
+                foreach ($lista as $c) {
+                    if (is_array($c) && mb_strtolower(trim((string)($c['nome'] ?? ''))) === $nomeNorm) {
+                        $existente = ['id' => (int)$c['id'], 'nome' => (string)$c['nome'],
+                            'documento' => (string)($c['documento'] ?? ''),
+                            'fornecedor' => !empty($c['fornecedor']), 'via' => 'nome'];
+                        break;
+                    }
+                }
+            }
+        }
+        $itens = [];
+        foreach ($itensNota as $i => $it) {
+            $sugerido = null;
+            $chaveVinc = $chaveProdutoVinculo($existente['id'] ?? null,
+                (string)($it['ean'] ?? ''), (string)($it['codigo'] ?? ''),
+                (string)($it['descricao'] ?? ''));
+            $prodVinc = $chaveVinc !== '' ? $vinculoGet('produto', $chaveVinc) : null;
+            if ($prodVinc) {
+                $r = maposApiRequest($db, $cfg, $ctxFull, 'GET', 'produtos/' . $prodVinc);
+                if ($r['ok']) $sugerido = ['id' => $prodVinc,
+                    'descricao' => (string)($r['data']['data']['descricao'] ?? ''), 'via' => 'vinculo'];
+            }
+            if (!$sugerido && trim((string)($it['descricao'] ?? '')) !== '') {
+                $match = nfeCasarProduto($db, $cfg, $ctxFull, $it);
+                if ($match) $sugerido = ['id' => $match['id'], 'descricao' => $match['descricao'], 'via' => $match['via']];
+            }
+            $it['indice'] = $i;
+            $it['produto_sugerido'] = $sugerido;
+            $it['acao_sugerida'] = $sugerido ? 'vincular' : 'cadastrar';
+            if ((float)($it['quantidade'] ?? 0) > 0
+                    && abs((float)$it['quantidade'] - round((float)$it['quantidade'])) > 0.0001) {
+                $avisos[] = 'Item "' . $it['descricao'] . '" tem quantidade fracionada ('
+                    . $it['quantidade'] . '): o estoque da base é inteiro e a entrada será arredondada.';
+            }
+            $itens[] = $it;
+        }
+        if (!$existente) $avisos[] = 'Fornecedor ainda não cadastrado: escolha cadastrar na hora ou vincular a um cadastro existente.';
+        $credito = 0.0;
+        if (!empty($existente['id'])) {
+            $row = $one("SELECT COALESCE(SUM(saldo),0) s FROM `{$p}compras_creditos`
+                         WHERE fornecedor_id = ? AND status IN ('disponivel','parcial')", [(int)$existente['id']]);
+            $credito = round((float)($row['s'] ?? 0), 2);
+        }
+        return ['somente_chave' => false, 'layout' => $layout, 'nota' => $nota,
+            'fornecedor' => $fornecedor, 'fornecedor_existente' => $existente,
+            'itens' => $itens, 'valor_total' => $nota['valor_total'] ?? 0,
+            'ja_importada' => $jaImportada ? $resumoCompra($jaImportada) : null,
+            'credito_disponivel' => $credito, 'avisos' => $avisos];
+    };
+
     try {
     ensureComprasSchema($conn, $p);
     switch ($route) {
@@ -1202,52 +1720,8 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
             FROM `{$p}compras` WHERE chave_nfe = ? LIMIT 1", [$chave]) : null;
         if ($ja) $avisos[] = 'Esta NF-e já foi importada como compra ' . $ja['codigo']
             . ': confirmar de novo não duplica estoque nem conta a pagar.';
-        $docForn = (string)$nfe['fornecedor']['documento'];
-        $existente = null;
-        $vinculadoId = $docForn !== '' ? $vinculoGet('fornecedor', 'doc:' . $docForn) : null;
-        if ($vinculadoId) {
-            $r = maposApiRequest($db, $cfg, $ctxFull, 'GET', 'clientes/' . $vinculadoId);
-            if ($r['ok']) $existente = ['id' => $vinculadoId,
-                'nome' => (string)($r['data']['data']['nome'] ?? ''), 'documento' => $docForn,
-                'fornecedor' => !empty($r['data']['data']['fornecedor']), 'via' => 'vinculo'];
-        }
-        if (!$existente) $existente = nfeBuscarFornecedor($db, $cfg, $ctxFull, $docForn);
-        $itens = [];
-        foreach ($nfe['itens'] as $i => $it) {
-            $sugerido = null;
-            $chaveVinc = $chaveProdutoVinculo($existente['id'] ?? null, (string)$it['ean'], (string)$it['codigo']);
-            $prodVinc = $chaveVinc !== '' ? $vinculoGet('produto', $chaveVinc) : null;
-            if ($prodVinc) {
-                $r = maposApiRequest($db, $cfg, $ctxFull, 'GET', 'produtos/' . $prodVinc);
-                if ($r['ok']) $sugerido = ['id' => $prodVinc,
-                    'descricao' => (string)($r['data']['data']['descricao'] ?? ''), 'via' => 'vinculo'];
-            }
-            if (!$sugerido) {
-                $match = nfeCasarProduto($db, $cfg, $ctxFull, $it);
-                if ($match) $sugerido = ['id' => $match['id'], 'descricao' => $match['descricao'], 'via' => $match['via']];
-            }
-            $it['indice'] = $i;
-            $it['produto_sugerido'] = $sugerido;
-            $it['acao_sugerida'] = $sugerido ? 'vincular' : 'cadastrar';
-            if (abs((float)$it['quantidade'] - round((float)$it['quantidade'])) > 0.0001) {
-                $avisos[] = 'Item "' . $it['descricao'] . '" tem quantidade fracionada ('
-                    . $it['quantidade'] . '): o estoque da base é inteiro e a entrada será arredondada.';
-            }
-            $itens[] = $it;
-        }
-        if (!$existente) $avisos[] = 'Fornecedor ainda não cadastrado: escolha cadastrar na hora ou vincular a um cadastro existente.';
-        // Crédito disponível do fornecedor (devolução anterior).
-        $credito = 0.0;
-        if (!empty($existente['id'])) {
-            $row = $one("SELECT COALESCE(SUM(saldo),0) s FROM `{$p}compras_creditos`
-                         WHERE fornecedor_id = ? AND status IN ('disponivel','parcial')", [(int)$existente['id']]);
-            $credito = round((float)($row['s'] ?? 0), 2);
-        }
-        return [200, ['somente_chave' => false, 'layout' => $nfe['layout'] ?? 'nfe', 'nota' => $nfe['nota'], 'fornecedor' => $nfe['fornecedor'],
-            'fornecedor_existente' => $existente, 'itens' => $itens,
-            'valor_total' => $nfe['nota']['valor_total'],
-            'ja_importada' => $ja ? $resumoCompra($ja) : null,
-            'credito_disponivel' => $credito, 'avisos' => $avisos]];
+        return [200, $montarPrevia($nfe['nota'], $nfe['fornecedor'], $nfe['itens'],
+            $avisos, $ja, (string)($nfe['layout'] ?? 'nfe'))];
     }
     case 'compras/confirmar':
     case 'compras/manual': {
@@ -1258,8 +1732,12 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
         // compra+itens, dá entrada no estoque, abate crédito do
         // fornecedor se pedido e gera a conta a pagar. Idempotente
         // pela chave da NF-e ou pelo uuid da compra manual.
-        $origem = $route === 'compras/manual' ? 'manual'
-            : (in_array(($body['origem'] ?? ''), ['nfe', 'manual'], true) ? (string)$body['origem'] : 'nfe');
+        // foto_ia confirma pelo mesmo caminho da manual (itens já
+        // conferidos/editados na prévia), com origem própria e a
+        // foto guardada como anexo (rascunho_uuid da prévia).
+        $origem = in_array(($body['origem'] ?? ''), ['nfe', 'manual', 'foto_ia'], true)
+            ? (string)$body['origem']
+            : ($route === 'compras/manual' ? 'manual' : 'nfe');
         $uuid = mb_substr(trim((string)($body['uuid'] ?? '')), 0, 64);
         $nota = ['chave' => '', 'numero' => null, 'serie' => null, 'modelo' => null,
             'data_emissao' => null, 'valor_total' => 0.0, 'valor_produtos' => 0.0,
@@ -1284,7 +1762,7 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
                 }
             }
         } else {
-            if ($uuid === '') return $err('Compra manual exige uuid (idempotência): gere um na tela e repita o mesmo em caso de falha.');
+            if ($uuid === '') return $err('Compra manual/foto exige uuid (idempotência): gere um na tela e repita o mesmo em caso de falha.');
             $ja = $one("SELECT id FROM `{$p}compras` WHERE uuid = ? LIMIT 1", [$uuid]);
             if ($ja) {
                 return [200, ['compra' => $detalheCompra((int)$ja['id']), 'ja_importada' => true,
@@ -1297,6 +1775,10 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
             $nota['data_emissao'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dataCompra) ? $dataCompra . ' 00:00:00' : date('Y-m-d H:i:s');
             $nota['valor_desconto'] = max(0, (float)($body['valor_desconto'] ?? 0));
             $nota['valor_frete'] = max(0, (float)($body['valor_frete'] ?? 0));
+            $nota['serie'] = trim((string)($body['serie'] ?? '')) ?: null;
+            // Total declarado da notinha (foto/IA): vale p/ conta a
+            // pagar; divergência da soma vira aviso, nunca silêncio.
+            $nota['valor_total'] = max(0, (float)($body['valor_total_nota'] ?? 0));
             foreach ((array)($body['itens'] ?? []) as $it) {
                 if (!is_array($it)) continue;
                 $itensNota[] = ['codigo' => trim((string)($it['codigo'] ?? '')),
@@ -1307,7 +1789,7 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
                     'valor_unitario' => (float)($it['valor_unitario'] ?? 0),
                     'valor_total' => round((float)($it['quantidade'] ?? 0) * (float)($it['valor_unitario'] ?? 0), 2)];
             }
-            if (!$itensNota) return $err('Compra manual exige ao menos um item.');
+            if (!$itensNota) return $err('Compra exige ao menos um item.');
         }
         $forn = $resolverFornecedor($body, $fornNota);
         if (!$forn['ok']) {
@@ -1330,6 +1812,9 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
             if ($acao === 'ignorar') { $avisos[] = 'Item ignorado (não entra na compra nem no estoque): ' . $it['descricao']; continue; }
             $qtd = isset($d['quantidade']) && (float)$d['quantidade'] > 0 ? (float)$d['quantidade'] : (float)$it['quantidade'];
             $unit = isset($d['valor_unitario']) ? (float)$d['valor_unitario'] : (float)$it['valor_unitario'];
+            if (trim((string)$it['descricao']) === '') {
+                return $err('Item sem descrição: preencha a descrição na prévia ou ignore o item.');
+            }
             if ($qtd <= 0) return $err('Quantidade inválida no item "' . $it['descricao'] . '".');
             $produtoId = null; $criado = false;
             if ($acao === 'cadastrar' || ($acao === '' && empty($d['produto_id']))) {
@@ -1349,7 +1834,7 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
             } else {
                 return $err('Ação inválida no item "' . $it['descricao'] . '": use vincular, cadastrar ou ignorar.');
             }
-            $chaveVinc = $chaveProdutoVinculo($forn['id'], (string)$it['ean'], (string)$it['codigo']);
+            $chaveVinc = $chaveProdutoVinculo($forn['id'], (string)$it['ean'], (string)$it['codigo'], (string)$it['descricao']);
             if ($chaveVinc !== '' && $produtoId) $vinculoSet('produto', $chaveVinc, $produtoId);
             // Conferência recebido × nota: estoque entra pelo recebido.
             $qtdRecebida = isset($d['quantidade_recebida']) && is_numeric($d['quantidade_recebida'])
@@ -1394,9 +1879,17 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
                 'valor_unitario' => $unit, 'valor_total' => $totalItem, 'produto_criado' => $criado];
         }
         if (!$itensFinais) return $err('Nenhum item válido: vincule ou cadastre ao menos um item da compra.');
-        $valorTotal = $origem === 'nfe' && (float)$nota['valor_total'] > 0
+        $valorTotal = in_array($origem, ['nfe', 'foto_ia'], true) && (float)$nota['valor_total'] > 0
             ? round((float)$nota['valor_total'], 2)
             : round($valorProdutos - (float)$nota['valor_desconto'] + (float)$nota['valor_frete'], 2);
+        if ($origem === 'foto_ia' && (float)$nota['valor_total'] > 0
+                && abs(round($valorProdutos - (float)$nota['valor_desconto']
+                    + (float)$nota['valor_frete'], 2) - $valorTotal) > 0.05) {
+            $avisos[] = 'Total da notinha (R$ ' . number_format($valorTotal, 2, ',', '.')
+                . ') difere da soma dos itens conferidos (R$ '
+                . number_format($valorProdutos, 2, ',', '.')
+                . '): conta a pagar pelo total da notinha.';
+        }
         $dataEmissao = null;
         if (!empty($nota['data_emissao'])) {
             $ts = strtotime((string)$nota['data_emissao']);
@@ -1450,7 +1943,7 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
                      !empty($it['seriais']) ? json_encode($it['seriais'], JSON_UNESCAPED_UNICODE) : null]);
             }
             $historico('compra', $compraId, 'confirmada',
-                ($origem === 'nfe' ? 'NF-e nº ' . ($nota['numero'] ?? '') . ' importada' : 'Compra manual')
+                ($origem === 'nfe' ? 'NF-e nº ' . ($nota['numero'] ?? '') . ' importada' : ($origem === 'foto_ia' ? 'Foto da notinha lida por IA e conferida na prévia' : 'Compra manual'))
                 . ' · total R$ ' . number_format($valorTotal, 2, ',', '.') . '.');
             // Crédito do fornecedor (devolução anterior): abatimento FIFO.
             $abatido = 0.0;
@@ -1789,6 +2282,88 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
             'total_declarado' => $res['total_declarado'], 'soma_itens' => $res['soma_itens'],
             'avisos' => $res['avisos']]];
     }
+    case 'compras/foto_ia_previa': {
+        // Foto da notinha -> IA (server-side, chave nunca vai ao
+        // navegador) -> mesma prévia editável do XML. Nada grava
+        // compra aqui; a(s) foto(s) ficam como anexo do rascunho e
+        // vão junto ao confirmar. Só quem pode lançar compra.
+        if (!$podeLancar) return $negado('pmComprasLancar');
+        $validas = comprasIaValidarImagens((array)($body['imagens'] ?? []));
+        if (!$validas['ok']) {
+            return [$validas['status'], ['code' => $validas['code'],
+                'message' => $validas['erro']]];
+        }
+        $ia = comprasIaConfig($db, $cfg, $inst, $ctx, $config);
+        // Transporte injetável só em teste interno do Core (mock):
+        // nunca vem do corpo da requisição.
+        $transporte = $GLOBALS['pm_compras_ia_transporte'] ?? null;
+        $res = comprasIaExtrair($ia, $validas['imagens'],
+            is_callable($transporte) ? $transporte : null);
+        comprasIaRegistrarUso($db, $instId, $usuarioId, $usuarioNome,
+            (string)($res['provedor'] ?? $ia['provedor']),
+            (string)($res['modelo'] ?? $ia['modelo']), 'foto_previa',
+            !empty($res['ok']), (string)($res['code'] ?? ''),
+            count($validas['imagens']));
+        if (empty($res['ok'])) {
+            return [(int)$res['status'], ['code' => $res['code'],
+                'message' => $res['erro']]];
+        }
+        $rascunhoUuid = mb_substr(trim((string)($body['rascunho_uuid'] ?? '')), 0, 64);
+        if ($rascunhoUuid === '') {
+            $rascunhoUuid = bin2hex(random_bytes(16));
+        }
+        foreach ($validas['imagens'] as $img) {
+            $salvarAnexo(null, $rascunhoUuid, 'foto', $img['nome'],
+                $img['mime'], $img['bytes']);
+        }
+        // Mesma foto já confirmada antes? Avisa (não bloqueia:
+        // conferir é do usuário; confirmar repetido pelo uuid da
+        // prévia continua idempotente).
+        $ja = null;
+        foreach ($validas['imagens'] as $img) {
+            $row = $one("SELECT c.id, c.codigo, c.numero, c.fornecedor_nome,
+                    c.data_compra, c.data_emissao, c.valor_total, c.status,
+                    c.origem, c.created_at
+                 FROM `{$p}compras_anexos` a
+                 JOIN `{$p}compras` c ON c.id = a.compra_id
+                 WHERE a.hash = ? AND a.compra_id IS NOT NULL LIMIT 1",
+                [$img['hash']]);
+            if ($row) { $ja = $row; break; }
+        }
+        $avisos = $res['avisos'];
+        if ($ja) $avisos[] = 'Esta foto já foi importada como compra ' . $ja['codigo']
+            . ': confira antes de confirmar de novo p/ não duplicar.';
+        $avisos[] = 'Leitura por IA: confira fornecedor, itens e valores na prévia — campo ilegível vem vazio p/ preencher.';
+        $previa = $montarPrevia($res['nota'], $res['fornecedor'], $res['itens'],
+            $avisos, $ja, 'foto_ia');
+        $previa['pagamento'] = $res['pagamento'];
+        $previa['soma_itens'] = $res['soma_itens'];
+        $previa['rascunho_uuid'] = $rascunhoUuid;
+        $previa['ia'] = ['provedor' => $res['provedor'], 'modelo' => $res['modelo']];
+        return [200, $previa];
+    }
+    case 'compras/ia_testar': {
+        // Só administrador (central de configurações): testa
+        // chave+modelo sem mandar foto nenhuma.
+        $isAdminBase = ($body['usuario_admin'] ?? null) === true
+            || ($body['usuario_admin'] ?? null) === 1
+            || ($body['usuario_admin'] ?? null) === '1';
+        if (!$podeAdmin && !$isAdminBase) return $negado('pmComprasAdmin');
+        $ia = comprasIaConfig($db, $cfg, $inst, $ctx, $config);
+        $transporte = $GLOBALS['pm_compras_ia_transporte'] ?? null;
+        $res = comprasIaTestarConexao($ia,
+            is_callable($transporte) ? $transporte : null);
+        comprasIaRegistrarUso($db, $instId, $usuarioId, $usuarioNome,
+            (string)($res['provedor'] ?? $ia['provedor']),
+            (string)($res['modelo'] ?? $ia['modelo']), 'testar_conexao',
+            !empty($res['ok']), (string)($res['code'] ?? ''), 0);
+        if (empty($res['ok'])) {
+            return [(int)$res['status'], ['code' => $res['code'],
+                'message' => $res['erro']]];
+        }
+        return [200, ['mensagem' => $res['mensagem'],
+            'provedor' => $res['provedor'], 'modelo' => $res['modelo']]];
+    }
     case 'compras/rascunho_salvar': {
         if (!$podeLancar) return $negado('pmComprasLancar');
         $uuid = mb_substr(trim((string)($body['uuid'] ?? '')), 0, 64);
@@ -1796,7 +2371,7 @@ function moduleApiCompras(LocalDbAdapter $db, array $cfg, array $ctx, string $ro
         $payload = is_array($body['payload'] ?? null) ? $body['payload'] : [];
         $payloadJson = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (strlen((string)$payloadJson) > 8 * 1024 * 1024) return $err('Rascunho grande demais (máx. 8 MB com o XML).');
-        $tipo = in_array(($body['tipo'] ?? ''), ['nfe', 'texto', 'manual'], true) ? (string)$body['tipo'] : 'nfe';
+        $tipo = in_array(($body['tipo'] ?? ''), ['nfe', 'texto', 'manual', 'foto_ia'], true) ? (string)$body['tipo'] : 'nfe';
         $titulo = mb_substr(trim((string)($body['titulo'] ?? '')), 0, 190);
         $existente = $one("SELECT id, status FROM `{$p}compras_rascunhos` WHERE uuid = ? LIMIT 1", [$uuid]);
         if ($existente && (string)$existente['status'] === 'confirmado') {
