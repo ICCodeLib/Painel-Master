@@ -20,7 +20,7 @@ importação reconhecer, com guarda de versão), mais:
   "name": "Minha Expansão",
   "version": "1.0.0",
   "target": "painel",
-  "minPanelVersion": "1.0.1",
+  "minPanelVersion": "1.5.5",
   "minPhpVersion": "8.5.0",
   "requiredCapabilities": ["painel_expansions", "connection_api"],
   "painelScreens": [

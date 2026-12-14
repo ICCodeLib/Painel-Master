@@ -2,7 +2,7 @@
 
 Regra do Edgar (2026-12-11): todo módulo com envolvimento financeiro
 segue este padrão. Referência implementada: **Compras v1.0.0**
-(Core 1.0.1, `docs/COMPRAS-BACKEND.md`).
+(Core 1.6.7m, `docs/COMPRAS-BACKEND.md`).
 
 ## Princípios
 
@@ -78,7 +78,7 @@ segue este padrão. Referência implementada: **Compras v1.0.0**
   idempotência, config na central e relatório declarado — sem
   exceção silenciosa.
 
-## Conferência dos módulos existentes (2026-12-11, geração 1.0.1)
+## Conferência dos módulos existentes (2026-12-11, geração 1.6.7m)
 
 Auditoria de PDV, Crediário, Equipamentos, Importar/Exportar e
 Relatórios contra este padrão (Compras/Pedidos fora do escopo, já
@@ -102,7 +102,7 @@ venda faturada a prazo → uso de crediário → recebimento parcial de
 `financeiro-contas` lista a receita paga e os totais em aberto.
 Sem confirmação ainda no servidor do Edgar.
 
-## Descrição humana — auditoria e padronização (2026-12-12, geração 1.0.1)
+## Descrição humana — auditoria e padronização (2026-12-12, geração 1.6.25m)
 
 Origens auditadas (grep `POST lancamentos`, `vendas|os/{id}/faturar`,
 `descricao` em todo o Core e nos módulos — módulo é tela, quem gera é

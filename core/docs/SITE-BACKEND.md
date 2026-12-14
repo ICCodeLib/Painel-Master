@@ -1,4 +1,4 @@
-# Site — backend no Core (1.0.1)
+# Site — backend no Core (1.7.2m)
 
 Módulo **Site** (`mapos-site`, rota admin `site`, permissão
 `pmSite`): o Painel guarda a configuração do site público de cada
@@ -148,10 +148,28 @@ origem de visita.
     sem `campanhas_ids`), campanhas, url_publica}`; cache curto
     (`max-age=60`). Não publicado = 404 `SITE_NAO_PUBLICADO`.
   - `POST route=orcamento` `{slug|chave, nome, telefone, email?,
-    servico, mensagem, website}` → 201 `{ok, mensagem}`.
+    servico, mensagem, website, anexo?}` → 201
+    `{ok, protocolo, duplicado, anexos, mensagem}`. Anexo opcional
+    (até 3, imagem JPG/PNG/GIF/WEBP ou PDF, 10 MB cada/15 MB no
+    total): multipart `anexo[]` ou JSON `anexo{nome,base64}` /
+    `anexos[]`. Validado pelo conteúdo (finfo + imagem/PDF de
+    verdade; SVG/executável recusado), guardado só no Painel
+    (`storage/site-anexos/`, nome aleatório, **sem URL pública**) e
+    vinculado em `ext_site_orcamento_anexos`. Mesmo texto com anexo
+    diferente não é duplicado (hash inclui o arquivo). O formulário
+    do `site.php` tem o campo de arquivo e mostra o erro específico.
     Anti-spam: honeypot `website` (preenchido = responde ok sem
-    gravar), validação/tamanho e limite de 5 pedidos/hora por
-    telefone (hash, sem IP cru). Excesso = 429.
+    gravar nem guardar anexo), validação/tamanho e limite de 5
+    pedidos/hora por telefone (hash, sem IP cru). Excesso = 429.
+  - Conversão (`site/orcamento_converter`, mesma regra na aba
+    **Do site** do Pedidos): `cliente`/`produto` são cadastros
+    idempotentes (produto aceita `produto{descricao, unidade,
+    preco_compra, preco_venda, estoque}` e **não fecha** o pedido);
+    `pedido`/`os`/`venda` têm **conversão única** entre si. Pedido
+    nasce `origem_tipo=site` (+ produto vinculado/preço se já
+    cadastrado); OS recebe os anexos pela APIv2 via Painel
+    (`os_enviado_em`; repetir retoma o que faltou); venda recebe o
+    produto cadastrado como item.
 
 ## Campanhas da TV no site
 
@@ -170,10 +188,16 @@ quando a seleção não está vazia.
   e `dominio` únicos, `chave_publica_hash` + prefixo p/ máscara,
   `config_json`, `configurado`, `publicado`, timestamps).
 - `ext_site_orcamentos` — o que a pessoa digitou + `origem`
-  (`site`|`api`), `status`, `telefone_hash` (anti-spam). Sem IP.
+  (`site`|`api`|`manual`), `status`, `telefone_hash` (anti-spam),
+  ids gerados (`cliente_id`, `produto_id`, `pedido_id`, `os_id`,
+  `venda_id`). Sem IP.
+- `ext_site_orcamento_anexos` — metadados do anexo (nome original,
+  mime, tamanho, hash, `os_enviado_em`); arquivo em
+  `storage/site-anexos/` no Painel, sem acesso público. Conteúdo só
+  sai p/ usuário logado (`pedidos/site_anexo`) ou p/ a OS.
 - `ext_site_visitas` — `(installation_id, dia, total)` agregado.
 
-## Galeria, biblioteca de imagens e layout (1.0.1)
+## Galeria, biblioteca de imagens e layout (1.7.6m)
 
 - `POST site/midia/upload` (só admin): `{nome, conteudo_base64}` —
   imagem JPG/PNG/GIF/WEBP até 10 MB, mime conferido contra a
@@ -205,7 +229,7 @@ quando a seleção não está vazia.
   orçamento, mapa, contato e rodapé. O standalone
   (`files/site/`) segue o mesmo desenho e o mesmo layout.
 
-## Imagem padrão, rascunho e informações da empresa (1.0.1)
+## Imagem padrão, rascunho e informações da empresa (1.7.7m)
 
 - `GET api=site&route=padrao&tipo=<tipo>`: foto gerada do tipo
   (whitelist, `assets/site-padrao/padrao-*.jpg`, 150–214 KB,
@@ -235,3 +259,32 @@ quando a seleção não está vazia.
   itens relidos da base (produto que sumiu sai, estoque <= 0
   vira "Sob encomenda"); orçamento devolve `protocolo`;
   relatórios ganham `resumo.conversao_pct`.
+
+## 1.8.7m — só configurações, tema do tipo, fotos por seção
+
+- Módulo sem tela/menu (`extraMenu:false`); editor agrupado na
+  central via `centralPreview` (seção "Editor do site"). Rota
+  `/site` da base redireciona p/ `painel_configuracoes?modulo=mapos-site`.
+- `siteTemaEfetivo()`: sem `tema_personalizado` e com cores
+  automáticas do tema gravado, vale o tema sugerido do tipo.
+  `siteConfigParaTela()` mostra o tema efetivo e cor só se própria.
+- Imagens padrão por seção: `siteImagensPadrao()` devolve
+  hero/sobre/galeria[]/destaques[]; `api/site.php?route=padrao&img=`
+  serve a seção (whitelist). Estado ganha `imagens_padrao_secoes`.
+- Área do cliente: padrão `/index.php/mine`; raiz da base corrigida.
+- Campanhas públicas: só `destino_site=1` da TV, sem filtro de ids.
+- Orçamento: aliases `contato`/`assunto`, dedupe 10 min, limites
+  5/hora por telefone e 60/hora por instalação.
+
+## Política de privacidade do site
+
+Texto canônico: `docs/POLITICA-DE-PRIVACIDADE.md` (13/12/2026). O
+rodapé do site público **sempre** mostra "Política de privacidade":
+se a loja configurou `privacidade_url`, aponta p/ ela; senão, p/ a
+página padrão do Painel, `site.php?privacidade=1&s=slug`
+(`siteRenderPrivacidade()`, nome/contato da loja, sem contar visita).
+O site do módulo na base (`files/site/index.php`) faz o mesmo com
+`?privacidade=1` local. Conteúdo: visita agregada sem IP/UA,
+orçamento, compra/entrega, rastreio (posição aproximada, entregador
+só online), mensagens/WhatsApp, pagamentos/Pix, mapa (OpenStreetMap),
+prazos, direitos LGPD e contato da loja.

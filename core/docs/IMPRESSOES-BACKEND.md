@@ -98,7 +98,7 @@ payload com lote/quantidades) — os demais módulos chamam essa rota ou
 | `impressoes/log/sincronizar` | POST | Lote do servidor Windows (token próprio) |
 | `impressoes/servidor/token` | POST | Gera token do servidor (só admin, uma vez) |
 
-## Layout visual da etiqueta (Core 1.0.1)
+## Layout visual da etiqueta (Core 1.6.17m)
 
 `modelo.layout = {versao:1, elementos:[{id, tipo:'campo'|'codigo'|
 'imagem'|'texto', campo?, texto?, src?, x, y, largura, altura,

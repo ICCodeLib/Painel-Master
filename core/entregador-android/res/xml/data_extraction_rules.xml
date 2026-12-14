@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: backup na nuvem (conta Google) e transferência entre
+     aparelhos incluem SÓ o banco pessoal do "Meu bolso". -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="pessoal.db" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="pessoal.db" />
+    </device-transfer>
+</data-extraction-rules>

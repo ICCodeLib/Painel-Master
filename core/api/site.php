@@ -7,9 +7,12 @@
  * serve /api/). Contrato: docs/SITE-BACKEND.md.
  *   GET  ?route=dados&slug=loja        (ou &chave=pm-site-...)
  *   GET  ?route=midia&arquivo=site-7-<hash>.jpg  (imagem importada)
- *   GET  ?route=padrao&tipo=mecanico  (imagem padrão do tipo)
+ *   GET  ?route=padrao&tipo=mecanico&img=hero|sobre|galeria-N|destaque-N
+ *        (imagem padrão do tipo, uma por seção)
  *   POST ?route=orcamento  {slug|chave, nome, telefone, servico,
- *                           mensagem, website(honeypot)}
+ *                           mensagem, website(honeypot),
+ *                           anexo{nome,base64}|anexos[] (opcional)}
+ *                           ou multipart com anexo[] (arquivo)
  */
 declare(strict_types=1);
 
@@ -42,7 +45,8 @@ $route = trim((string)($_GET['route'] ?? 'dados'), '/');
 // Imagem padrão do tipo de empresa (embutida no Core, pública,
 // sem banco): hero/galeria quando a empresa não pôs foto própria.
 if ($route === 'padrao') {
-    $padrao = siteImagemPadraoParaServir((string)($_GET['tipo'] ?? ''));
+    $padrao = siteImagemPadraoParaServir((string)($_GET['tipo'] ?? ''),
+        (string)($_GET['img'] ?? 'hero'));
     if ($padrao === null) {
         siteApiJson(false, ['code' => 'NOT_FOUND',
             'message' => 'Imagem padrão não encontrada.'], 404);
@@ -95,6 +99,68 @@ if ($route === 'midia') {
     exit;
 }
 
+
+// Pagamento do carrinho: site autenticado pelo token do vínculo
+// (X-Painel-Token). O Painel cria a cobrança no gateway configurado
+// na base vinculada; cartão só no checkout hospedado, nada de cartão
+// passa/grava aqui. Contrato: docs/PAGAMENTOS-SITE.md.
+if ($route === 'pagamento_criar' || $route === 'pagamento_status') {
+    header('Cache-Control: no-store');
+    $tokenSite = trim((string)($_SERVER['HTTP_X_PAINEL_TOKEN'] ?? ''));
+    if ($tokenSite === '') {
+        $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+        if (str_starts_with($auth, 'Bearer ')) $tokenSite = trim(substr($auth, 7));
+    }
+    $siteInst = siteBasePorToken($db, $cfg, $tokenSite);
+    if (!$siteInst) {
+        siteApiJson(false, ['code' => 'TOKEN_INVALIDO',
+            'message' => 'Token do site não confere.'], 401);
+    }
+    $maposId = (int)($siteInst['linked_installation_id'] ?? 0);
+    if ($maposId <= 0) {
+        siteApiJson(false, ['code' => 'SEM_VINCULO',
+            'message' => 'Site sem base vinculada no Painel.'], 409);
+    }
+    if ($route === 'pagamento_status') {
+        $chave = trim((string)($_GET['chave_idempotencia']
+            ?? $body['chave_idempotencia'] ?? ''));
+        $pag = $chave !== '' ? pagamentosObterPagamento($db, $maposId, $chave) : null;
+        if (!$pag) {
+            siteApiJson(false, ['code' => 'NAO_ENCONTRADO',
+                'message' => 'Pagamento não encontrado.'], 404);
+        }
+        // Confirma no provedor (reserva do webhook) e, se pago,
+        // garante pedido/lançamento/status no site sem duplicar.
+        $consulta = pagamentosConsultar($db, $cfg, $maposId, (int)$pag['id']);
+        if (!empty($consulta['pagamento'])) $pag = $consulta['pagamento'];
+        if (($pag['status'] ?? '') === 'pago') {
+            siteBasePagamentoConfirmado($db, $cfg, $pag);
+        }
+        siteApiJson(true, ['pagamento' => $pag]);
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        siteApiJson(false, ['code' => 'METHOD_NOT_ALLOWED',
+            'message' => 'Use POST nesta rota.'], 405);
+    }
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+    $webhook = $host !== '' ? $scheme . '://' . $host
+        . '/index.php?api=modulos&route=integracoes/pagamentos/webhook&instalacao='
+        . $maposId : '';
+    $dados = $body;
+    $dados['origem'] = 'site';
+    $dados['origem_id'] = (string)(int)$siteInst['id'];
+    $dados['referencia'] = (string)($body['numero'] ?? $body['referencia'] ?? '');
+    if (empty($dados['webhook_url']) && $webhook !== '') $dados['webhook_url'] = $webhook;
+    $r = pagamentosCriarCobranca($db, $cfg, $maposId, $dados);
+    if (empty($r['ok'])) {
+        siteApiJson(false, ['code' => 'PAGAMENTO_RECUSADO',
+            'message' => (string)($r['erro'] ?? 'Não consegui criar a cobrança.')], 422);
+    }
+    siteApiJson(true, ['pagamento' => $r['pagamento'],
+        'reaproveitado' => !empty($r['reaproveitado'])], 201);
+}
+
 $slug = (string)($_GET['slug'] ?? $body['slug'] ?? '');
 $chave = (string)($_GET['chave'] ?? $body['chave'] ?? '');
 $linha = siteResolverPublico($db, $slug, $chave);
@@ -120,7 +186,16 @@ if ($route === 'orcamento') {
             'message' => 'Use POST nesta rota.'], 405);
     }
     header('Cache-Control: no-store');
-    [$status, $payload] = siteOrcamentoReceber($db, $linha, $body, 'api');
+    $upload = siteAnexosDeUpload($_FILES);
+    $base64 = isset($upload['erro']) ? $upload : siteAnexosDeBase64($body);
+    $arquivos = array_merge($upload['anexos'] ?? [], $base64['anexos'] ?? []);
+    $erroAnexo = $upload['erro'] ?? $base64['erro'] ?? null;
+    if ($erroAnexo !== null) {
+        siteApiJson(false, ['code' => 'ANEXO_INVALIDO',
+            'message' => $erroAnexo], 422);
+    }
+    [$status, $payload] = siteOrcamentoReceber($db, $linha, $body, 'api',
+        $arquivos);
     if ($status >= 400) {
         siteApiJson(false, $payload, $status);
     }

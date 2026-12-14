@@ -1,12 +1,12 @@
 # PWA do Painel Master — app distinto do MapOS
 
 O Painel roda numa **subpasta** do mesmo domínio da base (ex.:
-`exemplo.com.br/app/`) e a base (MapOS/MapOS) roda na
+`seu-sistema.exemplo.com.br/app/`) e a base (MapOS/InteliOS) roda na
 **raiz**. São **dois apps separados** no aparelho:
 
 | App | Endereço | Escopo PWA | Identidade (`id`) |
 |---|---|---|---|
-| MapOS / MapOS | `/` (raiz) | `/` | da base |
+| MapOS / InteliOS | `/` (raiz) | `/` | da base |
 | Painel Master | `/app/` (subpasta do Painel) | `/app/` | `/app/` |
 
 ## Diagnóstico (capturas do Edgar, 2026-12-10)
@@ -87,9 +87,9 @@ anterior (prompt não aparece, ou instala com nome/ícone da base):
 
 1. Desinstalar o atalho/app antigo do Painel: segurar o ícone na tela
    inicial > **Desinstalar** (ou arrastar para remover). Não mexer no
-   app do MapOS/MapOS.
+   app do MapOS/InteliOS.
 2. No Chrome: menu **⋮ > Configurações > Configurações do site** >
-   tocar no endereço do domínio (ex.: `exemplo.com.br`) >
+   tocar no endereço do domínio (ex.: `seu-sistema.exemplo.com.br`) >
    **Limpar dados** (ou **Excluir dados**). Atenção: como base e Painel
    dividem o domínio, isso **desloga dos dois** e apaga o SW antigo dos
    dois — é o comportamento esperado; basta logar de novo.

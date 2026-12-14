@@ -1,6 +1,6 @@
 # Inventário e Auditoria — backend (rotas `inventario/*`)
 
-Módulo `mapos-inventario-auditoria` v1.0.4 (Core 1.0.1). Contagem
+Módulo `mapos-inventario-auditoria` v1.0.4 (Core 1.6.19m). Contagem
 física de **produtos** (EAN/ID) e **equipamentos** (IMEI/nº de
 série/ID) — escopo `produtos|equipamentos|ambos` — em lista
 fotografada ou livre (bipar, digitar ou câmera do celular),

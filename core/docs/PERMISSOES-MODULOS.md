@@ -34,7 +34,7 @@ direto na base:
   - `tecnico` — nome com técnico/bancada, ou `vOs`+`eOs` sem `aVenda`;
   - `vendedor` — nome com vendedor/vendas, ou `vVenda`+`aVenda`;
   - `todos` — qualquer grupo ativo.
-- `seedFrom` (1.0.1, permissões por ação dos essenciais): código
+- `seedFrom` (1.8.0m, permissões por ação dos essenciais): código
   novo de ação declara de qual código antigo ele herda na semeadura.
   No deploy, grupo que **já tinha** o código de origem antes da
   atualização ganha o novo — grupo personalizado (ex.: gerente) que
@@ -74,9 +74,10 @@ direto na base:
 | Pagar Depois (caixa) | `pmPagarDepois` | caixa + admin |
 | Pagar Depois admin (limite/termômetro/ajuste/estorno) | `pmPagarDepoisAdmin` | só admin |
 | Pagar Depois relatórios | `pmPagarDepoisRelatorios` | só admin (gerente libera na central) |
+| Exemplo / integradores (APIv2, NF-e, Google, Mercado Livre, pagamentos, WooCommerce, Configurações Master, teste) | `pm<Nome>` | só admin |
 | Central de configurações | `pmPainelConfiguracoes` | só admin |
 | Relógio | `pmRelogio` | caixa, técnico, vendedor + admin; sem o código o widget some p/ o perfil |
-| Ações novas dos essenciais (1.0.1) | `pm<Modulo><Acao>` | ver o manifesto de cada módulo; semeadura por perfil + `seedFrom` (acima) |
+| Ações novas dos essenciais (1.8.0m) | `pm<Modulo><Acao>` | ver o manifesto de cada módulo; semeadura por perfil + `seedFrom` (acima) |
 
 ## Como o admin ajusta
 
@@ -111,6 +112,6 @@ quebra o menu). Legado Boxicons (`bx-wrench` etc.) continua aceito
 e é traduzido pelo Core. Atualizar um módulo já implantado regrava
 o item com o ícone novo, com backup prévio do `menu.php`.
 
-## Admin da base passa sempre (1.0.1)
+## Admin da base passa sempre (1.8.0m)
 
 Admin é id 1, grupo 1, grupo com `cSistema` ou grupo chamado Administrador/Admin — passa em qualquer código `pm*`, sem depender de permissão de grupo, inclusive em base migrada sem `situacao`/colunas novas (permissões do grupo em serializado ou JSON). O helper único leva o usuário da sessão em todo GET (sem isso o backend recebia `usuario_id=0` e negava até o admin — bug do Faturamento/Financeiro). Rota `ajax_*` sem entrada no snippet do mapa de permissões falha a suíte.

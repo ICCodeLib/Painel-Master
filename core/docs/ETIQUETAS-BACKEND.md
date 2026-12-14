@@ -79,7 +79,7 @@ ou POST `payload` JSON com itens/quantidades. Quem chama respeita
 `botoes_inventario`/`situacao_inventario` (via `etiquetas/ajax_config`
 no controller do módulo, permissão `pmEtiquetas`).
 
-## QR nos fluxos + impressora selecionada (Core 1.0.1, Etiquetas v2.0.0)
+## QR nos fluxos + impressora selecionada (Core 1.6.9m, Etiquetas v2.0.0)
 
 - Parser único `pmQrParse()`/`pmQrRota()`: `PMOS1:os=<id>`,
   `PMPEDIDO1:pedido=<id>`, `PMLOTE1:lote=<id>` (alias `balanco=`),

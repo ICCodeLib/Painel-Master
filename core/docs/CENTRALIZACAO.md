@@ -21,7 +21,7 @@ instalado, o caminho local continua (como já é nos Relatórios).
 ## Economia medida
 
 - Relatórios (leva anterior): −4.172 linhas e −328.388 bytes
-  líquidos, já medidos na geração 1.0.1.
+  líquidos, já medidos na geração 1.6.25m.
 - Nesta leva: saíram assinatura e conferência de token duplicadas
   da `api/v1.php` (38 linhas). Auditoria e mídia não ganharam tela
   nova por módulo: o filtro entrou na tela que já existia e a

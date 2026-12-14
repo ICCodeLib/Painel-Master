@@ -1,6 +1,6 @@
 <?php
 /**
- * PAINEL Master — API do app Windows de atualização (1.0.1).
+ * PAINEL Master — API do app Windows de atualização (1.7.3m).
  * O app chama index.php?api=atualizador&route=config|baixar|atualizar_painel
  * com Authorization: Bearer <token do local>. Token criado pelo admin
  * em Administração; aqui só o hash é conferido. Erro sempre curto.

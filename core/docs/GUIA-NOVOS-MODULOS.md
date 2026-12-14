@@ -6,7 +6,7 @@ novo já nascer no padrão certo.
 ## Checklist obrigatório de um módulo novo
 
 1. **Manifesto** `mapos-module.json` com `slug`, `version`, `minPhpVersion`
-   8.2.0 (piso do Core desde a 1.0.1; o módulo roda dentro da
+   8.2.0 (piso do Core desde a 1.6.25m; o módulo roda dentro da
    base, que pode exigir PHP mais alto), `minPanelVersion` **real** (item 125: a maior geração do Core
    que introduziu alguma rota/recurso que o módulo usa — nunca um número
    decorativo nem zerado), `requiresModules` quando depender de outro
@@ -60,7 +60,7 @@ novo já nascer no padrão certo.
     O JS deve mostrar o nome do erro (`NotAllowedError` etc.) com
     orientação clara. (Bancada v1.0.7.)
 
-## Onde mora o backend do módulo no Core (desde a 1.0.1)
+## Onde mora o backend do módulo no Core (desde a 1.6.25m)
 
 O `lib.php` monolítico foi quebrado por domínio em `lib/<dominio>.php`
 (ex.: `lib/pdv.php` + `lib/pdv-api.php`, `lib/compras.php`,
@@ -72,10 +72,10 @@ na posição correspondente), nunca de volta no `lib.php`. Dentro de
 Depois de mexer em qualquer domínio, rodar `php tests/run.php`: se a
 superfície pública mudou de propósito (função nova/assinatura), regravar
 o snapshot com `php tests/run.php --update-snapshot` e citar a mudança
-na doc da geração. Mapa completo: `docs/README.md` e
-`docs/README.md`.
+na doc da geração. Mapa completo: `docs/PAINEL-MASTER-V1.6.25M.md` e
+`docs/INVENTARIO-LIB-1.6.25M.md`.
 
-## Ponte módulo→Painel: helper único + HMAC (desde a 1.0.1)
+## Ponte módulo→Painel: helper único + HMAC (desde a 1.6.25m)
 
 Controller de módulo **não** copia `painel()` nem faz cURL próprio:
 delega ao helper que o Core distribui no deploy
@@ -342,7 +342,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     em "Integrações" e extras sem base em "Catálogo", fora dos cards
     de base.
 35. **Relatórios centralizados de verdade (regra permanente do
-    Edgar, revisada na 1.0.1)**: módulo novo avalia relatório
+    Edgar, revisada na 1.6.25m)**: módulo novo avalia relatório
     (item 14) e, havendo fluxo de dados, ele entra **já na primeira
     versão** declarando uma vez só no manifesto
     `"reports": [{"id", "titulo", "descricao", "rota", "fonte",
@@ -820,6 +820,15 @@ rota no gate de slug (`moduleRouteSlugGate` em
     Painel em `config`/`config/central` (permissões/relatórios vêm
     das declarações), assets comuns `pm_ajuda.css/js` instalados
     pelo Core, modal compacto no tema da base, sem rolar a página.
+    **Wiki do módulo** também é obrigatória: bloco
+    `wiki:{resumo,onde,recursos[],casos[{titulo,passos[]}],
+    configuracoes[],atencao[],imagem{arquivo,legenda,tipo,
+    marcacoes[]}}` no manifesto — alimenta Wiki do Painel, Wiki
+    nas configurações da base e detalhe/Wiki automática da PM
+    Store (formato e regras em `docs/WIKI-MODULOS.md`). Imagem em
+    modo escuro com marcações numeradas; captura real só sem dado
+    pessoal, senão ilustração fiel declarada na legenda e no
+    `tipo` — nunca fingir print, nunca inventar recurso.
     **Exceções do caixa do PDV**: sem créditos/rodapé de integração
     e sem "?" (Retaguarda mantém os dois); a barra de status é o
     rodapé do sistema do caixa — `position:fixed` na viewport, fora
@@ -1339,7 +1348,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     porta/socket, e todo 502 leva `diagnostico` curto
     (`banco_base_<motivo>`/`excecao_<classe>_l<linha>`) p/ a tela.
 98. **Limite de login de módulo é próprio, nunca o escopo nativo
-    compartilhado** (PDV v1.6.35, Core 1.0.1): `Limite_login` da
+    compartilhado** (PDV v1.6.35, Core 1.6.5m): `Limite_login` da
     base tem escopos fixos em arquivo nativo (módulo não edita) e o
     escopo `usuario` é o mesmo do login do sistema — usar ele no
     caixa somava falhas do caixa + sistema + IP da loja inteira
@@ -1366,7 +1375,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     expiram sozinhos (≤1h) e não são apagados pelo módulo.
 
 99. **Compras separado dos Pedidos + padrão financeiro (Compras
-    v1.0.0, Core 1.0.1)**: compra é módulo próprio (`mapos-compras`,
+    v1.0.0, Core 1.6.7m)**: compra é módulo próprio (`mapos-compras`,
     backend `compras/*`): importar XML por upload **ou colando o
     texto** (NF-e/NFC-e estrito; CT-e e XML genérico tolerante),
     texto de comprovante/OCR com prévia editável (foto só com OCR
@@ -1422,7 +1431,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     oculta ao iniciar) diz o passo.
 102. **Módulo novo nasce com asset_js + reforço completo (Compras
     v1.0.1, Pedidos v3.0.2, Crediário v1.0.13, Relatórios v1.1.6)**:
-    a leva 1.0.1 repetiu o defeito da TV — JS só pelo arquivo em
+    a leva 1.6.7m repetiu o defeito da TV — JS só pelo arquivo em
     `assets/js/` (hospedagem do Edgar não serve `assets/` ⇒ botões
     mortos em silêncio) e reforço anti-reset parcial (Compras só
     card/campo/botão; Crediário/Relatórios com `!important` **fora**
@@ -1439,7 +1448,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     não só card/campo/botão. `!important` fora de camada não conta
     como reforço.
 
-103. Inventário/Etiquetas (1.0.1): ajuste de estoque só após aprovação de admin (limite configurável exige 2ª aprovação de outro admin); etiquetas editadas na central de configurações, impressão acionada dos contextos (produtos, OS, inventário), sem tela solta; JAMAIS incluir informações de projetos futuros em módulo/painel.
+103. Inventário/Etiquetas (1.6.8m): ajuste de estoque só após aprovação de admin (limite configurável exige 2ª aprovação de outro admin); etiquetas editadas na central de configurações, impressão acionada dos contextos (produtos, OS, inventário), sem tela solta; JAMAIS incluir informações de projetos futuros em módulo/painel.
 104. **Lista enxuta + nome sem sufixo + Compras já pago**: lista
     principal de módulo mostra os últimos 10 registros resumidos,
     detalhe só ao abrir e botão "Mostrar mais" (+10), celular
@@ -1453,7 +1462,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     1 e gera lançamento baixado (`pago` + `data_pagamento`
     escolhida), nunca ignorado em silêncio.
 
-104. **Gerenciador de Impressões (Etiquetas v2.0.0, Core 1.0.1)**:
+104. **Gerenciador de Impressões (Etiquetas v2.0.0, Core 1.6.9m)**:
     recurso de administração grande não fica espremido na central —
     tela própria como **subitem de Configurações** no Extras
     (`extraMenu.submenu` grupo "Configurações", item com
@@ -1472,7 +1481,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     credencial embutida (token gerado uma vez, hash no banco) e
     sincroniza o log por `uuid` idempotente. Contrato:
     `docs/IMPRESSOES-BACKEND.md`.
-105. **QR das etiquetas nos fluxos (Core 1.0.1, Etiquetas v2.0.0,
+105. **QR das etiquetas nos fluxos (Core 1.6.9m, Etiquetas v2.0.0,
     PDV v1.6.36)**: formato único sem dado sensível — `PMOS1:os=<id>`,
     `PMPEDIDO1:pedido=<id>`, `PMLOTE1:lote=<id>` (+ `;base=` opcional),
     parser único `pmQrParse()`/`pmQrRota()` no Core. Botão QR ao lado
@@ -1493,7 +1502,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     Botões de impressão só-ícone diferenciados (A4/térmica/etiqueta/
     código de barras), filtrados por `mostrar_botao` do tipo e por
     `impressora_padrao_tipo`. Contrato: `docs/ETIQUETAS-BACKEND.md`.
-106. **Configurações têm um único ponto de entrada (Core 1.0.1,
+106. **Configurações têm um único ponto de entrada (Core 1.6.10m,
     Etiquetas v2.0.1; substitui o arranjo do item 104)**: nenhum
     módulo cria grupo/item "Configurações" (nem "Config. do Painel")
     no menu Extras — isso duplicava a central do Core e o subitem
@@ -1511,7 +1520,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     configurações não vê nem abre. Ex.: Gerenciador de Impressões.
 
 107. **Tela de Módulos enxuta + versão divergente evidenciada (Core
-    1.0.1)**: nada de parágrafo explicativo de arquitetura/
+    1.6.11m)**: nada de parágrafo explicativo de arquitetura/
     importação nem menção a projeto futuro em tela do Painel (regra
     do Edgar, cobrada de novo). Busca, filtro, importar/atualizar,
     confirmar nas bases, excluir não associados e o Console de
@@ -1535,7 +1544,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     resolve (TV 2.1.2 × JS tv-2.1.1). Endereço público exibido/
     copiado/QR sempre via `site_url()` (sem rewrite vira
     `/index.php/...` e funciona); nunca `base_url().'/rota'` cru.
-109. **Texto em tela: só o que deve ser lido (Core 1.0.1, regra do
+109. **Texto em tela: só o que deve ser lido (Core 1.6.12m, regra do
     Edgar cobrada repetidamente)**: tela = rótulos, campos e ações.
     Nada de parágrafo introdutório, subtítulo explicativo ("Controle
     de...", "Detecte... e edite..."), descrição do módulo em
@@ -1594,7 +1603,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     acontecendo, discreto mas visível — o usuário precisa saber se
     ainda está carregando/instalando. Some ao concluir; confirm
     cancelado e validação não mostram; sem texto explicativo.
-114. **Central de configurações também sem moldura (Core 1.0.1)**:
+114. **Central de configurações também sem moldura (Core 1.6.16m)**:
     a varredura sem moldura laranja (item 111) vale também para
     telas do próprio Core implantadas na base — a central
     `#pm-config-app` ficou de fora e todos os cards/botões
@@ -1604,7 +1613,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     preenchido) e no botão primário preenchido. Ao varrer
     moldura, conferir também o CSS embutido do Core e o reforço
     `!important`, não só os módulos.
-115. **Layout de etiqueta é contrato do Core (Core 1.0.1)**:
+115. **Layout de etiqueta é contrato do Core (Core 1.6.17m)**:
     modelo de etiqueta tem `layout` versionado
     (`{versao:1, elementos:[{id, tipo:campo|codigo|imagem|texto,
     campo?, texto?, src?, x/y/largura/altura em % da etiqueta,
@@ -1619,7 +1628,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     prévia feia com código duplicado/cortado não volta: texto do
     código aparece uma vez só, dentro do elemento de código.
 116. **Modal de instalar/atualizar só quando chamado (Core
-    1.0.1, regra do Edgar)**: login abre na tela inicial
+    1.6.18m, regra do Edgar)**: login abre na tela inicial
     (dashboard), sem modal de módulos. O modal pós-importação só
     abre sozinho uma vez, logo após importar/atualizar módulo
     (marca `pending_base_updates_show` na sessão, consumida na
@@ -1630,7 +1639,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     modal: era isso que fazia ele voltar a cada login.
 
 117. **Faturamento em lote + parcial + financeiro fora da central
-    (Faturamento v1.0.0, Core 1.0.1)**: faturar várias vendas/OS/
+    (Faturamento v1.0.0, Core 1.6.19m)**: faturar várias vendas/OS/
     pedidos reaproveita o faturamento nativo via Painel e a conversão
     única do Pedidos — já faturado nunca refatura, falha parcial é
     item a item retomável, lote/plano idempotentes por uuid. Fatura
@@ -1646,8 +1655,8 @@ rota no gate de slug (`moduleRouteSlugGate` em
     `docs/FATURAMENTO-BACKEND.md`.
 
 118. **Menu consistente + onde fica cada configuração (Core
-    1.0.1, regra do Edgar — substitui a regra de submenus da
-    1.0.1)**: módulo de **uma tela só = UM item direto** no Extras,
+    1.6.25m, regra do Edgar — substitui a regra de submenus da
+    1.6.19m)**: módulo de **uma tela só = UM item direto** no Extras,
     sem submenu nem subitem de mesmo nome (acabou Compras >
     Compras); módulo com **várias telas = submenu**
     (`details`/`summary` nativo, fechado, abrindo na tela atual,
@@ -1679,7 +1688,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     deep-link segura (`painel_configuracoes?modulo=...`).
 
 119. **Inventário: câmera, equipamentos, exportar/importar
-    (Inventário v1.0.4, Core 1.0.1)**: leitor de código no celular
+    (Inventário v1.0.4, Core 1.6.19m)**: leitor de código no celular
     é botão sempre visível na contagem + tela liberando
     `camera=(self)`/CSP `media-src blob:` (Permissions-Policy da
     base bloqueia getUserMedia em silêncio — sem liberar, "não
@@ -1698,7 +1707,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     Contrato: `docs/INVENTARIO-BACKEND.md`.
 
 120. **Ordem de atualização: Painel primeiro, módulos em sequência
-    (Core 1.0.1, regra do Edgar)**: ao atualizar o Painel junto com
+    (Core 1.6.20m, regra do Edgar)**: ao atualizar o Painel junto com
     módulos, o **Core sempre primeiro** e os módulos depois, **um a
     um**, independente da ordem dos arquivos no pacote/seleção —
     importação múltipla e pacote único (ZIP com ZIPs, inclusive
@@ -1715,7 +1724,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     instalar antes do Core que ele pode exigir.
 
 121. **Instalação/atualização não cancela ao fechar a tela ou perder
-    a conexão (Core 1.0.1, regra do Edgar)**: importação de
+    a conexão (Core 1.6.21m, regra do Edgar)**: importação de
     Core/módulos (individual, múltipla ou pacote único), aplicar nas
     bases pelo modal e instalar em bases são uma **fila persistida**
     em `storage/install-jobs/<leva>/job.json`, com os ZIPs copiados
@@ -1732,11 +1741,11 @@ rota no gate de slug (`moduleRouteSlugGate` em
     banner com progresso N de M ou resultado (verde/amarelo/vermelho
     curto por item), console da leva com recentes no topo, pendências
     nas bases entregues uma vez (modal) e botão "Retomar o que
-    faltou" se algo falhou. Ordem da 1.0.1 preservada: Painel
+    faltou" se algo falhou. Ordem da 1.6.20m preservada: Painel
     primeiro, módulos em sequência, compatível instala mesmo se o
     Painel falhar.
 
-122. **Teste de velocidade no Painel (Core 1.0.1, pedido do Edgar)**:
+122. **Teste de velocidade no Painel (Core 1.6.22m, pedido do Edgar)**:
     menu Velocidade só-admin, tela enxuta PC/celular: latência (5
     pings, média/mínimo = tempo de resposta do Painel), download e
     upload em Mbps navegador↔servidor do Painel com tamanhos
@@ -1748,7 +1757,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     medições com auditoria, progresso visível e cancelar. Endpoints
     `speed_*` só-admin com CSRF nas escritas; erro curto se falhar.
 
-123. **Edição de usuário no Painel (Core 1.0.1, pedido do Edgar)**:
+123. **Edição de usuário no Painel (Core 1.6.23m, pedido do Edgar)**:
     página Usuários com busca, situação e botão de editar por usuário
     (só Super Admin, mesmo nível de criar) abrindo modal com nome,
     e-mail, perfil (`super_admin`/`admin`/`operator`/`auditor`),
@@ -1763,7 +1772,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     é conferida no banco a cada acesso — desativado/excluído perde a
     sessão na hora; nome/e-mail/perfil editados valem sem relogar.
 
-124. **Telemetria anônima com consentimento (Core 1.0.1, pedido do
+124. **Telemetria anônima com consentimento (Core 1.6.24m, pedido do
     Edgar)**: coleta de adoção só transparente e **desligada por
     padrão** — banner curto só p/ admin/Super Admin na primeira vez
     (Aceitar / Não, obrigado; recusar não insiste), ligar/desligar em
@@ -1799,17 +1808,17 @@ rota no gate de slug (`moduleRouteSlugGate` em
     (`index.php?api=modulos&route=...`, inclusive rotas dinâmicas
     `prefixo . $acao`, fontes de `reports`/`centralActions.items` e
     clientes externos) e os recursos de manifesto (`configSchema`/
-    central de configurações 1.0.1, `permissions.defaultProfiles`
-    1.0.1, `reports`/`relatorios_ativos` 1.0.1, ajuda embutida
-    `ajuda:{objetivo,secoes}` 1.0.1, `centralActions`/
-    `centralPreview` 1.0.1, `sectionFirst` 1.0.1,
-    `extraMenu.submenu` 1.0.1/`openInNewWindow` 1.0.1,
-    `requiresModules` 1.0.1), conferindo a geração de introdução
+    central de configurações 1.5.1m, `permissions.defaultProfiles`
+    1.5.3m, `reports`/`relatorios_ativos` 1.5.6m, ajuda embutida
+    `ajuda:{objetivo,secoes}` 1.5.25m, `centralActions`/
+    `centralPreview` 1.5.29m, `sectionFirst` 1.6.11m,
+    `extraMenu.submenu` 1.5.23m/`openInNewWindow` 1.5.18m,
+    `requiresModules` 1.4.13m), conferindo a geração de introdução
     nos docs `PAINEL-MASTER-V*.md`/histórico de gerações. Contrato de
     backend novo sem rota nova também impõe (ex.: `financeiro-contas`
-    1.0.1, parser `PMPEDIDO1` 1.0.1, `fingerprint_alt` da TV
-    1.0.1, `layout_json` de etiquetas 1.0.1, `saldo_troca`
-    1.0.1). **Nunca baixar sem prova** (rota/recurso presente e
+    1.6.7m, parser `PMPEDIDO1` 1.6.9m, `fingerprint_alt` da TV
+    1.6.14m, `layout_json` de etiquetas 1.6.17m, `saldo_troca`
+    1.6.19m). **Nunca baixar sem prova** (rota/recurso presente e
     funcionando na geração menor); se o declarado já é maior e
     correto, manter e justificar no changelog/README. Ao mudar o
     manifesto, versionar o módulo (numeração única: todos os
@@ -1843,14 +1852,14 @@ rota no gate de slug (`moduleRouteSlugGate` em
     overlay/balão. Passo sem elemento visível é pulado; tour só
     mostra recurso que o usuário pode ver (permissão no registro).
 
-127. **Confirmação de risco (1.0.1)**: padrão é não perguntar —
+127. **Confirmação de risco (1.7.1m)**: padrão é não perguntar —
     nem a primeira vez; instala direto e registra no
     console/auditoria. Admin troca em Administração → Segurança
     na instalação de módulos: nunca (padrão), uma vez por leva
     ou por módulo. Não voltar com checkbox vermelho por módulo
     como padrão.
 
-128. **Site público (Core 1.0.1)**: site da empresa é backend do
+128. **Site público (Core 1.7.2m)**: site da empresa é backend do
     Core (`lib/site.php`, contrato `docs/SITE-BACKEND.md`), módulo
     `mapos-site` só configura pelas rotas `site/*` (configurar só
     admin). Página pública (`site.php`, slug ou domínio) e API
@@ -1865,7 +1874,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     Animação de site público é CSS leve (`transform`/`opacity`)
     respeitando `prefers-reduced-motion`.
 
-129. **App Windows de atualização + ID único (Core 1.0.1)**: app
+129. **App Windows de atualização + ID único (Core 1.7.3m)**: app
     local conversa só pela API `index.php?api=atualizador` com
     token por local (hash no Painel, revogável, nunca senha do
     Painel); pacote `.exe` baixa com SHA-256 conferido e backup
@@ -1874,20 +1883,20 @@ rota no gate de slug (`moduleRouteSlugGate` em
     só por admin com auditoria — não confundir com o ID da
     telemetria, que some ao desligar o consentimento.
 
-130. **Menu da base sempre por cima (1.0.1)**: barra fixa/sticky
+130. **Menu da base sempre por cima (1.7.4m)**: barra fixa/sticky
     de ação de módulo e lista de sugestões ficam abaixo do menu
     da base (menu z-50, topo z-30) — usar z-index até 20. Modal
     próprio continua acima de tudo. Captura do Edgar: barra
     "Faturar selecionados" por cima do menu aberto no celular.
 
-131. **Tela e backend com o mesmo contrato (1.0.1)**: lista de
+131. **Tela e backend com o mesmo contrato (1.7.5m)**: lista de
     opções (temas, tipos) vem do backend no estado, nunca duplicada
     na tela com ids próprios; backend aceita alias de versões
     anteriores da tela. Assistente tem navegação livre entre passos
     e Salvar em qualquer passo.
 
 132. **Site com galeria, biblioteca e layout + central em tela
-    única (1.0.1)**: página pública no padrão do exemplo (topo
+    única (1.7.6m)**: página pública no padrão do exemplo (topo
     com menu/Área do cliente, hero grande com foto/capa e preço,
     cards, galeria com ampliar, depoimentos só com dado, seção
     sem conteúdo some, sem foto usa arte do tema). Imagem se
@@ -1905,7 +1914,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     botões p/ entrar módulo por módulo. IDs de campo levam o slug
     do módulo.
 
-133. **Site completo, sem refinamento eterno (1.0.1)**: módulo
+133. **Site completo, sem refinamento eterno (1.7.7m)**: módulo
     novo/revisado nasce com o ciclo inteiro pensado como
     analista — imagem padrão do tema quando o usuário não tem
     foto (gerada, embutida no Core e no módulo p/ standalone,
@@ -1919,7 +1928,7 @@ rota no gate de slug (`moduleRouteSlugGate` em
     ar, protocolo e métrica simples. O que ficar de fora vai
     listado com motivo, não some em silêncio.
 
-134. **Essenciais completos e padrão único (1.0.1)**: módulo
+134. **Essenciais completos e padrão único (1.8.0m)**: módulo
     nasce/revisa com o ciclo inteiro — permissões por ação no
     manifesto (`seedFrom` p/ não trancar grupo personalizado que
     já usava; sensível sem herança), toda rota `ajax_*` no
@@ -1936,4 +1945,11 @@ rota no gate de slug (`moduleRouteSlugGate` em
     1:1 do usuário da base, nunca cadastro duplicado. Fechar
     sprint sobe Core e todos os módulos juntos, mesma numeração.
 
-135. **Versão real do Painel (1.0.1)**: compatibilidade lê `version.txt` na hora (`painelVersaoInstalada()`), nunca só a constante que o OPcache pode servir velha; pendência guardada é reavaliada ao abrir Módulos e ao aplicar, destravando sozinha após atualizar o Core.
+135. **Versão real do Painel (1.8.1m)**: compatibilidade lê `version.txt` na hora (`painelVersaoInstalada()`), nunca só a constante que o OPcache pode servir velha; pendência guardada é reavaliada ao abrir Módulos e ao aplicar, destravando sozinha após atualizar o Core.
+
+136. **Tela não refaz trabalho pesado (1.8.5m)**: conferência de
+    arquivos do módulo na base tem resultado guardado (invalida por
+    mudança de pacote/arquivo ou 5 min); consulta repetida na mesma
+    página é reaproveitada; DDL de schema uma vez por requisição.
+    Alerta de base reflete estado real: uso recente de módulo =
+    base online, teste velho não vira "offline".

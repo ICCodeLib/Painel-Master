@@ -36,7 +36,7 @@ API do Painel.
 - **Modal pós-importação** (instalar/atualizar nas bases) e
   **Instalar/Associar** do card: confirmação de risco alto segue a
   configuração em **Administração → Segurança na instalação de
-  módulos** (1.0.1). Padrão é **não perguntar** — nem a primeira
+  módulos** (1.7.1m). Padrão é **não perguntar** — nem a primeira
   vez; instala direto e registra no console/auditoria. O admin pode
   trocar para confirmar **uma vez por leva** (resumo único + um
   checkbox) ou **perguntar em cada módulo**. Nos modos que

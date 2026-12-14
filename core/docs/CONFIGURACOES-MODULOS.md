@@ -73,13 +73,19 @@ No manifesto `mapos-module.json`, lista de campos:
 ```
 
 - `key` (obrigatória, `[A-Za-z][A-Za-z0-9_.-]*`, única no módulo),
-  `label`, `type` ∈ `text|number|boolean|select|textarea`,
+  `label`, `type` ∈ `text|number|boolean|select|textarea|secret`,
   `defaultValue`, `options` (só `select`, lista de `{value,label}`),
   `section` (agrupa os cards; padrão `Geral`), `help` (texto de ajuda
   sob o campo). `number` aceita `min`/`max` opcionais.
 - Campo sem `key` válida ou com `type` desconhecido é descartado na
   normalização (`moduleConfigSchemaNormalize()`), sem quebrar a
-  central. Módulo sem `configSchema` (ou vazio) aparece na central
+  central. **Tipo `secret`** (chave de API etc., 1.8.9m): gravado
+  cifrado com a `app_key` do Painel (contexto
+  `config:<slug>:<chave>`), leitura/tela só devolvem a máscara
+  `••••••••` (ou vazio), campo vazio ao salvar mantém o gravado,
+  `REMOVER` apaga, auditoria registra só `[configurado]/[removido]`
+  e o claro só sai por `moduleConfigSecretValue()` no servidor do
+  Painel — nunca p/ navegador, base ou log. Módulo sem `configSchema` (ou vazio) aparece na central
   como **"sem configurações"**.
 - Subir a versão do módulo ao mudar o schema (regra geral do guia).
 - **Tema não é configuração** (Edgar, 2026-12-10): não declarar

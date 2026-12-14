@@ -72,6 +72,34 @@ crediário, centavos.
   `crediario/faturamento` (ver `PAGAR-DEPOIS-BACKEND.md`), que também
   aceita a chave do módulo Pedidos.
 
+## Pedidos do site (aba Do site)
+
+Mesma fila do Site/Orçamentos (`ext_site_orcamentos`, origem
+`site`/`api`), vista e tratada da tela de Pedidos. Anexo do
+visitante fica no Painel (`storage/site-anexos/`, sem URL pública);
+a tela só recebe metadado na lista e o conteúdo sob demanda.
+
+- `GET pedidos/site_listar?status=&busca=&com_anexo=1&limite=` —
+  fila (novo/em atendimento primeiro) com `anexos[]` (metadado),
+  `novos` e `total`. Permissão `pmPedidos`.
+- `GET pedidos/site_anexo?anexo_id=` — `{anexo:{nome, mime,
+  conteudo_base64}}`, só da própria instalação, com histórico de
+  download. Permissão `pmPedidos`.
+- `POST pedidos/site_converter` `{id, destino, produto?}` —
+  `pedido|os|venda` conversão **única** entre si (repetir devolve o
+  mesmo; outro destino = 409 `JA_CONVERTIDO`); `cliente|produto`
+  cadastro idempotente que **não fecha** o pedido do site (produto
+  da arte primeiro, OS/pedido depois já com ele). OS recebe os
+  anexos via APIv2 (falha = aviso + repetir retoma); pedido nasce
+  `origem_tipo=site, origem_id=<nº do site>` com contato/anexos no
+  detalhe da lista. Permissão `pmPedidosConverter`.
+- `POST pedidos/site_status` `{id, status}` — atender/arquivar sem
+  converter (convertido não volta p/ `novo`). `pmPedidosEditar`.
+- `pedidos/listar?origem=site` filtra os nascidos do site e traz
+  `site{...anexos}`; `pedidos/relatorios` traz `site{recebidos,
+  novos, com_anexo, viraram_pedido/os/venda, produto_cadastrado,
+  arquivados}` e a exportação ganha origem/anexos.
+
 ## Rotas principais
 
 - `GET pedidos/listar?tipo=&status=&os_id=` — pedidos com itens

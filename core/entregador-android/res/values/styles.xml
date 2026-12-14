@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema claro limpo (neutro, sem fundo alaranjado). Diálogos, campos e
+         caixas de seleção seguem este tema; o app troca p/ AppThemeDark
+         quando o entregador escolhe escuro (ou o celular está no escuro). -->
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F6F7F9</item>
+        <item name="android:statusBarColor">#F6F7F9</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#B44A00</item>
+        <item name="android:textColorPrimary">#171A21</item>
+        <item name="android:textColorSecondary">#5B6472</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <!-- Tema escuro neutro (cinza fechado, acento discreto). -->
+    <style name="AppThemeDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#101214</item>
+        <item name="android:statusBarColor">#101214</item>
+        <item name="android:navigationBarColor">#1A1D21</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">#E8A06A</item>
+        <item name="android:textColorPrimary">#F2F4F7</item>
+        <item name="android:textColorSecondary">#A8B0BC</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

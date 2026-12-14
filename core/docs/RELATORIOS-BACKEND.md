@@ -216,7 +216,7 @@ gerente em Extras → Configurações do Painel → Permissões dos
 módulos). Sem permissão: item some do Extras e a rota nega
 (`['pmRelatorios','cSistema']` no `permissions_map.php`).
 
-## Centralização de verdade (1.0.1)
+## Centralização de verdade (1.6.25m)
 
 `centralizar_relatorios` (configuração deste módulo, padrão
 ligado): ligado + Relatórios instalado/ativo = relatórios dos

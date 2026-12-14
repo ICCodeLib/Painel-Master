@@ -1,7 +1,7 @@
 # Tutorial interativo — motor, registro e módulo
 
-Core **1.0.1** + módulo **Tutorial v1.0.1** (`mapos-tutorial`,
-`minPanelVersion` 1.0.1 — motor/rotas nasceram nesta geração).
+Core **1.8.0m** + módulo **Tutorial v3.2.0** (`mapos-tutorial`,
+`minPanelVersion` 1.8.0 — motor/rotas nasceram nesta geração).
 
 ## Desenho (pedido do Edgar)
 

@@ -709,7 +709,7 @@ pendente|conferido|divergente, `conferido_por/em`,
   `reducao_z_numero`/`conferencia_estado`; manifesto declara o
   relatório `pdv-fechamentos` p/ a área central.
 
-## Comunicação: entrega na tela logada + diagnóstico (Core 1.0.1, TV v1.6.3, PDV v1.6.20)
+## Comunicação: entrega na tela logada + diagnóstico (Core 1.6.0, TV v1.6.3, PDV v1.6.20)
 
 - `tv/terminal` traz `comunicacao`: com `dispositivo_id` válido, a
   fila daquele dispositivo (+ presença/heartbeat); com
@@ -794,7 +794,7 @@ autenticado e regravada. Erro de banco ao ler senhas de operador
 retorna 502 `BASE_DB_UNREACHABLE`/`senha_pdv_banco_erro`, nunca
 "senha não definida". Diagnóstico de recusa inclui instalação e banco.
 
-## Login do caixa — limite próprio do PDV (PDV v1.6.35, Core 1.0.1)
+## Login do caixa — limite próprio do PDV (PDV v1.6.35, Core 1.6.5m)
 
 - `POST pdv/usuario_login {identificador, senha, ip, cliente_app,
   senha_automatica}`: resolve a identidade (ID/crachá/CPF/e-mail,
@@ -820,3 +820,7 @@ retorna 502 `BASE_DB_UNREACHABLE`/`senha_pdv_banco_erro`, nunca
   operador resolvido. Log `[pdv_login]` idem, sem senha/hash/e-mail.
 - `pdv/login_teste` devolve também `limite_login` (config) e
   `bloqueios_ativos`.
+
+## 1.8.6m — caixa automático, malote, senha de fechamento, OS/garantia
+
+Ver `docs/PAINEL-MASTER-V1.8.6M.md` (contrato completo das rotas `pdv/estado`, `pdv/caixa/abrir|fechar` e importar OS).

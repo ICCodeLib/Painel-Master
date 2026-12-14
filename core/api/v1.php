@@ -3,7 +3,7 @@
  * PAINEL Master — Mobile App REST API v1 (PHP 8.2 ou superior + SQLite/MySQLi)
  * Licença: MIT
  *
- * Versão (1.0.1): `apiVersion` e `X-API-Version` são a versão do
+ * Versão (1.7.0m): `apiVersion` e `X-API-Version` são a versão do
  * PRODUTO (PAINEL_MASTER_VERSION, fonte única em version.txt), igual à
  * API de módulos — não existe número de contrato separado aqui. O
  * contrato é a rota `v1`; a API de conexão tem contrato próprio

@@ -113,8 +113,8 @@ func (p *painelFalso) handler() http.Handler {
 		}
 		switch r.URL.Query().Get("route") {
 		case "config":
-			fmt.Fprintf(w, `{"ok":true,"local":{"nome":"Loja Teste"},"painel":{"versao":"1.0.1"},
-				"modulos":[{"slug":"pdv","nome":"PDV","versao":"1.0.1"}],
+			fmt.Fprintf(w, `{"ok":true,"local":{"nome":"Loja Teste"},"painel":{"versao":"1.7.2m"},
+				"modulos":[{"slug":"pdv","nome":"PDV","versao":"1.7.2"}],
 				"pacotes":[{"id":"abc123","nome":"PDV Caixa","arquivo":"PDV-Caixa.exe",
 				"versao":"3.1.0","sha256":%q,"tamanho":%d}],
 				"atualizado_em":"2026-12-12 05:00:00"}`, p.hash, len(p.conteudo))
@@ -126,7 +126,7 @@ func (p *painelFalso) handler() http.Handler {
 			}
 			_, _ = w.Write(p.conteudo)
 		case "atualizar_painel":
-			fmt.Fprint(w, `{"ok":true,"resumo":"Painel atualizado p/ 1.0.1."}`)
+			fmt.Fprint(w, `{"ok":true,"resumo":"Painel atualizado p/ 1.7.3m."}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			fmt.Fprint(w, `{"ok":false,"erro":"rota desconhecida"}`)
@@ -168,7 +168,7 @@ func TestAtualizacaoCompletaComServidorDeTeste(t *testing.T) {
 	if painel.viuAuth != "Bearer tok-9999" {
 		t.Errorf("auth enviada: %q", painel.viuAuth)
 	}
-	if v.NomeLocal != "Loja Teste" || v.PainelVersao != "1.0.1" || len(v.Pacotes) != 1 {
+	if v.NomeLocal != "Loja Teste" || v.PainelVersao != "1.7.2m" || len(v.Pacotes) != 1 {
 		t.Fatalf("verificação inesperada: %+v", v)
 	}
 	if v.Pacotes[0].Estado != "atualizacao" {

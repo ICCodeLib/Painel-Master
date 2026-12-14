@@ -1,6 +1,6 @@
 <?php
 /**
- * PAINEL Master — receptor público da telemetria anônima (1.0.1)
+ * PAINEL Master — receptor público da telemetria anônima (1.6.24m)
  *
  * POST index.php?api=telemetria&route=ping
  * JSON: {install_id, panel_version, modules:[{slug,version}],

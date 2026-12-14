@@ -26,7 +26,7 @@ nossos com seletor de cliente (`crediarioSlugsComTermometro()`).
 - Cliente/OS/venda nativos só pela APIv2 (`maposApiRequest`); nenhuma
   escrita em tabela nativa.
 
-**Dois saldos separados** (regra do Edgar, 1.0.1;
+**Dois saldos separados** (regra do Edgar, 1.6.19m;
 `crediarioBuckets()`): o **limite** (pagar depois —
 `uso`/`pagamento`/`ajuste`; `utilizado_centavos` = dívida,
 `disponivel_centavos` = limite − dívida) e o **saldo de troca**

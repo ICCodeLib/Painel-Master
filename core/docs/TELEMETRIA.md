@@ -21,7 +21,7 @@ esta página descreve exatamente o que acontece.
   "evento": "instalacao",
   "painel_id": "ID único desta instalação do Painel",
   "server_os": "linux | windows | other",
-  "panel_version": "1.0.1"
+  "panel_version": "1.7.3"
 }
 ```
 

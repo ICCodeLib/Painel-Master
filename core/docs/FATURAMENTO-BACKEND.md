@@ -1,6 +1,6 @@
 # Faturamento em lote e parcial — backend no Core (rotas `faturamento/*`)
 
-Backend do módulo **Faturamento v1.0.0** (Core 1.0.1):
+Backend do módulo **Faturamento v1.0.0** (Core 1.6.19m):
 `moduleApiFaturamento()` em `lib.php`, despachado em
 `moduleApiDispatchInterno()`. Só a chave do módulo `mapos-faturamento`
 acessa. A tela é só apresentação e chama
@@ -92,7 +92,7 @@ por status/tipo, adiantamentos e parcelas a vencer em 30 dias.
 Declarado no manifesto (`reports` + `relatorios_ativos`) p/ a área
 central; CSV/XLS gerados na tela do módulo.
 
-## v1.1.0 (Core 1.0.1) — holerites e terceirizados
+## v1.1.0 (Core 1.6.19m) — holerites e terceirizados
 
 - Permissão nova **`pmFaturamentoFinanceiro`** (backend aceita ela ou
   `cSistema`); `faturamento/config` devolve `usuario.pode_financeiro`.
@@ -115,7 +115,7 @@ central; CSV/XLS gerados na tela do módulo.
   observações; 403 sem permissão; telas HTTP 200 no ambiente.
   Impressão/PDF depende do navegador/impressora do Edgar.
 
-## 1.0.1 (Core 1.0.1) — funcionário vinculado ao usuário
+## 3.2.0 (Core 1.8.0m) — funcionário vinculado ao usuário
 
 - `faturamento/usuarios_vinculo` (GET, financeiro/admin): usuários da base + grupos p/ vincular, sem senha.
 - Funcionário 1:1 com `usuarios_id` único (nome/CPF/contato/grupo vêm do login); `comissao_percentual` e `demissao` novos; admin troca grupo e ativa/desativa login pela ficha. Terceirizado com `usuarios_id` único; funcionário ativo e terceirizado ativo não dividem o mesmo usuário.

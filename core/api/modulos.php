@@ -56,6 +56,12 @@
  *                           estorno, histórico e relatórios; PDV valida
  *                           o fiado contra o limite (ver
  *                           moduleApiCrediario e docs/PAGAR-DEPOIS-BACKEND.md)
+ *   cliente/*               Área do cliente (mine): pendências a
+ *                           pagar (lançamentos/parcelas/crediário),
+ *                           Pix com comprovante imagem/link e
+ *                           conferência da equipe — baixa só após
+ *                           aprovar (ver moduleApiClientePagamentos
+ *                           e docs/CLIENTE-PAGAMENTOS-BACKEND.md)
  *   tv/*                    TV Corporativa: playlists/itens por
  *                           destino (todos|caixa|terminal) com agenda,
  *                           fundo, exibições/relatórios e upload de
@@ -131,6 +137,14 @@
  *                           orcamento_status e relatorios; site
  *                           público em site.php + api/site.php
  *                           (ver moduleApiSite e docs/SITE-BACKEND.md)
+ *   integracoes/*           Integrações Externas (só configurações,
+ *                           só admin): Google Gemini/Calendário,
+ *                           Facebook página, WooCommerce + plugin
+ *                           WP autoconfigurador; públicas com auth
+ *                           própria integracoes/woo/parear e
+ *                           integracoes/google/callback (ver
+ *                           moduleApiIntegracoesExternas e
+ *                           docs/INTEGRACOES-EXTERNAS-BACKEND.md)
  *   comunicacao/*           Comunicação PDV<->TV: chamada de CLIENTE
  *                           (TV de chamada, tela/voz educadas, sem
  *                           motivo interno), chamada de SUPERVISOR
@@ -244,6 +258,29 @@ if (in_array($route, ['tv/vincular', 'tv/exibir', 'tv/heartbeat', 'tv/exibir/reg
 // Rastreio público da entrega (link do cliente, token próprio):
 // só status/previsão, sem chave de módulo nem dados pessoais.
 if ($route === 'entregas/rastreio') {
+    // Link antigo aberto no navegador (Accept: text/html): manda p/ a
+    // página do módulo na base em vez de devolver JSON cru. A página
+    // pede formato=json e recebe o JSON de sempre.
+    if (($_GET['formato'] ?? '') !== 'json'
+        && str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'text/html')) {
+        $tokenHtml = trim((string)($_GET['t'] ?? ''));
+        $instHtml = preg_match('/^(\d+)\./', $tokenHtml, $mHtml) ? (int)$mHtml[1] : 0;
+        $baseHtml = '';
+        if ($instHtml > 0) {
+            try {
+                $stHtml = $db->prepare('SELECT url FROM ext_installations WHERE id = ? LIMIT 1');
+                $stHtml->bind_param('i', $instHtml);
+                $stHtml->execute();
+                $baseHtml = rtrim(trim((string)($stHtml->get_result()->fetch_assoc()['url'] ?? '')), '/');
+                $stHtml->close();
+                $baseHtml = preg_replace('#/(index\.php|api(/.*)?)$#', '', $baseHtml) ?? $baseHtml;
+            } catch (Throwable $e) { $baseHtml = ''; }
+        }
+        if ($baseHtml !== '' && $tokenHtml !== '') {
+            header('Location: ' . $baseHtml . '/rastreio/?t=' . rawurlencode($tokenHtml), true, 302);
+            exit;
+        }
+    }
     $handledRastreio = entregasRastreioPublico($db, $cfg, (string)($_GET['t'] ?? ''));
     if ($handledRastreio !== null) {
         [$statusRastreio, $payloadRastreio] = $handledRastreio;
@@ -253,6 +290,87 @@ if ($route === 'entregas/rastreio') {
         }
         moduleApiJson(true, $payloadRastreio, $statusRastreio);
     }
+}
+
+// Contratos — assinatura pública por link (token próprio, sem chave).
+if (in_array($route, ['contratos/publico', 'contratos/publico_assinar'], true)) {
+    $handledContrato = contratosPublico($db, $cfg, $route, $_SERVER['REQUEST_METHOD'],
+        is_array($jsonBodyGlobal) ? $jsonBodyGlobal : [], $_GET,
+        (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+        (string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    if ($handledContrato !== null) {
+        [$statusContrato, $payloadContrato] = $handledContrato;
+        if ($statusContrato >= 400) {
+            moduleApiError((string)($payloadContrato['code'] ?? 'ERROR'),
+                (string)($payloadContrato['message'] ?? 'Erro.'), $statusContrato, $payloadContrato);
+        }
+        moduleApiJson(true, $payloadContrato, $statusContrato);
+    }
+}
+
+// Integrações Externas — rotas públicas com autenticação própria:
+// pareamento do plugin WordPress (token uso único/expiração) e
+// retorno OAuth do Google (state uso único/expiração). Nenhuma
+// devolve segredo; o resto de integracoes/* exige chave do módulo.
+
+// Webhook de pagamento (Mercado Pago/Asaas): autenticação própria
+// (assinatura/token do provedor) + confirmação consultando o
+// provedor. Pago -> pedido/lançamento/status no site, idempotente.
+if ($route === 'integracoes/pagamentos/webhook') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        moduleApiError('METHOD_NOT_ALLOWED', 'Use POST nesta rota.', 405);
+    }
+    $headersWh = [];
+    foreach ($_SERVER as $k => $v) {
+        if (str_starts_with((string)$k, 'HTTP_')) {
+            $headersWh[strtolower(str_replace('_', '-',
+                substr((string)$k, 5)))] = (string)$v;
+        }
+    }
+    $instWh = (int)($_GET['instalacao'] ?? $_GET['inst'] ?? 0);
+    $provWh = (string)($_GET['provedor'] ?? '');
+    if ($instWh <= 0 || $provWh === '') {
+        moduleApiError('VALIDATION', 'Webhook sem provedor/instalação.', 400);
+    }
+    $rWh = pagamentosProcessarWebhook($db, $cfg, $instWh, $provWh,
+        $headersWh, $rawBodyGlobal, $_GET);
+    if (!empty($rWh['pagamento']) && ($rWh['pagamento']['status'] ?? '') === 'pago') {
+        siteBasePagamentoConfirmado($db, $cfg, $rWh['pagamento']);
+    }
+    http_response_code((int)($rWh['http_status'] ?? 200));
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => !empty($rWh['ok']),
+        'ignorado' => !empty($rWh['ignorado']),
+        'status' => $rWh['pagamento']['status'] ?? null],
+        JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($route === 'integracoes/woo/parear') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        moduleApiError('METHOD_NOT_ALLOWED', 'Use POST nesta rota.', 405);
+    }
+    [$statusParear, $payloadParear] = integracoesWooParear($db, $cfg,
+        is_array($jsonBodyGlobal) ? $jsonBodyGlobal : []);
+    if ($statusParear >= 400) {
+        moduleApiError((string)($payloadParear['code'] ?? 'ERROR'),
+            (string)($payloadParear['message'] ?? 'Erro.'), $statusParear, $payloadParear);
+    }
+    moduleApiJson(true, $payloadParear, $statusParear);
+}
+if ($route === 'integracoes/google/callback') {
+    [$okCallback, $msgCallback] = integracoesGoogleCallback($db, $cfg,
+        (string)($_GET['code'] ?? ''), (string)($_GET['state'] ?? ''));
+    http_response_code($okCallback ? 200 : 400);
+    header('Content-Type: text/html; charset=utf-8', true);
+    echo '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        . '<title>Integrações Externas — Google</title>'
+        . '<body style="font-family:system-ui,sans-serif;padding:32px;max-width:560px;margin:auto">'
+        . '<h1 style="font-size:20px">' . ($okCallback ? 'Google conectado' : 'Não conectou') . '</h1>'
+        . '<p>' . htmlspecialchars($msgCallback, ENT_QUOTES, 'UTF-8') . '</p>'
+        . '</body></html>';
+    exit;
 }
 
 // Chave do módulo: X-Module-Key ou Bearer.
@@ -299,7 +417,7 @@ if ($gateSlug !== null) {
     moduleApiError((string)$gateSlug[1]['code'], (string)$gateSlug[1]['message'], (int)$gateSlug[0]);
 }
 
-// Telemetria anônima (1.0.1): agregados só p/ o módulo privado de
+// Telemetria anônima (1.6.24m): agregados só p/ o módulo privado de
 // exibição, com a chave dele. Fica antes do gate de deployment ativo
 // porque o módulo privado pode viver só no Painel (expansão), sem
 // implantação numa base; a chave válida + slug exato são o gate.
@@ -530,7 +648,7 @@ if ($route === 'bancada/anexo') {
 }
 $rawBody = $rawBodyGlobal;
 $jsonBody = $jsonBodyGlobal;
-// Inadimplência SaaS (1.0.1): bloqueia módulo/base do cliente que
+// Inadimplência SaaS (1.7.0m): bloqueia módulo/base do cliente que
 // não pagou, com contato do administrador. Ping segue p/ o card
 // mostrar o estado; Painel do admin nunca é bloqueado por aqui.
 if (!in_array($route, ['ping'], true) && (string)($ctx['module_slug'] ?? '') !== PAINEL_CONFIG_CENTRAL_SLUG) {
@@ -572,10 +690,17 @@ $handled = moduleApiEntregas($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD']
     ?? moduleApiTransferir($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
     ?? moduleApiRelatorios($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
     ?? moduleApiCrediario($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
+    ?? moduleApiClientePagamentos($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
     ?? moduleApiTv($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
     ?? moduleApiComunicacao($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
     ?? moduleApiTutorial($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
     ?? moduleApiSite($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
+    ?? moduleApiFuncoesExtras($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
+    ?? moduleApiIntegracoesExternas($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
+    ?? moduleApiMultifiliais($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
+    ?? moduleApiPrecosEstoque($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
+    ?? moduleApiFranquia($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
+    ?? moduleApiRh($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET)
     ?? moduleApiPedidosBancada($db, $cfg, $ctx, $route, $_SERVER['REQUEST_METHOD'], is_array($jsonBody) ? $jsonBody : [], $_GET);
 if ($handled !== null) {
     [$status, $payload] = $handled;

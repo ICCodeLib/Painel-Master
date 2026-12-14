@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup automático do Android (conta Google do aparelho): SÓ o banco
+     pessoal do "Meu bolso". Sessão/token (sharedpref), fila offline e o
+     resto nunca sobem. -->
+<full-backup-content>
+    <include domain="database" path="pessoal.db" />
+</full-backup-content>

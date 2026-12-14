@@ -1,4 +1,4 @@
-# Compras — backend (rotas `compras/*`, Core 1.0.1)
+# Compras — backend (rotas `compras/*`, Core 1.6.7m)
 
 Módulo `mapos-compras` v1.0.0. Separa dos Pedidos o processo de
 compras e a troca/devolução ao fornecedor. Dados próprios em
@@ -14,6 +14,8 @@ estoque e lançamentos pela APIv2 via Painel. Padrão financeiro:
 | `compras/detalhe?id=` | GET | Completo: itens, financeiro sincronizado, histórico |
 | `compras/nfe_previa` | POST | Prévia de XML (`xml_base64`, `xml_texto` colado ou `chave_acesso`): NF-e/NFC-e/CT-e/genérico, sugestões de vínculo, `ja_importada`, crédito disponível |
 | `compras/texto_previa` | POST | Extrai itens de texto de comprovante/OCR p/ prévia editável |
+| `compras/foto_ia_previa` | POST | Foto da notinha (1–4 JPG/PNG/WebP ≤5 MB) -> IA server-side -> mesma prévia do XML + `pagamento` sugerido; foto guardada como anexo do `rascunho_uuid` |
+| `compras/ia_testar` | POST | Testa chave+modelo da IA (só admin), sem enviar foto |
 | `compras/confirmar` | POST | Confirma NF-e (re-lê XML no Painel): fornecedor + item a item, estoque, crédito, conta a pagar |
 | `compras/manual` | POST | Compra manual/texto com `uuid` idempotente |
 | `compras/aplicar_estoque` | POST | Retoma entrada de estoque pendente sem duplicar |
@@ -51,6 +53,45 @@ usar_credito}`; `observacoes`.
   abatido (FIFO) reduz o valor; líquido zero não gera lançamento.
 - Falha parcial: status `pendente_estoque`/`financeiro_status:
   pendente`, retomável pelas rotas próprias.
+
+## Foto da notinha com IA (1.8.9m)
+
+- Configuração na central (Extras → Configurações do Painel →
+  Compras → IA (leitura da notinha)): `ia_ativa`, `ia_provedor`
+  (Gemini primeiro, extensível em `comprasIaProvedores()`),
+  `ia_modelo` (padrão `gemini-2.5-flash`) e `ia_chave_api` do tipo
+  `secret` da central — cifrada com a `app_key`, mascarada em toda
+  leitura/tela, auditoria só `[configurado]/[removido]`, só admin
+  altera. Botão "Testar conexão da IA" na mesma seção
+  (`centralActions` -> `compras/ajax_ia_testar`).
+- `compras/foto_ia_previa` exige `pmComprasLancar`. O Painel chama
+  o provedor server-side (chave só no cabeçalho `x-goog-api-key`,
+  timeout 45 s, TLS verificado) pedindo JSON estruturado
+  (`responseSchema`): fornecedor/documento, número, data, itens
+  (descrição/código/EAN/unidade/qtd/unitário/total), total,
+  desconto/frete, forma/vencimento/parcelas. Campo ilegível volta
+  vazio/0 p/ preencher — nunca inventado. Soma dos itens × total
+  da nota divergindo vira aviso na prévia.
+- A resposta cai na **mesma prévia editável do XML** (vínculo de
+  fornecedor/item lembrado — item também pela descrição do mesmo
+  fornecedor —, crédito, conferir/editar). Nada importa direto:
+  confirmar é `compras/manual` com `origem: foto_ia`, `uuid`
+  idempotente, `numero/serie/data_compra/valor_total_nota/
+  valor_desconto/valor_frete` editados na prévia e
+  `rascunho_uuid` ligando a(s) foto(s) original(is) como anexo da
+  compra. Mesma foto já confirmada avisa na prévia (hash do anexo).
+- Erros curtos pt-BR com próximo passo: `IA_DESLIGADA`,
+  `IA_SEM_CHAVE`, `IA_CHAVE_INVALIDA` (400/401/403/404 do
+  provedor), `IA_LIMITE` (429), `IA_SEM_INTERNET`
+  (transporte/timeout), `IA_ILEGIVEL` (sem itens), `IA_PROVEDOR`.
+  Manual/XML continuam funcionando em todos.
+- Uso em `ext_ia_uso` no banco do Painel (instalação, usuário,
+  provedor, modelo, ação, ok/erro, nº de fotos — sem chave, sem
+  imagem). A tela avisa que a foto é enviada ao provedor
+  configurado; custo/limite são da conta do provedor do dono.
+- Prova sem chave real: `tests/compras-ia.php` (mock do provedor
+  -> prévia, erros, segredo, uso). Chamada real só com a chave do
+  dono no servidor dele.
 
 ## Parsers
 

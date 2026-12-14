@@ -577,7 +577,7 @@ segue como fallback em `tvConfig()` até a primeira escolha nova.
 - Controller do módulo repassa `dispositivo_id` em `ajax_terminal`
   (antes descartado: exibição por dispositivo caía para playlist).
 
-## Comunicação: entrega na tela logada + diagnóstico (Core 1.0.1, TV v1.6.3, PDV v1.6.20)
+## Comunicação: entrega na tela logada + diagnóstico (Core 1.6.0, TV v1.6.3, PDV v1.6.20)
 
 - `tv/terminal` traz `comunicacao`: com `dispositivo_id` válido, a
   fila daquele dispositivo (+ presença/heartbeat); com
@@ -671,7 +671,7 @@ mudam.
   aparelho (mesmo fingerprint) cancela a pendente anterior dele.
   Revogar/excluir o dispositivo cancela a associação dele (o
   status não ressuscita sessão).
-- **Dispositivo único por aparelho (Core 1.0.1 / TV v2.2.4):**
+- **Dispositivo único por aparelho (Core 1.6.14m / TV v2.2.4):**
   `app_tv_dispositivos.fingerprint` (principal, ex.: `dev-...` do
   cookie do aparelho ou `tv-...` do navegador) +
   `fingerprint_alt` (ex.: `srv-...` IP+UA legado), ambos com
@@ -751,3 +751,7 @@ usuário do admin → 429 RATE_LIMITED):
   (Inserir), alias `ajax_associacao_inserir` e
   `ajax_associacao_qr` (auto-associação; o admin lê
   `?associar=TOKEN` da URL do QR).
+
+## 1.8.6m — integração com o PDV (destino do alerta por ação)
+
+Ver `docs/PAINEL-MASTER-V1.8.6M.md` (config `pdv_alerta_*`, banner MapOS 80%, `comunicacao/alertas_base`).

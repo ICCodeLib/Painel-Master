@@ -1,6 +1,6 @@
 # Entregas e Delivery — backend (rotas `entregas/*`)
 
-Módulo `mapos-entregas` v1.1.0 (Core 1.0.1) (slug canônico; o Core também aceita
+Módulo `mapos-entregas` v1.1.0 (Core 1.6.15m) (slug canônico; o Core também aceita
 `mapos-entregas-delivery`/`mapos-delivery` na chave, mas o manifesto
 deve usar `mapos-entregas`). Entregadores próprios ou externos
 (Uber/99/iFood/outro), fila de entregas ou retiradas na loja a
@@ -173,14 +173,98 @@ completa traz os mesmos links p/ as paradas pendentes, conforme o
   abre a **primeira** parada e vem com aviso; use o link de cada
   parada ou Google/Apple p/ a rota completa.
 
+## Rota sugerida, troco a levar e maquininha
+
+- **Rota sugerida** (vizinho mais próximo): `POST entregas/rota/sugerir`
+  `{entregador_id, data?, ids:[...], latitude?, longitude?}` gera a
+  ordem das paradas selecionadas a partir da posição informada >
+  posição do entregador (em rota/fresca) > loja (`endereco_loja`
+  geocodificado, com cache) > última posição > 1ª parada. Parada sem
+  coordenada fica no fim, na ordem atual, com aviso em `avisos`/
+  `sem_coordenada_ids`. A sugestão fica **pendente**
+  (`app_entregas_rota_sugestoes` + `rota_sugerida_ordem` em cada
+  entrega; nova sugestão substitui a pendente do dia) até
+  `POST entregas/rota/sugestao/decidir` `{sugestao_id, entregador_id?,
+  aceitar}` — aceitar grava `rota_ordem`, recusar mantém a ordem do
+  entregador; repetir a mesma decisão é idempotente
+  (`ja_decidida`). `GET entregas/rota/sugestao?entregador_id=&data=`
+  e `entregas/rota` (campo `sugestao`) devolvem a pendente com
+  paradas numeradas (`ordem_sugerida`/`parada_numero`,
+  `distancia_trecho_km`, `distancia_total_km`, `origem_tipo`).
+  `entregas/mapa` numera as paradas (`parada_numero`: sugestão
+  pendente manda) p/ o mapa ao vivo.
+- **Troco a levar**: `criar`/`atualizar` aceitam `troco_para` (nota
+  do cliente) e/ou `troco_a_levar` direto
+  (`troco_a_levar = troco_para − valor_a_receber`). A entrega expõe
+  `troco_a_levar(_centavos)`, `troco_status`
+  (`sem_troco|pendente|confirmado`), `troco_confirmado_em/valor/
+  por`. Com troco pendente, marcar saiu é **bloqueado** (409
+  `TROCO_PENDENTE`) em `entregas/status` a_caminho,
+  `entregas/app/iniciar` e evento `iniciar` — a menos que o corpo
+  traga `troco_confirmado=1`/`troco_confirmado_valor` (confirma e
+  sai num passo). Confirmação avulsa: `POST entregas/troco/confirmar`
+  (loja) e `POST entregas/app/troco_confirmar` (entregador),
+  idempotente, valor divergente = 409 `TROCO_VALOR_DIFERENTE`.
+  Mudar o valor do troco reabre a confirmação.
+- **Maquininha**: cadastro do entregador ganha `maquininha_codigo` e
+  `maquininha_empresa` (criar/atualizar, lista, mapa, perfil do app
+  editável e `entregador_maquininha_*` na entrega).
+
+## Vale do entregador (saldo em mãos), próxima da fila e origem
+
+- **Saldo em mãos** = dinheiro recebido das entregas sem acerto +
+  troco confirmado com ele − vales gerados/aceitos. Aparece em
+  `pagamento/listar` (`saldo_em_maos{disponivel, vale_maximo,
+  liquido_a_pagar_dinheiro, sobra_em_maos}`, `vales[]`), na fila e
+  nos ganhos do app.
+- **Mensagens da loja** (`entregas/mensagens` GET lista/conversa,
+  `.../contador`, `.../responder`, `.../lida`; pmEntregas): canal
+  central tipo mensagem/vale (alerta e chat com cliente fora).
+  Não lida = do entregador com `lida_em` nulo; contador soma vale
+  `solicitado` mesmo com a mensagem lida, sem duplicar. Responder
+  marca as dele como lidas; abrir a conversa não marca.
+- **Vale**: entregador pede pelas mensagens (`app/mensagens`
+  tipo=vale ou `POST entregas/app/vale {valor?, texto?}` →
+  `solicitado` + mensagem central); Financeiro gera
+  (`POST entregas/pagamento/vale_gerar {vale_id}` ou
+  `{entregador_id, valor}` total/parcial, alocado FIFO por entrega;
+  alias `faturamento/entregadores/vale_gerar`, lista
+  `.../vales`, cancelar `.../vale_cancelar`); entregador aceita/
+  recusa no app (`app/vale_aceitar|vale_recusar`, idempotente).
+  Aceite finaliza: lançamento despesa paga (Dinheiro) + comprovante
+  (`vale.comprovante`) no app/Financeiro. Vale aceito abate do
+  pagamento (`vale_abatido`, `liquido_dinheiro`; lançamento só do
+  líquido) e do esperado no acerto (`vales_total`) — sem duplicar.
+  `pagamento/gerar {usar_saldo_em_maos:1}` gera o vale do saldo
+  (aguarda aceite) e não trava na conferência.
+- **Próxima da fila**: cliente só é avisado quando a entrega dele é
+  a próxima (ordem da rota) e já saiu — uma vez
+  (`cliente_avisado_proxima_em/status`). Envio automático pelo
+  WhatsApp oficial das Integrações Externas se ligado
+  (`aviso_proxima_ativo`, `whatsapp_template_proxima`); senão fica
+  pendente + link manual. Rastreio público só mostra posição ao
+  vivo da próxima (`proxima_da_fila`).
+- **Saiu na origem**: ao sair p/ entrega (loja, app iniciar/evento
+  ou entrega inserida pelo entregador `POST entregas/app/criar`,
+  que nasce a caminho), OS/venda vinculada é marcada
+  "Saiu para entrega" no MapOS (`marcar_saiu_origem`,
+  `os_status_saiu`/`venda_status_saiu`; faturada/cancelada não muda;
+  status da OS criado se não existir, com histórico).
+
 ## Comprovante e recebimento
 
 `entregas/confirmar`: `{id, codigo, recebido_por, assinatura_nome,
 foto_base64, forma_recebimento, valor_recebido, troco_para}`.
 
 - Código: se informado, precisa conferir (errado = 422 + tentativa
-  registrada); se `exigir_codigo_confirmacao` estiver ligado, é
-  obrigatório. `exigir_assinatura`/`exigir_foto` idem.
+  registrada). **Comprovante mínimo**: basta **um** dos exigidos na
+  config (`exigir_codigo_confirmacao`/`exigir_foto`/
+  `exigir_assinatura`) — código **ou** foto **ou** assinatura
+  (nome/desenho); nenhum exigido = conclui sem comprovante. Sem
+  nenhum dos exigidos: 422 `COMPROVANTE_MINIMO` listando as opções.
+  Vale p/ `entregas/confirmar` e `entregas/app/concluir` (foto/
+  código já gravados contam e não são apagados ao concluir sem
+  reenviar).
 - Foto: base64 (com ou sem `data:`), JPEG/PNG/WebP conferidos pelos
   bytes, até `foto_max_kb` (padrão 800 KB), guardada em
   `app_entregas_entregas.foto_base64` com mime/bytes/hash — lista e
@@ -307,6 +391,20 @@ valem os padrões. `entregas/app/fila` devolve
   estimada (soma haversine, salto de GPS com velocidade implícita
   >160 km/h não soma), `inicio`/`fim`. Entregador inexistente 404,
   data inválida 422.
+- **Site de rastreio do cliente** (1.8.10m, página do módulo
+  Entregas): `files/rastreio/index.php` + `.htaccess` do pacote,
+  implantados na raiz da base em `/rastreio/` (padrão `/entregador`
+  e `/tv`). Link gerado em `entregas/rastreio/gerar`:
+  `{url da base}/rastreio/?t={token}` — antes apontava p/
+  `api/modulos.php` do Painel ("página não publicada" na hospedagem
+  que não serve `/api/`, e devolvia JSON). Abre sem login, mostra
+  andamento/etapas e mapa (OpenStreetMap embutido) com onde está o
+  entregador, atualizando a cada 15s; após `entregue`, mostra
+  "Entrega finalizada" + contato da loja + botão WhatsApp. A página
+  consulta os dados pelo servidor (`?dados=1`, endereço do Painel do
+  `pm_mapos-entregas_painel.json`, só a URL; chave nunca lida).
+  Link antigo aberto no navegador (`Accept: text/html` sem
+  `formato=json`) redireciona 302 p/ a página na base.
 - **Rastreio público** (`entregasRastreioPublico`, link do cliente):
   `posicao{latitude, longitude}` **arredondadas a 3 casas**
   (~100m) + `atualizado_em`/`idade_seg`, só se `a_caminho`,
@@ -315,7 +413,7 @@ valem os padrões. `entregas/app/fila` devolve
   sempre (ex.: "Entregador a caminho, a cerca de 1,9 km.",
   "Entregador chegando."). Fora dessas condições as chaves
   `posicao`/`distancia_restante_km` são omitidas. **Nunca**
-  telefone, placa ou nome completo (só primeiro nome, como antes).
+  telefone, placa ou nome completo (só primeiro nome, como antes). Inclui `loja{nome,telefone,email,endereco,whatsapp_link}` (emitente da base, dado público da empresa) p/ a tela de entrega finalizada.
 - Schema: `app_entregas_posicoes` (`entregador_id`, `entrega_id`
   null, `latitude`, `longitude`, `precisao_m`, `velocidade_kmh`,
   `direcao`, `bateria_pct` null, `registrado_em`, `created_at`;
@@ -338,7 +436,7 @@ demanda (`ensureEntregasSchema`), sem SQL em tabela nativa.
 
 - `slug: "mapos-entregas"`, `name: "Entregas e Delivery"`,
   `version: "1.1.0"`, `minPhpVersion: "8.5.0"`,
-  `minPanelVersion: "1.0.1"`, `author:
+  `minPanelVersion: "1.6.15"`, `author:
   "Edgar Meireles"`, rota sem prefixo (ex.: `entregas`, conferir
   colisão com controller nativo — guia item 27), ícone Lucide
   (ex.: `truck`/`bike`/`package`).
@@ -400,10 +498,10 @@ entregador/entregas/acerto nº 1, cliente nº 35); módulo temporário
 de config removido do catálogo de teste ao fim. Sem confirmação no
 servidor do Edgar; frontend/manifesto são de outra frente.
 
-## Prova v1.1.0 (Core 1.0.1, ambiente de teste)
+## Prova v1.1.0 (Core 1.6.15m, ambiente de teste)
 
 Core sincronizado p/ a cópia de teste e harness HTTP real contra a
-API de módulos (chave do módulo implantado, `apiVersion: 1.0.1`):
+API de módulos (chave do módulo implantado, `apiVersion: 1.6.15`):
 **32/32 OK** — config c/ template de retirada, retirada sem
 endereço c/ taxa 0 forçada, atribuir/`a_caminho` recusados,
 WhatsApp de retirada, confirmar retirada, origem pedido
@@ -425,7 +523,7 @@ teste ficaram no ambiente (marker `TESTE-ENT11-*`). Sem
 confirmação no servidor do Edgar; frontend/manifesto são de outra
 frente.
 
-## v1.2.0 (Core 1.0.1) — botão moto, troca, pagamento, app
+## v1.2.0 (Core 1.6.19m) — botão moto, troca, pagamento, app
 
 - **Origem troca**: `origem_tipo=troca` lê `app_pedidos` com `tipo`
   começando em `troca` (senão 409 orientando origem pedido).
@@ -504,3 +602,49 @@ completa aponta 1 falha fora do Core: `ajax_mapa`/
 `ajax_rota_historico` do módulo ainda sem entrada no snippet de
 permissões do manifesto (frente do módulo). Sem confirmação no
 servidor do Edgar.
+
+## APK do entregador (Core 1.8.3m)
+
+Endpoint público `index.php?api=entregador&route=<rota>&base=<id>`
+sem chave de módulo, despachando p/ `entregas/app/*` (reuso de
+login/fila/aceitar/iniciar/concluir/valores/perfil/histórico/
+posição + config/cadastro/documentos/recuperar/status/oferta/
+recusar/evento/ganhos/mensagens/ocorrência/pix/excluir_conta/
+baixar_apk). Contrato, correspondência e limites:
+`docs/APP-ENTREGADOR.md`.
+
+## 1.8.11m — APK da loja, código de acesso, pagamento no Financeiro
+
+- **APK identificado**: `baixar_apk?base=<id>` injeta no APK
+  Signing Block o par `0x504d4c4a` com `{painel_url, base_id,
+  empresa_nome, desenvolvedor}` (multi-canal; assinatura v2/v3
+  intacta; sem segredo). A tela de Entregadores monta o link do
+  `base_id`/`empresa_nome` gravados no deploy
+  (`pm_<slug>_painel.json`). Contrato: `docs/APP-ENTREGADOR.md`.
+- **Código de acesso do entregador** (admin): rotas
+  `entregas/acesso/codigo` (gera/regenera; código só na resposta,
+  hash no banco, regenerar revoga token),
+  `entregas/acesso/vincular_usuario` e `entregas/usuarios`
+  (usuários ativos p/ select). Corpo usa `usuario_vinculo_id`
+  (`usuario_id` é o usuário da sessão). `acesso/definir` também
+  aceita o vínculo. Login do app aceita `{codigo_acesso}` e mantém
+  login+senha de reserva; usuário vinculado desativado bloqueia
+  login e revoga token nas rotas do app. `app/config` devolve
+  `empresa_nome` e `desenvolvedor`.
+- **Pagamento/conferência no Financeiro**: as telas de Pagamentos
+  e Acerto saíram do módulo Entregas; ficam em Faturamento →
+  Entregadores, delegando às mesmas rotas `entregas/pagamento/*` e
+  `entregas/acerto*` (permissão `pmFaturamentoFinanceiro` equivale
+  a admin nessas rotas; delegação em `faturamento/entregadores/*`
+  exige Entregas ativo). Regra da tabela ganha `tipo_calculo`
+  (`fixo`|`por_km`|`percentual` do cobrado), `valor_minimo` (piso)
+  e `entregador_id` (regra do entregador vence a geral); item do
+  pagamento guarda snapshot (`tipo_calculo`, `base_calculo`,
+  `valor_unitario`). Gerar tem trava por entregador + `uuid` +
+  `pagamento_id` (nunca paga a mesma entrega duas vezes).
+- **Conferência do recebido** (config
+  `conferencia_recebido_ativa`, padrão ligada): gerar pagamento com
+  dinheiro recebido e sem acerto no período responde 409
+  `CONFERENCIA_PENDENTE` (confirmar com
+  `confirmar_sem_conferencia:true`); desligada, o acerto fecha sem
+  `valor_entregue`, marcado `conferido=0`.
