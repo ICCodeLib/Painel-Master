@@ -1,4 +1,4 @@
-// Pedidos v1.0.1 — apresentação (responsivo PC + celular).
+// Pedidos v3.2.28 — apresentação (responsivo PC + celular).
 // Arquivo externo versionado: a CSP da base é script-src 'self'
 // (script inline, mesmo com nonce, é bloqueado).
 document.addEventListener('DOMContentLoaded', function () {
@@ -652,7 +652,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .catch(function (err) { listaBox.textContent = err.message || 'Consulta indisponível agora.'; });
     });
   });
-  // ---- Troca simples (v1.0.1): finalizar + modal venda/OS ----
+  // ---- Troca simples (v3.2.27): finalizar + modal venda/OS ----
   var trocaForm = document.getElementById('pm-ped-troca-form');
   if (trocaForm) {
     var novoItem = document.getElementById('pm-ped-novo-item');
@@ -918,6 +918,135 @@ document.addEventListener('DOMContentLoaded', function () {
       var leitor = new FileReader();
       leitor.onload = function () { alvo.value = String(leitor.result || ''); };
       leitor.readAsDataURL(arquivo);
+    });
+  });
+
+  /* ---- Alertar entregador a partir do pedido ---- */
+  var appPed = document.getElementById('pm-pedidos-app');
+  function escPed(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function csrfPed() {
+    var nome = appPed ? appPed.getAttribute('data-csrf-cookie') : '';
+    var partes = document.cookie.split(';');
+    for (var i = 0; i < partes.length; i++) {
+      var par = partes[i].trim().split('=');
+      if (par[0] === nome) return decodeURIComponent(par.slice(1).join('='));
+    }
+    var campo = appPed ? document.querySelector(
+      'input[name="' + appPed.getAttribute('data-csrf-name') + '"]') : null;
+    return campo ? campo.value : '';
+  }
+  function chamarPed(url, metodo, dados) {
+    var opcoes = { method: metodo, credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' } };
+    if (metodo === 'POST') {
+      var fd = new FormData();
+      fd.append(appPed.getAttribute('data-csrf-name'), csrfPed());
+      Object.keys(dados || {}).forEach(function (k) { fd.append(k, dados[k]); });
+      opcoes.body = fd;
+    }
+    return fetch(url, opcoes).then(function (r) { return r.text(); })
+      .then(function (t) {
+        var json = null;
+        try { json = JSON.parse(t); } catch (e) { json = null; }
+        if (!json) throw new Error('Sem resposta do servidor. Recarregue e tente de novo.');
+        if (json.csrf_hash && appPed) {
+          document.querySelectorAll('input[name="' +
+            appPed.getAttribute('data-csrf-name') + '"]').forEach(function (c) {
+            c.value = json.csrf_hash;
+          });
+        }
+        if (!json.ok) throw new Error(json.error || 'Não deu certo. Tente de novo.');
+        return json;
+      });
+  }
+  var rotuloAlerta = { enviado: 'Enviado', lido: 'Lido',
+    confirmado: 'Confirmado', recusado: 'Recusado', respondido: 'Respondido' };
+  function abrirAlertaEntregador(pedidoId, codigo) {
+    var raiz = document.getElementById('pm-ped-alerta-raiz');
+    if (!raiz || !appPed) return;
+    raiz.innerHTML = '<div class="pm-ped-modal" role="dialog" aria-label="Alertar entregador">'
+      + '<div class="pm-ped-modal-caixa"><h3>Alertar entregador — pedido '
+      + escPed(codigo) + '</h3>'
+      + '<p class="pm-ped-muted">O alerta aparece na tela do entregador no app; '
+      + 'ele confirma, recusa ou responde por lá e a resposta volta aqui.</p>'
+      + '<div><label>Entregador</label><select id="pm-ped-alerta-entregador">'
+      + '<option value="">Carregando…</option></select></div>'
+      + '<div><label>Mensagem do alerta</label>'
+      + '<textarea id="pm-ped-alerta-texto" maxlength="500" rows="3" '
+      + 'placeholder="Ex.: pedido pronto p/ coleta, cliente esperando"></textarea></div>'
+      + '<div class="pm-ped-alert" id="pm-ped-alerta-feedback" hidden></div>'
+      + '<div id="pm-ped-alerta-historico"></div>'
+      + '<div class="pm-ped-actions">'
+      + '<button type="button" class="pm-ped-btn pm-ped-btn-primary" id="pm-ped-alerta-enviar">Enviar alerta</button>'
+      + '<button type="button" class="pm-ped-btn" id="pm-ped-alerta-fechar">Fechar</button>'
+      + '</div></div></div>';
+    var feedbackAlerta = document.getElementById('pm-ped-alerta-feedback');
+    function avisarAlerta(msg, erro) {
+      feedbackAlerta.hidden = !msg;
+      feedbackAlerta.textContent = msg || '';
+      feedbackAlerta.className = 'pm-ped-alert ' + (erro ? 'pm-ped-alert-err' : 'pm-ped-alert-ok');
+    }
+    document.getElementById('pm-ped-alerta-fechar').addEventListener('click',
+      function () { raiz.innerHTML = ''; });
+    function carregarHistorico() {
+      chamarPed(appPed.getAttribute('data-url-alertas-pedido')
+        + '?pedido_id=' + encodeURIComponent(pedidoId), 'GET')
+        .then(function (json) {
+          var lista = json.alertas || [];
+          document.getElementById('pm-ped-alerta-historico').innerHTML =
+            lista.length ? '<h4>Alertas deste pedido</h4>' + lista.map(function (a) {
+              return '<div class="pm-ped-muted"><strong>'
+                + escPed(rotuloAlerta[a.status] || a.status) + '</strong> · '
+                + escPed(a.entregador_nome || 'Entregador') + ' · '
+                + escPed(String(a.criado_em || '').slice(0, 16).replace('T', ' '))
+                + '<br>' + escPed(a.texto)
+                + (a.resposta_texto ? '<br>Resposta: ' + escPed(a.resposta_texto) : '')
+                + '</div>';
+            }).join('') : '';
+        }).catch(function () { /* histórico é acessório */ });
+    }
+    chamarPed(appPed.getAttribute('data-url-entregadores-alerta'), 'GET')
+      .then(function (json) {
+        var sel = document.getElementById('pm-ped-alerta-entregador');
+        var lista = (json.entregadores || []).filter(function (e) { return e.ativo; });
+        sel.innerHTML = lista.length
+          ? lista.map(function (e) {
+              return '<option value="' + escPed(e.id) + '">' + escPed(e.nome)
+                + (e.disponibilidade ? ' (' + escPed(e.disponibilidade) + ')' : '')
+                + '</option>';
+            }).join('')
+          : '<option value="">Nenhum entregador ativo (cadastre em Entregas)</option>';
+      }).catch(function (e) { avisarAlerta(e.message, true); });
+    carregarHistorico();
+    document.getElementById('pm-ped-alerta-enviar').addEventListener('click',
+      function () {
+        var entregadorId = document.getElementById('pm-ped-alerta-entregador').value;
+        var texto = document.getElementById('pm-ped-alerta-texto').value.trim();
+        if (!entregadorId) { avisarAlerta('Escolha o entregador.', true); return; }
+        if (!texto) { avisarAlerta('Escreva a mensagem do alerta.', true); return; }
+        this.disabled = true;
+        chamarPed(appPed.getAttribute('data-url-alerta-entregador'), 'POST', {
+          entregador_id: entregadorId, texto: texto,
+          pedido_id: pedidoId, origem_ref: codigo
+        }).then(function (json) {
+          avisarAlerta(json.mensagem || 'Alerta enviado.', false);
+          document.getElementById('pm-ped-alerta-texto').value = '';
+          carregarHistorico();
+        }).catch(function (e) { avisarAlerta(e.message, true); })
+          .then(function () {
+            var b = document.getElementById('pm-ped-alerta-enviar');
+            if (b) b.disabled = false;
+          });
+      });
+  }
+  document.querySelectorAll('[data-pm-alerta-entregador]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      abrirAlertaEntregador(btn.getAttribute('data-pedido-id'),
+        btn.getAttribute('data-pedido-codigo') || '');
     });
   });
 })();

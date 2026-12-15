@@ -2,10 +2,19 @@
 
 **Autor/Criador:** Edgar Meireles · Licença MIT · https://github.com/ICCodeLib/-Map-OS---Painel-Extra
 
-Menu **Extras → Pedidos & Trocas** da base (MapOS). Versão **1.0.1**,
-PHP 8.2+, Painel Master 1.0.1+.
+Menu **Extras → Pedidos & Trocas** da base (MapOS). Versão **3.2.28**,
+PHP 8.2+, Painel Master 1.10.5m+ (aba Do site).
 
 ## O que faz
+- **Pedidos do site (aba Do site)**: o formulário do site (Sites Pro)
+  cai aqui com contador de novos, contato, mensagem e **foto/arquivo
+  anexado** (até 3, imagem/PDF — ver e baixar só logado; o arquivo
+  fica no Painel, sem link público). **Virar pedido** (origem Site,
+  na lista de Pedidos), **abrir OS** (anexo vai junto p/ a OS) ou
+  **virar venda**, em **conversão única**; **cadastrar cliente** e
+  **cadastrar produto** (da arte/foto) são idempotentes e **não
+  fecham** o pedido do site — depois ele vira pedido/OS/venda já
+  com o produto. Atender/arquivar sem converter também dá.
 - **Três tipos separados** no Novo: **Pedido do cliente** e **Troca
   do cliente** (cliente obrigatório, com busca) e **Pedido de
   estoque** (sem cliente). **Origem venda/OS opcional** em todos.

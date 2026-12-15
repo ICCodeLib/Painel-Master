@@ -116,7 +116,7 @@ teste, com dados de teste criados e removidos ao final:
 6. Teste real completo no ambiente de teste; só então atualizar o
    projeto como definitivo e gerar o ZIP da nova versão do módulo.
 
-## 7. Implementado na v2.2.6 (2026-12-09, geração 1.0.1 do Core)
+## 7. Implementado na v2.2.6 (2026-12-09, geração 1.4.12m do Core)
 
 - Rotas no Core (`api/modulos.php`): `pedidos/listar|criar|aprovar|
   status|excluir|importar_origem|importar_para|converter_venda|
@@ -329,3 +329,13 @@ ponta, o Core/Painel precisa evoluir (outro agente/geração):
   conta a receber direto (hoje: não; fatura na base) e com qual
   forma/vencimento padrão — sem essa decisão, não gerar lançamento
   por conta própria (risco de duplicar com o faturamento nativo).
+
+## Pedidos do site (v3.2.28)
+
+A aba **Do site** lê a fila do Site pelo Painel (`pedidos/site_listar`),
+baixa anexo sob demanda (`pedidos/site_anexo`, conteúdo em base64 só
+p/ usuário logado; arquivo guardado no Painel, sem URL pública) e
+converte pela mesma regra do Site (`pedidos/site_converter`):
+pedido/OS/venda em conversão única, cliente/produto como cadastro
+idempotente. O módulo nunca fala com o site nem com a base direto:
+formulário público → Painel → (APIv2/banco da base) só pelo Painel.

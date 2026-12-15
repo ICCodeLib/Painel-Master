@@ -1,6 +1,6 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
-/* Casca fina de relatórios (1.0.1): a tela é o renderizador comum
+/* Casca fina de relatórios (1.6.25m): a tela é o renderizador comum
    do Core (pm_relatorios_comum), o mesmo da área central de
    Relatórios. Definição uma vez só no manifesto (reports[]); dados
    pela rota ajax do módulo. Com a centralização ligada, o botão

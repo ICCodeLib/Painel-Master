@@ -1,4 +1,4 @@
-// PDV / Frente de Caixa v1.0.1 — rodapé colado embaixo (fluxo flex,
+// PDV / Frente de Caixa v3.2.13 — rodapé colado embaixo (fluxo flex,
 // sem fixed/reserva) e importar Pedido/OS sem botões na tela: bipar/
 // digitar QR/código de OS/pedido na pesquisa + Enter, ou modal (F3).
 // v1.6.32 — banco local baixa de verdade:
@@ -311,7 +311,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
   function feedback(msg, tipo) {
-    // Erro não deixa "Carregando…" para sempre (1.0.1).
+    // Erro não deixa "Carregando…" para sempre (1.8.0m).
     if (msg && tipo === 'err') {
       document.querySelectorAll('*').forEach(function (el) {
         if (!el.children.length && /^Carregando/.test(el.textContent.trim())) el.textContent = msg;
@@ -2009,6 +2009,33 @@ document.addEventListener('DOMContentLoaded', function () {
   function offlineAtivo() { return boolDe(config.offline_ativo, true); }
   function estaOffline() { return !navigator.onLine || conexaoOk === false; }
   function turnoAbertoLocal() { return !!(turno && (turno.id || turno.uuid)); }
+  // Caixa automático das configurações (3.2.4): número/nome do
+  // terminal vinculado ou da configuração — nunca campo editável.
+  function caixaAutomatico() {
+    var t = estado.terminal || {};
+    var cx = estado.caixa || null;
+    if (!cx && t.caixa_id && Array.isArray(estado.caixas)) {
+      cx = estado.caixas.filter(function (c) { return Number(c.id) === Number(t.caixa_id); })[0] || null;
+    }
+    if (!cx && Array.isArray(estado.caixas) && estado.caixas.length === 1) cx = estado.caixas[0];
+    var el = $('pm-pdv-caixa-auto');
+    return {
+      id: (cx && cx.id) || t.caixa_id || (el && Number(el.dataset.caixaId)) || null,
+      numero: String((turno && turno.caixa_numero) || (cx && cx.numero) || t.caixa_numero ||
+        config.caixa_numero || estado.caixa_numero || (el && el.dataset.caixaNumero) || ''),
+      nome: (turno && turno.caixa_nome) || (cx && cx.nome) || t.caixa_nome ||
+        (el && el.dataset.caixaNome) || ''
+    };
+  }
+  function rotuloCaixaAuto() {
+    var c = caixaAutomatico();
+    if (!c.numero && !c.nome) return 'Definido nas configurações ao abrir';
+    return (c.numero ? 'Nº ' + c.numero : '') + (c.nome ? (c.numero ? ' — ' : '') + c.nome : '');
+  }
+  function atualizarCaixaAuto() {
+    var el = $('pm-pdv-caixa-auto-texto');
+    if (el) el.textContent = rotuloCaixaAuto();
+  }
   function normalizarTexto(s) {
     return String(s == null ? '' : s).toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -2111,6 +2138,54 @@ document.addEventListener('DOMContentLoaded', function () {
       salvo_em: new Date().toISOString()
     };
     kvSet('sessao', sessaoLocal);
+  }
+  // Venda em curso neste aparelho (3.2.4): atualizar a página mantém
+  // itens/cliente/origem/desconto/pagamentos do MESMO turno e com o
+  // MESMO UUID (finalizar depois não duplica). Limpa ao finalizar/
+  // cancelar/fechar; turno diferente descarta.
+  var vendaLocalPronta = false;
+  function chaveTurnoLocal() {
+    return turno ? String(turno.id || turno.uuid || '') : '';
+  }
+  function salvarVendaLocal() {
+    if (!vendaLocalPronta) return;
+    if (!turnoAbertoLocal() || (!itens.length && !cliente && !origem)) {
+      lsGravar('venda_em_curso', null); return;
+    }
+    lsGravar('venda_em_curso', {
+      turno: chaveTurnoLocal(), usuario_id: usuario.usuario_id || null,
+      venda_uuid: vendaUuid, itens: itens, itens_cancelados: itensCancelados,
+      cliente: cliente, origem: origem,
+      desconto_total: ($('pm-pdv-desconto-total') || {}).value || '',
+      pagamentos: pagamentosAtuais()
+    });
+  }
+  function restaurarVendaLocal() {
+    var v = lsLer('venda_em_curso', null);
+    vendaLocalPronta = true;
+    if (!v || !turnoAbertoLocal() || String(v.turno || '') !== chaveTurnoLocal() ||
+        (v.usuario_id && usuario.usuario_id && Number(v.usuario_id) !== Number(usuario.usuario_id)) ||
+        !Array.isArray(v.itens) || !v.itens.length) {
+      if (v && turnoAbertoLocal() && String(v.turno || '') !== chaveTurnoLocal()) {
+        lsGravar('venda_em_curso', null);
+      }
+      return;
+    }
+    itens = v.itens; itensCancelados = Array.isArray(v.itens_cancelados) ? v.itens_cancelados : [];
+    origem = v.origem || null;
+    if (v.venda_uuid) vendaUuid = v.venda_uuid;
+    if (v.desconto_total) $('pm-pdv-desconto-total').value = v.desconto_total;
+    if (v.cliente && v.cliente.id) selecionarCliente(v.cliente);
+    (v.pagamentos || []).forEach(function (pg) {
+      var input = document.querySelector('#pm-pdv-pagamentos [data-forma="' + pg.forma + '"]');
+      if (input && pg.valor_centavos) input.value = formatarCentavos(pg.valor_centavos);
+      if (pg.forma === 'dinheiro' && pg.recebido_centavos) {
+        var rec = $('pm-pdv-recebido-dinheiro');
+        if (rec) rec.value = formatarCentavos(pg.recebido_centavos);
+      }
+    });
+    renderItens(); recalcular();
+    feedback('Venda em curso restaurada neste aparelho (' + itens.length + ' item(ns)).', 'ok');
   }
   function enfileirar(tipo, payload, uuidOp) {
     var seq = Date.now();
@@ -2461,6 +2536,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         aplicarEstado(estado);
         renderItens();
+        restaurarVendaLocal();
         renderVendas();
         registrarServiceWorker();
         if (servidorFalhou && !cacheOffline && !sessaoLocal) {
@@ -2499,6 +2575,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return op.tipo === 'fechamento' && (op.payload || {}).turno_uuid === turnoLocalAntes.uuid;
     })) turno = turnoLocalAntes;
     salvarSessaoLocal();
+    atualizarCaixaAuto();
     formas = normalizarFormas(estado.formas_pagamento, config);
     renderTurno();
     renderPagamentos();
@@ -2514,7 +2591,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (turnoAbertoLocal()) {
       info.textContent = (turno.id ? 'Turno #' + turno.id + ' aberto'
           : 'Turno local (offline, aguardando sincronização)') +
-        (turno.caixa_nome ? ' · ' + turno.caixa_nome : '') +
+        ' · Caixa ' + rotuloCaixaAuto() +
+        (turno.malote_numero ? ' · malote ' + turno.malote_numero : '') +
         ' · fundo de troco ' + brl(turno.fundo_troco_centavos || 0) + '.';
       abertura.hidden = true;
       venda.hidden = false;
@@ -2535,6 +2613,7 @@ document.addEventListener('DOMContentLoaded', function () {
       // (app local) e sair. O modal genérico só fecha se não for
       // o de configurações locais/logs deste aparelho.
       var cob = $('pm-pdv-cobranca-modal'); if (cob) cob.hidden = true;
+      if (typeof fecharLeitor === 'function') fecharLeitor(false);
       var imp = $('pm-pdv-import-modal'); if (imp) imp.hidden = true;
       var cha = $('pm-pdv-chamar-painel'); if (cha) cha.hidden = true;
       if (modal && !modal.hidden && !modal.dataset.pmLocal && !modal.dataset.pmReducaoZ) fecharModal();
@@ -2542,6 +2621,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Classe que esconde operação inteira (faixa, barra de status
     // sem botões, modais/banner) enquanto o caixa está fechado.
     root.classList.toggle('pm-pdv-caixa-fechado', !turnoAbertoLocal());
+    if (typeof mostrarAtalhos === 'function' && typeof atalhosVisiveis === 'function' && atalhosVisiveis()) {
+      mostrarAtalhos(true); // reavalia chips habilitados (fechado: só F9/F12)
+    }
     var btnCfgLocais = $('pm-pdv-btn-config-locais');
     if (btnCfgLocais) {
       var appInstalado = false;
@@ -2625,6 +2707,7 @@ document.addEventListener('DOMContentLoaded', function () {
     turno = {
       id: null, uuid: payload.uuid, local: true,
       caixa_nome: payload.caixa_nome, caixa_id: payload.caixa_id,
+      caixa_numero: payload.caixa_numero || '', malote_numero: payload.malote_numero || '',
       terminal_id: (estado.terminal && estado.terminal.id) || null,
       fundo_troco_centavos: payload.fundo_troco_centavos,
       operador_id: usuario.usuario_id || null,
@@ -2695,19 +2778,57 @@ document.addEventListener('DOMContentLoaded', function () {
   var btnConfigLocais = $('pm-pdv-btn-config-locais');
   if (btnConfigLocais) btnConfigLocais.addEventListener('click', abrirConfigLocais);
 
-  $('pm-pdv-form-abrir').addEventListener('submit', function (ev) {
+  // Rascunho da abertura neste aparelho: atualizar a página antes
+  // de abrir mantém malote/fundo digitados (mesmo operador); depois
+  // de aberto, vale o turno do servidor/local — sem reabrir/duplicar.
+  var formAbrir = $('pm-pdv-form-abrir');
+  var aberturaUuid = null, abrindoCaixa = false;
+  function salvarRascunhoAbertura() {
+    if (!formAbrir || turnoAbertoLocal()) return;
+    lsGravar('abertura_rascunho', {
+      usuario_id: usuario.usuario_id || null,
+      malote_numero: formAbrir.malote_numero ? formAbrir.malote_numero.value : '',
+      fundo_troco: formAbrir.fundo_troco ? formAbrir.fundo_troco.value : ''
+    });
+  }
+  function restaurarRascunhoAbertura() {
+    if (!formAbrir || turnoAbertoLocal()) return;
+    var r = lsLer('abertura_rascunho', null);
+    if (!r || (r.usuario_id && usuario.usuario_id && Number(r.usuario_id) !== Number(usuario.usuario_id))) return;
+    if (formAbrir.malote_numero && r.malote_numero) formAbrir.malote_numero.value = r.malote_numero;
+    if (formAbrir.fundo_troco && r.fundo_troco) formAbrir.fundo_troco.value = r.fundo_troco;
+  }
+  if (formAbrir) {
+    formAbrir.addEventListener('input', salvarRascunhoAbertura);
+    restaurarRascunhoAbertura();
+  }
+  formAbrir.addEventListener('submit', function (ev) {
     ev.preventDefault();
+    if (abrindoCaixa || turnoAbertoLocal()) return; // clique duplo não duplica
     var f = ev.target;
     var erroFundo = validarMoedaCampo(f.fundo_troco, 'Fundo de troco', false);
     if (erroFundo) { feedback(erroFundo, 'err'); return; }
+    var cxAuto = caixaAutomatico();
+    if (!aberturaUuid) aberturaUuid = uuid(); // retry reaproveita: idempotente
     var payloadAbrir = {
-      caixa_nome: f.caixa_nome.value.trim() || 'Caixa 1',
-      caixa_id: f.caixa_id ? parseInt(f.caixa_id.value, 10) || null : null,
+      caixa_id: cxAuto.id ? Number(cxAuto.id) : null,
+      caixa_numero: cxAuto.numero || null,
+      caixa_nome: cxAuto.nome || 'Caixa 1',
+      malote_numero: f.malote_numero ? f.malote_numero.value.trim() || null : null,
       fundo_troco_centavos: parseCentavos(f.fundo_troco.value),
-      uuid: uuid()
+      uuid: aberturaUuid
     };
-    if (estaOffline()) { abrirCaixaOffline(payloadAbrir); return; }
+    var btnAbrir = $('pm-pdv-btn-abrir-caixa');
+    var concluirAbertura = function () {
+      abrindoCaixa = false; aberturaUuid = null;
+      lsGravar('abertura_rascunho', null);
+      if (btnAbrir) { btnAbrir.disabled = false; btnAbrir.textContent = 'Abrir caixa'; }
+    };
+    abrindoCaixa = true;
+    if (btnAbrir) { btnAbrir.disabled = true; btnAbrir.textContent = 'Abrindo…'; }
+    if (estaOffline()) { concluirAbertura(); abrirCaixaOffline(payloadAbrir); return; }
     postJson(root.dataset.urlAbrir, payloadAbrir).then(function (data) {
+      concluirAbertura();
       feedback('Caixa aberto. Boas vendas!', 'ok');
       baixarCache(); // turno aberto: banco local fresco p/ offline
       if (data.turno_aberto || data.turno) {
@@ -2717,11 +2838,12 @@ document.addEventListener('DOMContentLoaded', function () {
         return getJson(root.dataset.urlEstado).then(aplicarEstado).then(carregarVendas);
       }
     }).catch(function (err) {
-      if (err.rede) { conexaoOk = false; abrirCaixaOffline(payloadAbrir); return; }
+      if (err.rede) { concluirAbertura(); conexaoOk = false; abrirCaixaOffline(payloadAbrir); return; }
+      abrindoCaixa = false;
+      if (btnAbrir) { btnAbrir.disabled = false; btnAbrir.textContent = 'Abrir caixa'; }
       feedback(err.message, 'err');
     });
   });
-
   // ---- Busca de produto (código/nome/EAN; Enter = leitor) ----
   function produtoNormalizado(p) {
     var preco = p.preco_venda_centavos != null ? Number(p.preco_venda_centavos)
@@ -2798,31 +2920,12 @@ document.addEventListener('DOMContentLoaded', function () {
       return [];
     });
   }
-  buscaEl.addEventListener('input', function () {
-    clearTimeout(buscaTimer);
-    var termo = buscaEl.value.trim();
-    // v1.6.39: QR/código de OS/pedido bipado/digitado na pesquisa
-    // não é produto — Enter importa (sem botões de importar).
-    if (detectarCodigoImportacao(termo)) {
-      resultadosEl.hidden = true; resultadosBusca = []; indiceDestacado = -1;
-      $('pm-pdv-busca-info').textContent = 'Código de OS/pedido — Enter importa para a venda.';
-      return;
-    }
-    buscaTimer = setTimeout(function () { buscarProdutos(termo); }, 250);
-  });
-  buscaEl.addEventListener('keydown', function (ev) {
-    if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && !resultadosEl.hidden && resultadosBusca.length) {
-      ev.preventDefault();
-      var passo = ev.key === 'ArrowDown' ? 1 : -1;
-      var novo = indiceDestacado + passo;
-      if (novo < 0) novo = resultadosBusca.length - 1;
-      if (novo >= resultadosBusca.length) novo = 0;
-      destacarResultado(novo);
-      return;
-    }
-    if (ev.key !== 'Enter') return;
-    ev.preventDefault();
-    var termo = buscaEl.value.trim();
+  // Fluxo único do código bipado/digitado (busca + modal do leitor):
+  // QR/código de OS/pedido importa; balança resolve; produto/EAN
+  // exato (ou primeiro resultado) entra na venda.
+  function processarTermoBusca(termo, usarDestacado) {
+    termo = String(termo || '').trim();
+    if (!termo) return;
     if (!termo) return;
     if (detectarCodigoImportacao(termo)) {
       clearTimeout(buscaTimer);
@@ -2855,7 +2958,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     // Linha destacada pelas setas: Enter insere ela, sem rebuscar.
-    if (indiceDestacado >= 0 && !resultadosEl.hidden) { inserirResultado(indiceDestacado); return; }
+    if (usarDestacado && indiceDestacado >= 0 && !resultadosEl.hidden) { inserirResultado(indiceDestacado); return; }
     clearTimeout(buscaTimer);
     buscarProdutos(termo).then(function (lista) {
       if (!lista.length) return;
@@ -2865,6 +2968,33 @@ document.addEventListener('DOMContentLoaded', function () {
       });
       inserirResultado(exatoIdx >= 0 ? exatoIdx : 0);
     });
+
+  }
+  buscaEl.addEventListener('input', function () {
+    clearTimeout(buscaTimer);
+    var termo = buscaEl.value.trim();
+    // v1.6.39: QR/código de OS/pedido bipado/digitado na pesquisa
+    // não é produto — Enter importa (sem botões de importar).
+    if (detectarCodigoImportacao(termo)) {
+      resultadosEl.hidden = true; resultadosBusca = []; indiceDestacado = -1;
+      $('pm-pdv-busca-info').textContent = 'Código de OS/pedido — Enter importa para a venda.';
+      return;
+    }
+    buscaTimer = setTimeout(function () { buscarProdutos(termo); }, 250);
+  });
+  buscaEl.addEventListener('keydown', function (ev) {
+    if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && !resultadosEl.hidden && resultadosBusca.length) {
+      ev.preventDefault();
+      var passo = ev.key === 'ArrowDown' ? 1 : -1;
+      var novo = indiceDestacado + passo;
+      if (novo < 0) novo = resultadosBusca.length - 1;
+      if (novo >= resultadosBusca.length) novo = 0;
+      destacarResultado(novo);
+      return;
+    }
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    processarTermoBusca(buscaEl.value.trim(), true);
   });
   resultadosEl.addEventListener('click', function (ev) {
     var linha = ev.target.closest('[data-indice]');
@@ -2891,6 +3021,122 @@ document.addEventListener('DOMContentLoaded', function () {
     if (termo) buscarProdutos(termo);
     buscaEl.focus();
   });
+
+  // ---- Leitor de código de barras/QR (3.2.4, F5) ----
+  // Webcam: getUserMedia + BarcodeDetector (QR e barras) quando o
+  // aparelho/navegador tem; sem detector, a imagem aparece mas quem
+  // lê é o leitor tradicional no campo focado (bipagem + Enter, ou
+  // bipagem rápida sem Enter). Resultado = mesmo fluxo da busca.
+  var leitorModal = $('pm-pdv-leitor-modal');
+  var leitorStream = null, leitorTimer = null, leitorUltimo = '', leitorUltimoEm = 0;
+  function leitorAberto() { return !!(leitorModal && !leitorModal.hidden); }
+  function erroLeitor(msg) {
+    var el = $('pm-pdv-leitor-erro');
+    if (el) { el.textContent = msg || ''; el.hidden = !msg; }
+  }
+  function pararWebcamLeitor() {
+    if (leitorTimer) { clearInterval(leitorTimer); leitorTimer = null; }
+    if (leitorStream) { leitorStream.getTracks().forEach(function (tr) { tr.stop(); }); leitorStream = null; }
+    var video = $('pm-pdv-leitor-video');
+    if (video) { video.hidden = true; video.srcObject = null; }
+    var btn = $('pm-pdv-leitor-camera');
+    if (btn) btn.textContent = '📷 Usar webcam';
+  }
+  function fecharLeitor(devolverFoco) {
+    pararWebcamLeitor();
+    if (leitorModal) leitorModal.hidden = true;
+    if (devolverFoco !== false && buscaEl && turnoAbertoLocal()) buscaEl.focus();
+  }
+  function usarCodigoLido(codigo) {
+    codigo = String(codigo || '').trim();
+    if (!codigo) { erroLeitor('Bipe, digite ou cole um código antes de usar.'); return; }
+    var agora = Date.now();
+    if (codigo === leitorUltimo && agora - leitorUltimoEm < 1500) return; // leitura repetida da webcam
+    leitorUltimo = codigo; leitorUltimoEm = agora;
+    fecharLeitor(false);
+    processarTermoBusca(codigo, false);
+    if (buscaEl && turnoAbertoLocal()) buscaEl.focus();
+  }
+  function abrirLeitor() {
+    if (!leitorModal) return false;
+    if (!turnoAbertoLocal()) { feedback('Abra o caixa antes de ler código.', 'warn'); return false; }
+    erroLeitor('');
+    var campo = $('pm-pdv-leitor-codigo');
+    if (campo) campo.value = '';
+    var info = $('pm-pdv-leitor-info');
+    if (info) info.textContent = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+      ? 'Use a webcam ou bipe com o leitor tradicional (campo focado).'
+      : 'Sem webcam neste aparelho: bipe com o leitor tradicional (campo focado) ou digite o código.';
+    leitorModal.hidden = false;
+    if (campo) campo.focus();
+    return true;
+  }
+  function alternarWebcamLeitor() {
+    if (leitorStream) { pararWebcamLeitor(); var c = $('pm-pdv-leitor-codigo'); if (c) c.focus(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      erroLeitor('Webcam não disponível neste aparelho/navegador (precisa de HTTPS e permissão). Use o leitor tradicional no campo focado.');
+      return;
+    }
+    erroLeitor('');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      .then(function (stream) {
+        leitorStream = stream;
+        var video = $('pm-pdv-leitor-video');
+        video.srcObject = stream; video.hidden = false;
+        var btn = $('pm-pdv-leitor-camera');
+        if (btn) btn.textContent = 'Parar webcam';
+        var detector = null;
+        if (window.BarcodeDetector) {
+          try {
+            detector = new BarcodeDetector({ formats: ['qr_code', 'ean_13', 'ean_8',
+              'code_128', 'code_39', 'upc_a', 'upc_e', 'itf', 'codabar'] });
+          } catch (e) {
+            try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e2) { detector = null; }
+          }
+        }
+        if (!detector) {
+          erroLeitor('Este navegador mostra a webcam, mas não lê código por ela: bipe com o leitor tradicional ou digite o código.');
+          var campo = $('pm-pdv-leitor-codigo'); if (campo) campo.focus();
+          return;
+        }
+        leitorTimer = setInterval(function () {
+          detector.detect(video).then(function (codigos) {
+            if (codigos && codigos.length && codigos[0].rawValue) usarCodigoLido(codigos[0].rawValue);
+          }).catch(function () {});
+        }, 350);
+      }).catch(function (err) {
+        erroLeitor('Não foi possível abrir a webcam (' + (err && err.name ? err.name : 'erro') +
+          '): permita a câmera ou use o leitor tradicional/digite o código.');
+      });
+  }
+  if (leitorModal) {
+    var btnLeitor = $('pm-pdv-btn-leitor');
+    if (btnLeitor) btnLeitor.addEventListener('click', abrirLeitor);
+    $('pm-pdv-leitor-camera').addEventListener('click', alternarWebcamLeitor);
+    $('pm-pdv-leitor-usar').addEventListener('click', function () {
+      usarCodigoLido($('pm-pdv-leitor-codigo').value);
+    });
+    leitorModal.addEventListener('click', function (ev) {
+      if (ev.target === leitorModal || ev.target.closest('[data-pm-fechar-leitor]')) fecharLeitor(true);
+    });
+    var campoLeitor = $('pm-pdv-leitor-codigo');
+    var leitorDebounce = null, leitorInicioBip = 0, leitorTeclasBip = 0;
+    campoLeitor.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); usarCodigoLido(campoLeitor.value); return; }
+      // Bipagem tradicional sem Enter: teclas muito rápidas seguidas.
+      var agora = Date.now();
+      if (!leitorInicioBip || agora - leitorInicioBip > 600) { leitorInicioBip = agora; leitorTeclasBip = 0; }
+      leitorTeclasBip++;
+    });
+    campoLeitor.addEventListener('input', function () {
+      clearTimeout(leitorDebounce);
+      var rapido = leitorTeclasBip >= 4 && (Date.now() - leitorInicioBip) < 600;
+      if (!rapido) return;
+      leitorDebounce = setTimeout(function () {
+        if (leitorAberto() && campoLeitor.value.trim().length >= 4) usarCodigoLido(campoLeitor.value);
+      }, 250);
+    });
+  }
 
   // Produtos rápidos: primeiros produtos da rota existente (busca vazia).
   // Se a rota não devolver lista, a seção some — nada de dado inventado.
@@ -2954,10 +3200,16 @@ document.addEventListener('DOMContentLoaded', function () {
       return '<tr data-indice="' + i + '">' +
         '<td><strong>' + esc(item.descricao) + '</strong>' +
         (item.origem ? ' <span class="pm-pdv-import-badge">' + esc(item.origem) + '</span>' : '') +
+        (item.descricao_servico ? '<div class="pm-pdv-muted">' + esc(item.descricao_servico) + '</div>' : '') +
         '<div class="pm-pdv-item-extra"><input class="pm-pdv-item-serial" placeholder="Serial/IMEI' +
         (config.serial_obrigatorio ? ' (obrigatório)' : '') + '" autocomplete="off" value="' + esc(item.serial || '') +
-        '" aria-label="Serial ou IMEI" /> <input class="pm-pdv-item-garantia" type="number" min="0" max="120" value="' +
-        esc(item.garantia_meses || 0) + '" aria-label="Garantia (meses)" title="Garantia (meses)" /> meses garantia</div></td>' +
+        '" aria-label="Serial ou IMEI" /> ' +
+        (item.garantia_fixa
+          ? '<span class="pm-pdv-item-garantia-fixa">Garantia: ' +
+            esc(item.garantia_texto || ((item.garantia_meses || 0) + ' meses')) + '</span>'
+          : '<input class="pm-pdv-item-garantia" type="number" min="0" max="120" value="' +
+            esc(item.garantia_meses || 0) + '" aria-label="Garantia (meses)" title="Garantia (meses)" /> meses garantia') +
+        '</div></td>' +
         '<td><input class="pm-pdv-item-qtd"' +
         ((config.venda_fracionada_ativa && (item.fracionado || item.pesavel))
           ? ' inputmode="decimal" pattern="[0-9]*[,.]?[0-9]*" title="Quantidade fracionada (peso/medida)"'
@@ -3180,6 +3432,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!permissao(config, 'desconto')) info.push('Desconto só para administrador (configuração); o campo é conferido ao finalizar.');
     $('pm-pdv-desconto-info').textContent = info.join(' ');
     if (typeof atualizarVisibilidadeCliente === 'function') atualizarVisibilidadeCliente();
+    salvarVendaLocal();
     return { totais: t, pagamentos: pagamentos, pago: pago, troco: troco };
   }
 
@@ -3321,6 +3574,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var clientesBusca = {};
   function selecionarCliente(c) {
     cliente = c;
+    salvarVendaLocal();
     if (!c) clienteChamado = false;
     atualizarInfoCliente();
     clienteResultados.hidden = true;
@@ -3906,7 +4160,8 @@ document.addEventListener('DOMContentLoaded', function () {
   $('pm-pdv-btn-sangria').addEventListener('click', function () { movimentacao('sangria'); });
   $('pm-pdv-btn-suprimento').addEventListener('click', function () { movimentacao('suprimento'); });
 
-  // ---- Fechamento com conferência por forma ----
+  // ---- Fechamento com conferência por forma + senha (3.2.4) ----
+  var fechamentoUuid = null;
   $('pm-pdv-btn-fechar-caixa').addEventListener('click', function () {
     if (!turnoAbertoLocal()) return;
     if (itens.length) { feedback('Finalize ou cancele a venda em curso antes de fechar o caixa.', 'warn'); return; }
@@ -3944,11 +4199,18 @@ document.addEventListener('DOMContentLoaded', function () {
         '<input data-contado="' + esc(f.forma) + '" data-esperado="' + esp + '" data-pm-moeda inputmode="decimal" pattern="[0-9]*[,.]?[0-9]*" placeholder="0,00" autocomplete="off" />' +
         '<span class="pm-pdv-muted" data-diferenca="' + esc(f.forma) + '"></span></div>';
     }).join('');
-    abrirModal('Fechar caixa — conferência', '<form class="pm-pdv-form" id="pm-pdv-form-fechar">' +
+    abrirModal('Fechar caixa — conferência', '<form class="pm-pdv-form" id="pm-pdv-form-fechar" autocomplete="off">' +
       '<p class="pm-pdv-muted">Conte o dinheiro e confira cada forma. A diferença (contado − esperado) aparece ao digitar e fica registrada no fechamento.</p>' +
       linhas +
+      // Senha p/ fechar (3.2.4): próprio operador (só senha) ou
+      // administrador (ID + senha). Só fecha com o backend
+      // confirmando — sem confirmação, o caixa continua aberto.
+      '<fieldset><legend>Senha para fechar</legend>' +
+      '<p class="pm-pdv-muted">Sua senha de operador, ou ID + senha de um administrador. O fechamento só vale com a confirmação do servidor.</p>' +
+      '<label>ID do administrador (vazio = você, operador logado) <input name="identificador_confirmacao" autocomplete="off" inputmode="numeric" placeholder="ID do administrador" /></label>' +
+      '<label>Senha <input name="senha_confirmacao" type="password" required autocomplete="new-password" placeholder="Senha do operador ou do administrador" /></label></fieldset>' +
       '<div class="pm-pdv-actions"><button type="button" class="pm-pdv-btn" data-pm-fechar-modal>Voltar</button>' +
-      '<button type="submit" class="pm-pdv-btn pm-pdv-btn-danger">Fechar caixa</button></div></form>');
+      '<button type="submit" class="pm-pdv-btn pm-pdv-btn-danger" id="pm-pdv-btn-confirmar-fechar">Fechar caixa</button></div></form>');
     modalCorpo.querySelectorAll('[data-contado]').forEach(function (input) {
       input.addEventListener('input', function () {
         var dif = parseCentavos(input.value) - Number(input.dataset.esperado || 0);
@@ -3970,22 +4232,31 @@ document.addEventListener('DOMContentLoaded', function () {
       modalCorpo.querySelectorAll('[data-contado]').forEach(function (input) {
         contado[input.dataset.contado] = parseCentavos(input.value);
       });
+      var campoSenhaFechar = ev.target.senha_confirmacao;
+      if (!campoSenhaFechar.value) {
+        erroModal('Informe a senha (operador logado ou administrador) para fechar o caixa.');
+        campoSenhaFechar.focus(); return;
+      }
+      if (estaOffline()) {
+        campoSenhaFechar.value = '';
+        erroModal('Sem conexão: o caixa só fecha com a confirmação do servidor. Reconecte e tente de novo — nada foi fechado.');
+        return;
+      }
+      if (!fechamentoUuid) fechamentoUuid = uuid(); // retry não duplica o fechamento
       var payloadFechar = {
         turno_id: turno.id || null, turno_uuid: turno.uuid || null,
-        contado: contado, uuid: uuid(),
+        contado: contado, uuid: fechamentoUuid,
+        identificador_confirmacao: ev.target.identificador_confirmacao.value.trim() || null,
+        senha_confirmacao: campoSenhaFechar.value,
         usuario_id: usuario.usuario_id || null,
         criado_em_local: new Date().toISOString()
       };
-      var enfileirarFechar = function () {
-        enfileirar('fechamento', payloadFechar, payloadFechar.uuid).then(function () {
-          fecharModal();
-          feedback('Caixa fechado OFFLINE com a conferência contada. O fechamento sincroniza depois das vendas/movimentações da fila.', 'warn');
-          limparVenda();
-          aplicarEstado(Object.assign({}, estado, { turno_aberto: null }));
-        });
-      };
-      if (estaOffline()) { enfileirarFechar(); return; }
+      campoSenhaFechar.value = ''; // senha não fica no campo nem é guardada
+      var btnConfirmarFechar = $('pm-pdv-btn-confirmar-fechar');
+      if (btnConfirmarFechar) { btnConfirmarFechar.disabled = true; btnConfirmarFechar.textContent = 'Confirmando…'; }
       postJson(root.dataset.urlFechar, payloadFechar).then(function (data) {
+        fechamentoUuid = null;
+        lsGravar('venda_em_curso', null);
         fecharModal();
         var divergencias = data.divergencias || data.conferencia || null;
         var msg = 'Caixa fechado via Painel.';
@@ -4034,8 +4305,14 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         return getJson(root.dataset.urlEstado).then(aplicarEstado);
       }).catch(function (err) {
-        if (err.rede) { conexaoOk = false; enfileirarFechar(); return; }
-        erroModal(err.message);
+        // Sem confirmação do backend o caixa NÃO fecha (nem offline
+        // na fila): modal fica com a conferência p/ tentar de novo.
+        if (btnConfirmarFechar) { btnConfirmarFechar.disabled = false; btnConfirmarFechar.textContent = 'Fechar caixa'; }
+        erroModal(err.rede
+          ? 'Sem confirmação do servidor (' + err.message + '): o caixa continua aberto. Confira a conexão e tente de novo.'
+          : err.message);
+        var cs = document.querySelector('#pm-pdv-form-fechar [name="senha_confirmacao"]');
+        if (cs) cs.focus();
       });
     });
   });
@@ -4126,6 +4403,62 @@ document.addEventListener('DOMContentLoaded', function () {
     var btn = $('pm-pdv-qr-camera');
     if (btn) btn.textContent = '📷 Câmera';
   }
+  function descricaoServicoDe(p) {
+    if (!p) return '';
+    return String(p.descricao_servico || p.servico_descricao || p.descricao ||
+      (p.os && (p.os.descricao_servico || p.os.descricao)) ||
+      (p.origem && p.origem.descricao_servico) || '').trim();
+  }
+  function garantiaTextoDe(p, item) {
+    var fonte = item || p || {};
+    if (fonte.garantia_texto) return String(fonte.garantia_texto);
+    if (fonte.garantia_meses != null && Number(fonte.garantia_meses) > 0) {
+      return Number(fonte.garantia_meses) + (Number(fonte.garantia_meses) === 1 ? ' mês' : ' meses');
+    }
+    if (fonte.garantia_dias != null && Number(fonte.garantia_dias) > 0) {
+      return Number(fonte.garantia_dias) + ' dias';
+    }
+    if (fonte.garantia) return String(fonte.garantia);
+    return '';
+  }
+  // Prévia única (lista ou QR): OS mostra descrição do serviço e
+  // garantia só exibida (sem campo editável em nenhum dos dois).
+  function renderPreviaImport(p) {
+    importPrevia = p;
+    var tipo = (p.origem && p.origem.tipo) || importModal.dataset.tipo || 'pedido';
+    importModal.dataset.tipo = tipo;
+    var caixaImport = $('pm-pdv-import-caixa');
+    if (caixaImport) caixaImport.dataset.tipo = tipo;
+    $('pm-pdv-import-titulo').textContent = tipo === 'os' ? 'Importar OS' : 'Importar Pedido';
+    importModal.querySelectorAll('[data-import-tipo]').forEach(function (aba) {
+      aba.classList.toggle('pm-pdv-ativa', aba.dataset.importTipo === tipo);
+    });
+    $('pm-pdv-import-origem').textContent = p.origem
+      ? (tipo === 'os' ? 'OS #' + p.origem.id : 'Pedido ' + (p.origem.codigo || ('#' + p.origem.id)))
+      : '—';
+    $('pm-pdv-import-cliente').textContent = p.cliente && p.cliente.nome ? p.cliente.nome : '—';
+    var descricao = descricaoServicoDe(p);
+    $('pm-pdv-import-descricao').hidden = !descricao;
+    $('pm-pdv-import-descricao-texto').textContent = descricao;
+    var garantia = garantiaTextoDe(p);
+    $('pm-pdv-import-garantia-linha').hidden = !garantia;
+    $('pm-pdv-import-garantia').textContent = garantia || '—';
+    $('pm-pdv-import-itens').innerHTML = (p.itens || []).map(function (i) {
+      var g = garantiaTextoDe(null, i);
+      var descItem = String(i.descricao_servico || '').trim();
+      return '<li><span>' + esc(i.quantidade) + ' × ' + esc(i.descricao) +
+        (descItem && descItem !== descricao ? '<br /><span class="pm-pdv-muted">' + esc(descItem) + '</span>' : '') +
+        (g ? '<br /><span class="pm-pdv-muted">Garantia: ' + esc(g) + '</span>' : '') +
+        '</span><strong>' + brl(Math.round(i.quantidade * i.preco_unitario_centavos) - (i.desconto_centavos || 0)) + '</strong></li>';
+    }).join('');
+    $('pm-pdv-import-total').textContent = brl(p.total_centavos || 0);
+    var credito = p.credito_troca_centavos != null ? p.credito_troca_centavos : (p.desconto_geral_centavos || 0);
+    $('pm-pdv-import-credito').textContent = brl(credito || 0);
+    $('pm-pdv-import-previa').hidden = false;
+    $('pm-pdv-import-confirmar').disabled = false;
+    $('pm-pdv-import-confirmar').focus();
+    if (p.avisos && p.avisos.length) erroImport(p.avisos.join(' '));
+  }
   function importarQrOs(conteudo) {
     conteudo = String(conteudo || '').trim();
     if (!conteudo) { erroImport('Leia, digite ou cole o conteúdo do QR da etiqueta (OS ou pedido).'); return; }
@@ -4135,30 +4468,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // pedido_id (provado no ambiente em 2026-12-11). A aba/título
     // acompanham a origem que a prévia devolver.
     postJson(urlImport('os'), { qr: conteudo }).then(function (data) {
-      var p = data.previa || data;
-      importPrevia = p;
-      if (p.origem && p.origem.tipo) {
-        importModal.dataset.tipo = p.origem.tipo;
-        var caixaImport = $('pm-pdv-import-caixa');
-        if (caixaImport) caixaImport.dataset.tipo = p.origem.tipo;
-        $('pm-pdv-import-titulo').textContent = p.origem.tipo === 'os' ? 'Importar OS' : 'Importar Pedido';
-        importModal.querySelectorAll('[data-import-tipo]').forEach(function (aba) {
-          aba.classList.toggle('pm-pdv-ativa', aba.dataset.importTipo === p.origem.tipo);
-        });
-      }
-      $('pm-pdv-import-cliente').textContent = p.cliente && p.cliente.nome ? p.cliente.nome : '—';
-      $('pm-pdv-import-itens').innerHTML = (p.itens || []).map(function (i) {
-        return '<li>' + esc(i.quantidade) + ' × ' + esc(i.descricao) +
-          ' — <strong>' + brl(Math.round(i.quantidade * i.preco_unitario_centavos) - (i.desconto_centavos || 0)) + '</strong></li>';
-      }).join('');
-      $('pm-pdv-import-total').textContent = brl(p.total_centavos || 0);
-      var credito = p.credito_troca_centavos != null ? p.credito_troca_centavos : (p.desconto_geral_centavos || 0);
-      $('pm-pdv-import-credito').textContent = brl(credito || 0);
-      $('pm-pdv-import-previa').hidden = false;
-      $('pm-pdv-import-confirmar').disabled = false;
-      $('pm-pdv-import-confirmar').focus();
+      renderPreviaImport(data.previa || data);
       pararCameraQr();
-      if (p.avisos && p.avisos.length) erroImport(p.avisos.join(' '));
     }).catch(function (err) { erroImport(err.message); });
   }
   function alternarCameraQr() {
@@ -4209,9 +4520,13 @@ document.addEventListener('DOMContentLoaded', function () {
           ? 'OS #' + r.id + (r.status ? ' · ' + esc(r.status) : '')
           : esc(r.numero || ('Pedido #' + r.id)) + (r.status ? ' · ' + esc(r.status) : '');
         var clienteNome = r.cliente && r.cliente.nome ? r.cliente.nome : '';
+        var descServico = tipo === 'os' ? descricaoServicoDe(r) : '';
+        var garantiaLista = tipo === 'os' ? garantiaTextoDe(r) : '';
         return '<button type="button" class="pm-pdv-import-resultado" data-import-id="' + r.id + '">' +
           '<span><strong>' + titulo + '</strong>' +
-          (clienteNome ? '<br /><span class="pm-pdv-muted">' + esc(clienteNome) + '</span>' : '') + '</span>' +
+          (clienteNome ? '<br /><span class="pm-pdv-muted">' + esc(clienteNome) + '</span>' : '') +
+          (descServico ? '<br /><span class="pm-pdv-muted">' + esc(descServico) + '</span>' : '') +
+          (garantiaLista ? '<br /><span class="pm-pdv-muted">Garantia: ' + esc(garantiaLista) + '</span>' : '') + '</span>' +
           '<span class="pm-pdv-import-valor">' + brl(r.total_centavos || 0) + '</span></button>';
       }).join('') + (avisos ? '<p class="pm-pdv-muted">' + esc(avisos) + '</p>' : '');
       if (focarPrimeiro) {
@@ -4228,20 +4543,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var payload = tipo === 'os' ? { os_id: id } : { pedido_id: id };
     erroImport('');
     postJson(urlImport(tipo), payload).then(function (data) {
-      var p = data.previa || data;
-      importPrevia = p;
-      $('pm-pdv-import-cliente').textContent = p.cliente && p.cliente.nome ? p.cliente.nome : '—';
-      $('pm-pdv-import-itens').innerHTML = (p.itens || []).map(function (i) {
-        return '<li>' + esc(i.quantidade) + ' × ' + esc(i.descricao) +
-          ' — <strong>' + brl(Math.round(i.quantidade * i.preco_unitario_centavos) - (i.desconto_centavos || 0)) + '</strong></li>';
-      }).join('');
-      $('pm-pdv-import-total').textContent = brl(p.total_centavos || 0);
-      var credito = p.credito_troca_centavos != null ? p.credito_troca_centavos : (p.desconto_geral_centavos || 0);
-      $('pm-pdv-import-credito').textContent = brl(credito || 0);
-      $('pm-pdv-import-previa').hidden = false;
-      $('pm-pdv-import-confirmar').disabled = false;
-      $('pm-pdv-import-confirmar').focus();
-      if (p.avisos && p.avisos.length) erroImport(p.avisos.join(' '));
+      renderPreviaImport(data.previa || data);
     }).catch(function (err) { erroImport(err.message); });
   }
   function confirmarImport() {
@@ -4252,12 +4554,18 @@ document.addEventListener('DOMContentLoaded', function () {
       tipo: p.origem.tipo, id: p.origem.id, codigo: p.origem.codigo || null,
       desconto_centavos: p.desconto_geral_centavos || 0
     };
+    var descricaoOs = descricaoServicoDe(p);
     itens = (p.itens || []).map(function (i) {
+      var garantiaItem = garantiaTextoDe(null, i) || garantiaTextoDe(p);
       return {
         produto_id: i.produto_id || null, servico_id: i.servico_id || null,
         codigo: i.codigo || '', descricao: i.descricao, quantidade: i.quantidade,
         preco_centavos: i.preco_unitario_centavos, desconto_centavos: i.desconto_centavos || 0,
-        ja_na_base: !!i.ja_na_base, origem: rotulo
+        ja_na_base: !!i.ja_na_base, origem: rotulo,
+        descricao_servico: String(i.descricao_servico || (p.origem.tipo === 'os' ? descricaoOs : '') || ''),
+        garantia_meses: Number(i.garantia_meses != null ? i.garantia_meses : p.garantia_meses) || 0,
+        garantia_texto: garantiaItem,
+        garantia_fixa: p.origem.tipo === 'os' // OS: garantia só exibida, sem editar
       };
     });
     if (p.cliente && p.cliente.id) selecionarCliente({ id: p.cliente.id, nome: p.cliente.nome || '' });
@@ -4409,34 +4717,32 @@ document.addEventListener('DOMContentLoaded', function () {
   var chamando = false;
   // Tecla de chamada escolhível (central/admin sincronizados via
   // Painel; padrão F12). 'nenhuma' = só o botão.
-  function teclaChamada() {
-    var t = config && config.chamada_tecla;
-    return ['F12', 'F10', 'F11', 'nenhuma'].indexOf(t) >= 0 ? t : 'F12';
-  }
-  function rotuloTeclaChamada() {
-    var t = teclaChamada();
-    return t === 'nenhuma' ? '' : ' (' + t + ')';
-  }
+  // 3.2.4: F12 é fixo (atalhos; de novo = emergência). Cliente é
+  // F10 e supervisor F11 — a antiga tecla configurável de chamada
+  // não vale mais nesta tela.
+  function teclaChamada() { return 'F12'; }
+  function rotuloTeclaChamada() { return ' (F12)'; }
   function atualizarRotuloChamar() {
     if (btnChamar && !btnChamar.disabled) {
-      btnChamar.textContent = '🔔 Solicitar' + rotuloTeclaChamada();
-      btnChamar.title = 'Menu de chamada: cliente na TV, supervisor discreto ou emergência' + rotuloTeclaChamada() +
-        ' (discreto, na barra de status; identifica caixa, terminal e operador)';
+      btnChamar.textContent = '🔔 Solicitar (F11)';
+      btnChamar.title = 'Supervisor/cliente (F11/F10); F12 mostra os atalhos e F12 de novo é emergência';
     }
     var atalho = $('pm-pdv-atalho-chamar');
-    if (atalho) atalho.innerHTML = teclaChamada() === 'nenhuma'
-      ? 'botão <strong>Solicitar</strong> na barra de status abre o menu de chamada (cliente/supervisor/emergência)'
-      : '<kbd>' + teclaChamada() + '</kbd> menu de chamada · <kbd>' + teclaChamada() + '</kbd> de novo chama o cliente · <kbd>1</kbd>–<kbd>6</kbd> supervisor · <kbd>E</kbd> emergência';
+    if (atalho) atalho.innerHTML = '<kbd>F12</kbd> atalhos acima do rodapé · <kbd>F12</kbd> de novo = emergência · <kbd>F10</kbd> chamar cliente · <kbd>F11</kbd> supervisor';
   }
   atualizarRotuloChamar();
   if (window.__pmPdvCobranca) window.__pmPdvCobranca.teclaChamada = teclaChamada;
   function identificacaoComunicacao() {
     var terminal = estado.terminal || {};
+    var cxAuto = caixaAutomatico();
     return {
-      caixa_id: (turno && turno.caixa_id) || terminal.caixa_id || null,
+      caixa_id: (turno && turno.caixa_id) || terminal.caixa_id || cxAuto.id || null,
+      caixa_numero: cxAuto.numero || null,
       terminal_id: terminal.id || (turno && turno.terminal_id) || null,
-      caixa_nome: (turno && turno.caixa_nome) || terminal.caixa_nome || '',
-      terminal_nome: terminal.nome || (turno && turno.terminal_nome) || ''
+      caixa_nome: (turno && turno.caixa_nome) || terminal.caixa_nome || cxAuto.nome || '',
+      terminal_nome: terminal.nome || (turno && turno.terminal_nome) || '',
+      turno_id: (turno && turno.id) || null,
+      malote_numero: (turno && turno.malote_numero) || null
     };
   }
   function rotuloDestino(tipo) {
@@ -4484,13 +4790,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function abrirChamar(viaTecla) {
     if (!root.dataset.urlChamar || chamando || !chamarPainel) return;
     if (cobrancaAberta()) return; // cobrança em curso: não cobre o pagamento
-    if (!chamarPainel.hidden) {
-      // Tecla de chamada de novo com o menu aberto = chamar CLIENTE;
-      // botão Solicitar de novo só fecha o menu.
-      if (viaTecla) enviarChamada('cliente', null, '');
-      else fecharChamarPainel(true);
-      return;
-    }
+    if (!chamarPainel.hidden) { fecharChamarPainel(true); return; }
     if (estaOffline()) {
       solicitacaoStatus('🔔 Sem conexão: a chamada precisa do Painel online; a venda continua.', 'warn');
       return;
@@ -4509,8 +4809,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (enviar) { enviar.disabled = true; enviar.textContent = 'Enviando…'; }
     var idc = identificacaoComunicacao();
     var payload = {
-      caixa_id: idc.caixa_id, terminal_id: idc.terminal_id,
+      caixa_id: idc.caixa_id, caixa_numero: idc.caixa_numero,
+      terminal_id: idc.terminal_id, turno_id: idc.turno_id,
+      malote_numero: idc.malote_numero,
       caixa_nome: idc.caixa_nome, terminal_nome: idc.terminal_nome,
+      emergencia: categoria === 'emergencia',
       situacao: situacao,
       motivo: situacao === 'cliente' ? '' : (motivo || ''),
       categoria_solicitacao: situacao === 'cliente' ? null : (categoria || 'ajuda')
@@ -4548,7 +4851,7 @@ document.addEventListener('DOMContentLoaded', function () {
         btnChamar.textContent = '🔔 Enviada';
         setTimeout(function () {
           btnChamar.disabled = false;
-          btnChamar.textContent = '🔔 Solicitar' + rotuloTeclaChamada();
+          btnChamar.textContent = '🔔 Solicitar (F11)';
         }, 10000);
       }
       if (buscaEl && turnoAbertoLocal()) buscaEl.focus();
@@ -4679,31 +4982,109 @@ document.addEventListener('DOMContentLoaded', function () {
     setInterval(function () { if (!msgBanner.hidden) renderMsgBanner(); }, 1000);
   }
 
+  // ---- Linha de atalhos F12 (3.2.4) ----
+  var atalhosLinha = $('pm-pdv-atalhos-linha');
+  function atalhosVisiveis() { return !!(atalhosLinha && !atalhosLinha.hidden); }
+  function mostrarAtalhos(mostrar) {
+    if (!atalhosLinha) return;
+    atalhosLinha.hidden = !mostrar;
+    if (mostrar) {
+      atalhosLinha.querySelectorAll('[data-atalho]').forEach(function (chip) {
+        var tecla = chip.dataset.atalho;
+        chip.disabled = !turnoAbertoLocal() && tecla !== 'F9' && tecla !== 'F12';
+      });
+    }
+  }
+  function emergenciaPdv() {
+    mostrarAtalhos(false);
+    if (estaOffline()) {
+      solicitacaoStatus('🚨 Sem conexão: emergência não enviada. Use outro meio agora.', 'err');
+      feedback('Emergência NÃO enviada: sem conexão com o Painel.', 'err');
+      return;
+    }
+    enviarChamada('supervisor', 'emergencia', 'Emergência');
+  }
+  function executarAtalhoF(tecla) {
+    if (tecla === 'F12') { // linha visível + F12 = emergência
+      if (atalhosVisiveis()) emergenciaPdv(); else mostrarAtalhos(true);
+      return true;
+    }
+    if (tecla === 'F9') { mostrarAtalhos(false); alternarTelaCheia(); return true; }
+    if (!turnoAbertoLocal()) return false;
+    if (leitorAberto() || !modal.hidden || (importModal && !importModal.hidden)) return false;
+    mostrarAtalhos(false);
+    if (cobrancaAberta()) {
+      if (tecla === 'F4') finalizar();
+      else if (tecla === 'F7') chamarCliente();
+      else if (tecla === 'F8') cancelarVendaEmCurso();
+      else if (tecla === 'F2') { fecharCobranca(true); buscaEl.select(); }
+      else if (tecla === 'F6') {
+        fecharCobranca(false);
+        var descCob = $('pm-pdv-desconto-total'); descCob.focus(); descCob.select();
+      } else return false;
+      return true;
+    }
+    if (tecla === 'F2') { buscaEl.focus(); buscaEl.select(); }
+    else if (tecla === 'F3') abrirImport('pedido');
+    else if (tecla === 'F4') abrirCobranca();
+    else if (tecla === 'F5') abrirLeitor();
+    else if (tecla === 'F6') { var d = $('pm-pdv-desconto-total'); d.focus(); d.select(); }
+    else if (tecla === 'F7') chamarCliente();
+    else if (tecla === 'F8') cancelarVendaEmCurso();
+    else if (tecla === 'F10') {
+      if (estaOffline()) solicitacaoStatus('🔔 Sem conexão: chamada do cliente precisa do Painel online.', 'warn');
+      else enviarChamada('cliente', null, '');
+    }
+    else if (tecla === 'F11') abrirChamar(true);
+    else return false;
+    return true;
+  }
+  if (atalhosLinha) {
+    atalhosLinha.addEventListener('click', function (ev) {
+      var chip = ev.target.closest('[data-atalho]');
+      if (chip && !chip.disabled) executarAtalhoF(chip.dataset.atalho);
+    });
+  }
+
   // ---- Atalhos de teclado ----
+  // F12 mostra a linha de atalhos acima do rodapé; Fxx executa;
+  // F12 de novo (linha visível) = emergência identificando o PDV.
+  // F2–F11 também funcionam direto, sem abrir a linha. Alt+M
+  // (minimizar) e Alt+C/R/X (mensagem) seguem como estavam.
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'F9') { ev.preventDefault(); alternarTelaCheia(); return; }
-    // Caixa fechado (v1.6.15): atalho de operação não abre nada
-    // (buscar/cobrar/cliente/cancelar/chamada/mensagem) — só abrir
-    // caixa, configurações locais e sair. Esc continua fechando o
-    // modal de configurações locais; digitar no formulário vale.
+    if (/^F([2-9]|1[0-2])$/.test(ev.key) && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      if (ev.key === 'F12' || ev.key === 'F9') {
+        ev.preventDefault(); executarAtalhoF(ev.key); return;
+      }
+      if (!turnoAbertoLocal()) { ev.preventDefault(); return; }
+      // Painel do supervisor aberto: F10 cliente / F11 fecha; demais
+      // F não disparam por baixo do painel.
+      if (chamarPainel && !chamarPainel.hidden && ev.key !== 'F10' && ev.key !== 'F11') {
+        ev.preventDefault(); return;
+      }
+      if (executarAtalhoF(ev.key)) { ev.preventDefault(); return; }
+      if (atalhosVisiveis()) ev.preventDefault();
+      return;
+    }
     if (!turnoAbertoLocal()) {
-      if (ev.key === 'Escape' && modal && !modal.hidden) { fecharModal(); }
-      if (['F2', 'F3', 'F4', 'F6', 'F7', 'F8'].indexOf(ev.key) >= 0
-          || (teclaChamada() !== 'nenhuma' && ev.key === teclaChamada())) {
-        ev.preventDefault();
+      if (ev.key === 'Escape') {
+        if (atalhosVisiveis()) mostrarAtalhos(false);
+        else if (modal && !modal.hidden) fecharModal();
       }
       return;
     }
     if (ev.key === 'Escape') {
-      if (chamarPainel && !chamarPainel.hidden && modal.hidden && !cobrancaAberta()) {
+      if (leitorAberto()) { fecharLeitor(true); }
+      else if (atalhosVisiveis() && modal.hidden && !(importModal && !importModal.hidden) && !cobrancaAberta()) {
+        mostrarAtalhos(false); buscaEl.focus();
+      }
+      else if (chamarPainel && !chamarPainel.hidden && modal.hidden && !cobrancaAberta()) {
         if (emergenciaConfirmando) mostrarConfirmarEmergencia(false);
         else fecharChamarPainel(true);
       }
       else if (importModal && !importModal.hidden) { fecharImport(); buscaEl.focus(); }
       else if (!modal.hidden) {
         fecharModal();
-        // Modal genérico sobre a cobrança: volta o foco ao modal de
-        // cobrança (venda/valores intactos), não à busca atrás dele.
         if (cobrancaAberta()) {
           var primeiroForma = document.querySelector('#pm-pdv-pagamentos [data-forma]:not(:disabled)');
           if (primeiroForma) primeiroForma.focus(); else buscaEl.focus();
@@ -4712,20 +5093,17 @@ document.addEventListener('DOMContentLoaded', function () {
       else if (cobrancaAberta()) {
         if (clienteResultados && !clienteResultados.hidden) {
           clienteResultados.hidden = true; clienteBusca.focus();
-        } else fecharCobranca(true); // Esc volta sem perder a venda
+        } else fecharCobranca(true);
       }
       else if (!resultadosEl.hidden) { resultadosEl.hidden = true; indiceDestacado = -1; buscaEl.focus(); }
       else if (clienteResultados && !clienteResultados.hidden) { clienteResultados.hidden = true; clienteBusca.focus(); }
       else if (buscaEl) buscaEl.focus();
       return;
     }
-    if (!modal.hidden || (importModal && !importModal.hidden)) return;
+    if (!modal.hidden || (importModal && !importModal.hidden) || leitorAberto()) return;
     if (chamarPainel && !chamarPainel.hidden) {
       var alvo = ev.target;
       var digitando = alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA');
-      if (teclaChamada() !== 'nenhuma' && ev.key === teclaChamada()) {
-        ev.preventDefault(); enviarChamada('cliente', null, ''); return;
-      }
       if (emergenciaConfirmando) {
         if (ev.key === 'Enter') {
           ev.preventDefault(); enviarChamada('supervisor', 'emergencia', 'Emergência');
@@ -4749,24 +5127,6 @@ document.addEventListener('DOMContentLoaded', function () {
           ev.preventDefault(); mostrarConfirmarEmergencia(true); return;
         }
       }
-      // Menu aberto: demais teclas não disparam atalhos do caixa.
-      if (!digitando) return;
-      return;
-    }
-    if (teclaChamada() !== 'nenhuma' && ev.key === teclaChamada()) {
-      ev.preventDefault(); abrirChamar(true); return;
-    }
-    if (cobrancaAberta()) {
-      // Dentro da cobrança: F4 finaliza, F7 cliente, F8 cancelar
-      // (modal de confirmação por cima), F2/F6 voltam aos itens.
-      if (ev.key === 'F4') { ev.preventDefault(); finalizar(); }
-      else if (ev.key === 'F7') { ev.preventDefault(); chamarCliente(); }
-      else if (ev.key === 'F8') { ev.preventDefault(); cancelarVendaEmCurso(); }
-      else if (ev.key === 'F2') { ev.preventDefault(); fecharCobranca(true); buscaEl.select(); }
-      else if (ev.key === 'F6') {
-        ev.preventDefault(); fecharCobranca(false);
-        var desc = $('pm-pdv-desconto-total'); desc.focus(); desc.select();
-      }
       return;
     }
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey && msgFila.length) {
@@ -4774,12 +5134,6 @@ document.addEventListener('DOMContentLoaded', function () {
       var acaoAlt = { c: 'confirmada', r: 'recusada', x: 'fechada' }[tecla];
       if (acaoAlt) { ev.preventDefault(); acaoMensagem(acaoAlt); return; }
     }
-    if (ev.key === 'F2') { ev.preventDefault(); buscaEl.focus(); buscaEl.select(); }
-    else if (ev.key === 'F3') { ev.preventDefault(); abrirImport('pedido'); }
-    else if (ev.key === 'F4') { ev.preventDefault(); abrirCobranca(); }
-    else if (ev.key === 'F6') { ev.preventDefault(); var d = $('pm-pdv-desconto-total'); d.focus(); d.select(); }
-    else if (ev.key === 'F7') { ev.preventDefault(); chamarCliente(); }
-    else if (ev.key === 'F8') { ev.preventDefault(); cancelarVendaEmCurso(); }
   });
 
   // ---- Fundo do caixa + protetor de tela / TV corporativa (v1.0.9) ----
@@ -5143,8 +5497,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var base = estado.base_nome || estado.instalacao_nome || 'MapOS';
     $('pm-pdv-sb-base').textContent = 'Base: ' + base;
     $('pm-pdv-sb-usuario').textContent = 'Usuário: ' + (usuario.usuario_nome || '');
-    var cx = (turno && (turno.caixa_nome || turno.caixa_id)) ? 'Caixa: ' + (turno.caixa_nome || ('#' + turno.caixa_id))
-      : (estado.terminal && estado.terminal.caixa_nome) ? 'Caixa: ' + estado.terminal.caixa_nome : 'Caixa: —';
+    var cx = 'Caixa: ' + rotuloCaixaAuto() +
+      (turno && turno.malote_numero ? ' · malote ' + turno.malote_numero : '');
     if (estado.terminal && estado.terminal.nome) cx += ' · ' + estado.terminal.nome;
     $('pm-pdv-sb-caixa').textContent = cx;
     var sbTurno = $('pm-pdv-sb-turno');
@@ -5152,7 +5506,7 @@ document.addEventListener('DOMContentLoaded', function () {
       sbTurno.textContent = (turno && turno.id) ? 'Turno #' + turno.id
         : (turno && turno.uuid) ? 'Turno local (offline)' : 'Sem turno';
     }
-    $('pm-pdv-sb-painel').textContent = 'Painel Master' + (estado.painel_versao ? ' v' + estado.painel_versao : '') + ' · PDV v1.0.1';
+    $('pm-pdv-sb-painel').textContent = 'Painel Master' + (estado.painel_versao ? ' v' + estado.painel_versao : '') + ' · PDV v3.2.13';
     if (erro) { sbConexao.textContent = '● Sem conexão: ' + erro; sbConexao.className = 'pm-pdv-sb-item pm-pdv-sb-err'; }
     else if (estaOffline()) { sbConexao.textContent = '● OFFLINE (cache)'; sbConexao.className = 'pm-pdv-sb-item pm-pdv-sb-err'; }
     else { sbConexao.textContent = '● Online'; sbConexao.className = 'pm-pdv-sb-item pm-pdv-sb-ok'; }

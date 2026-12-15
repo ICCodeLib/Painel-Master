@@ -1,4 +1,4 @@
-/* PAINEL Master — Módulo Pedidos, Insumos & Trocas v1.0.1
+/* PAINEL Master — Módulo Pedidos, Insumos & Trocas v3.2.28
  * Visual no padrão do MapOS (design system v5): título grande, cards
  * hairline ~16px, primário laranja #F37338 com texto #1f1633, Rubik.
  * CSS embutido na view com nonce CSP + arquivo externo idêntico.
@@ -547,7 +547,7 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
   .pm-enxuta-mais { display:none !important; }
 }
 
-/* ===== v1.0.1: troca simples (modal origem + item novo) ===== */
+/* ===== v3.2.8: troca simples (modal origem + item novo) ===== */
 #pm-pedidos-app .pm-ped-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 #pm-pedidos-app .pm-ped-origem-item { display:grid; grid-template-columns:auto 1fr 76px 104px; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--mapos-border,#e5e7eb); }
 #pm-pedidos-app .pm-ped-origem-item:last-child { border-bottom:0; }
@@ -558,4 +558,14 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
 @media (max-width:640px) {
   #pm-pedidos-app .pm-ped-grid-2 { grid-template-columns:1fr 1fr; }
   #pm-pedidos-app .pm-ped-origem-item { grid-template-columns:auto 1fr 64px 92px; gap:8px; }
+}
+
+/* ===== v3.2.28: pedidos do site (aba Do site) ===== */
+#pm-pedidos-app .pm-ped-tabs { flex-wrap:wrap; }
+#pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions { flex-wrap:wrap; }
+#pm-pedidos-app [data-pm-pedido-site] .pm-ped-btn { min-height:44px; }
+@media (max-width:640px) {
+  #pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions > form,
+  #pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions > details { flex:1 1 100%; }
+  #pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions .pm-ped-btn { width:100%; justify-content:center; }
 }

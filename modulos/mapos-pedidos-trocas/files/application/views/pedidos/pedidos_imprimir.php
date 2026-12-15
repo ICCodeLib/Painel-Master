@@ -38,9 +38,9 @@ $cliEnd = trim(implode(', ', array_filter([
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pedido <?= $h($ped['codigo'] ?? ('#' . (int)($ped['id'] ?? 0))) ?><?= $cliNome !== '' ? ' - ' . $h($cliNome) : '' ?></title>
   <link rel="stylesheet" href="<?= base_url('assets/dist/imprimir.css') ?>" />
-  <link rel="stylesheet" href="<?= base_url('assets/css/pm_pedidos.css') ?>?v=1.0.1" />
+  <link rel="stylesheet" href="<?= base_url('assets/css/pm_pedidos.css') ?>?v=3.2.28" />
   <style nonce="<?= function_exists('segurancaNonceAtual') ? e(segurancaNonceAtual()) : '' ?>">
-/* PAINEL Master — Módulo Pedidos, Insumos & Trocas v1.0.1
+/* PAINEL Master — Módulo Pedidos, Insumos & Trocas v3.2.28
  * Visual no padrão do MapOS (design system v5): título grande, cards
  * hairline ~16px, primário laranja #F37338 com texto #1f1633, Rubik.
  * CSS embutido na view com nonce CSP + arquivo externo idêntico.
@@ -589,7 +589,7 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
   .pm-enxuta-mais { display:none !important; }
 }
 
-/* ===== v1.0.1: troca simples (modal origem + item novo) ===== */
+/* ===== v3.2.8: troca simples (modal origem + item novo) ===== */
 #pm-pedidos-app .pm-ped-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 #pm-pedidos-app .pm-ped-origem-item { display:grid; grid-template-columns:auto 1fr 76px 104px; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--mapos-border,#e5e7eb); }
 #pm-pedidos-app .pm-ped-origem-item:last-child { border-bottom:0; }
@@ -602,12 +602,12 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
   #pm-pedidos-app .pm-ped-origem-item { grid-template-columns:auto 1fr 64px 92px; gap:8px; }
 }
 </style>
-  <script defer src="<?= site_url('pedidos/asset_js') ?>?v=1.0.1"></script>
-<script defer src="<?= base_url('assets/js/pm_pedidos.js') ?>?v=1.0.1"></script>
+  <script defer src="<?= site_url('pedidos/asset_js') ?>?v=3.2.28"></script>
+<script defer src="<?= base_url('assets/js/pm_pedidos.js') ?>?v=3.2.28"></script>
 </head>
 <body>
 <div class="doc-folha" id="pm-pedidos-imprimir">
-  <div class="pm-ped-js-alerta" id="pm-ped-js-alerta">⚠ JavaScript do módulo não carregou. No Painel Master, importe Pedidos v1.0.1, aplique nas bases marcadas e recarregue (Ctrl+F5).</div>
+  <div class="pm-ped-js-alerta" id="pm-ped-js-alerta">⚠ JavaScript do módulo não carregou. No Painel Master, importe Pedidos v3.2.8, aplique nas bases marcadas e recarregue (Ctrl+F5).</div>
   <div class="pm-imp-acoes">
     <button type="button" class="pm-imp-btn" data-pm-imprimir>Imprimir</button>
     <a class="pm-imp-btn pm-imp-btn-voltar" href="<?= site_url('pedidos') ?>">Voltar aos pedidos</a>

@@ -2,7 +2,7 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Controller: Pedidos — Módulo Pedidos, Insumos & Trocas v1.0.1 (MIT)
+ * Controller: Pedidos — Módulo Pedidos, Insumos & Trocas v3.2.28 (MIT)
  * Menu: Extras -> Pedidos & Trocas (/index.php/pedidos)
  *
  * SOMENTE APRESENTAÇÃO: nenhum dado é lido/gravado direto na base.
@@ -98,7 +98,7 @@ class Pedidos extends MY_Controller
         }
         $this->data['qrTexto'] = $qrTexto;
         $this->data['qrPng'] = $qrPng;
-        $this->data['pmInfo'] = ['painel_versao' => $this->painelVersao, 'modulo_versao' => '1.0.1', 'conectado' => $this->painelVersao !== null];
+        $this->data['pmInfo'] = ['painel_versao' => $this->painelVersao, 'modulo_versao' => '1.0.2', 'conectado' => $this->painelVersao !== null];
         if (method_exists($this, 'layout')) {
             return $this->layout();
         }
@@ -111,7 +111,7 @@ class Pedidos extends MY_Controller
     }
 
     /**
-     * JS do modulo servido pela rota do controller (v1.0.1, padrao TV
+     * JS do modulo servido pela rota do controller (v3.2.8, padrao TV
      * v2.1.1 / guia item 102): mesma origem (CSP script-src 'self'), sem
      * depender de a hospedagem servir a pasta assets/ da base — onde
      * assets/ falha, os botoes morriam em silencio. Le o arquivo
@@ -145,7 +145,7 @@ class Pedidos extends MY_Controller
             $this->session->set_flashdata('success', 'Importação de NF-e/XML do fornecedor agora fica no módulo Compras.');
             redirect('pedidos/aba/pedidos');
         }
-        $aba = in_array($abaSegment, ['pedidos', 'novo', 'importar', 'trocas', 'cadastros'], true)
+        $aba = in_array($abaSegment, ['pedidos', 'site', 'novo', 'importar', 'trocas', 'cadastros'], true)
             ? $abaSegment : 'pedidos';
         return $this->tela($aba);
     }
@@ -177,6 +177,22 @@ class Pedidos extends MY_Controller
         if (!$ped['ok']) $this->data['erroPainel'] = $ped['error'];
         $tro = $this->painel('trocas/listar');
         $this->data['trocas'] = $tro['ok'] ? ($tro['data']['trocas'] ?? []) : [];
+        // Pedidos do site (Sites Pro): fila + contador de novos
+        // p/ a aba. Core antigo sem a rota = aba avisa, resto segue.
+        $filtrosSite = ['limite' => $aba === 'site' ? 100 : 1];
+        foreach (['site_status' => 'status', 'site_busca' => 'busca'] as $get => $chave) {
+            $v = trim((string)$this->input->get($get));
+            if ($v !== '') $filtrosSite[$chave] = $v;
+        }
+        if ($this->input->get('site_com_anexo')) $filtrosSite['com_anexo'] = 1;
+        $this->data['filtrosSite'] = $filtrosSite;
+        $site = $this->painel('pedidos/site_listar', 'GET', null, $filtrosSite);
+        $this->data['pedidosSite'] = $site['ok'] ? ($site['data']['pedidos_site'] ?? []) : [];
+        $this->data['pedidosSiteNovos'] = $site['ok'] ? (int)($site['data']['novos'] ?? 0) : 0;
+        $this->data['pedidosSiteTotal'] = $site['ok'] ? (int)($site['data']['total'] ?? 0) : 0;
+        $this->data['erroSite'] = $site['ok'] ? null
+            : 'Pedidos do site indisponíveis: atualize o Painel Master (Core) e recarregue. '
+            . (string)($site['error'] ?? '');
         foreach (['clientes', 'produtos', 'usuarios', 'grupos', 'os', 'vendas'] as $recurso) {
             $r = $this->painel('mapos/' . $recurso, 'GET', null, ['por_pagina' => 100]);
             $this->data[$recurso] = $r['ok'] ? ($r['data']['data'] ?? []) : [];
@@ -222,6 +238,95 @@ class Pedidos extends MY_Controller
     }
 
     /** Relatórios: tipo/status/período, trocas, aprovações pendentes (via Painel). */
+
+    /**
+     * Pedido do site -> pedido/OS/venda (conversão única) ou
+     * cadastro de cliente/produto (idempotente; produto da arte
+     * não impede abrir a OS depois). Tudo via Painel.
+     */
+    public function site_converter()
+    {
+        $destino = trim((string)$this->input->post('destino'));
+        $body = [
+            'id' => (int)$this->input->post('id'),
+            'destino' => $destino,
+        ];
+        if ($destino === 'produto') {
+            $num = static fn($v) => (float)str_replace(',', '.', (string)$v);
+            $body['produto'] = [
+                'descricao' => trim((string)$this->input->post('produto_descricao')),
+                'unidade' => trim((string)($this->input->post('produto_unidade') ?: 'UN')),
+                'preco_compra' => $num($this->input->post('produto_preco_compra')),
+                'preco_venda' => $num($this->input->post('produto_preco_venda')),
+                'estoque' => $num($this->input->post('produto_estoque')),
+            ];
+        }
+        $res = $this->painel('pedidos/site_converter', 'POST', $body);
+        if (!$res['ok']) {
+            $this->session->set_flashdata('error', $res['error'] ?? 'Falha ao converter o pedido do site.');
+            redirect('pedidos/aba/site');
+        }
+        $d = $res['data'] ?? [];
+        $rotulos = ['cliente' => 'Cliente', 'produto' => 'Produto',
+            'pedido' => 'Pedido', 'os' => 'OS', 'venda' => 'Venda'];
+        $msg = ($rotulos[$destino] ?? 'Destino') . ' #' . (int)($d['destino_id'] ?? 0)
+            . (!empty($d['ja_existia']) ? ' já existia (não duplicou).'
+                : ($destino === 'produto' || $destino === 'cliente'
+                    ? ' cadastrado a partir do pedido do site.'
+                    : ' criado a partir do pedido do site.'));
+        if ($destino === 'pedido') {
+            $msg .= ' Ele está na aba Pedidos (origem: Site), aguardando aprovação/conversão.';
+        }
+        $avisos = $d['avisos'] ?? [];
+        if ($avisos) $msg .= ' Avisos: ' . implode(' ', (array)$avisos);
+        $this->session->set_flashdata('success', $msg);
+        redirect('pedidos/aba/' . ($destino === 'pedido' ? 'pedidos' : 'site'));
+    }
+
+    /** Atender/arquivar pedido do site sem converter. */
+    public function site_status()
+    {
+        $res = $this->painel('pedidos/site_status', 'POST', [
+            'id' => (int)$this->input->post('id'),
+            'status' => (string)$this->input->post('status'),
+        ]);
+        $this->redirecionarComResultado($res, 'Pedido do site atualizado.', 'site');
+    }
+
+    /**
+     * Baixa/ver anexo do pedido do site: conteúdo vem do Painel
+     * (base64, usuário logado) e sai daqui com nosniff. Ver=1 só
+     * abre imagem/PDF no navegador; o resto sempre baixa.
+     */
+    public function site_anexo($id = 0)
+    {
+        $res = $this->painel('pedidos/site_anexo', 'GET', null,
+            ['anexo_id' => (int)$id]);
+        $anexo = $res['ok'] ? ($res['data']['anexo'] ?? null) : null;
+        if (!$anexo || empty($anexo['conteudo_base64'])) {
+            $this->session->set_flashdata('error',
+                $res['error'] ?? 'Anexo não encontrado.');
+            redirect('pedidos/aba/site');
+        }
+        $conteudo = base64_decode((string)$anexo['conteudo_base64'], true);
+        if ($conteudo === false || $conteudo === '') {
+            $this->session->set_flashdata('error', 'Anexo indisponível.');
+            redirect('pedidos/aba/site');
+        }
+        $mime = (string)($anexo['mime'] ?? 'application/octet-stream');
+        $ver = $this->input->get('ver')
+            && (str_starts_with($mime, 'image/') || $mime === 'application/pdf');
+        $nome = basename(str_replace('\\', '/', (string)($anexo['nome'] ?? 'anexo')));
+        $nome = preg_replace('/[^\p{L}\p{N}._ -]+/u', '-', $nome) ?: 'anexo';
+        $this->output
+            ->set_content_type($mime)
+            ->set_header('X-Content-Type-Options: nosniff')
+            ->set_header('Cache-Control: private, no-store')
+            ->set_header('Content-Disposition: ' . ($ver ? 'inline' : 'attachment')
+                . '; filename="' . str_replace('"', '', $nome) . '"')
+            ->set_output($conteudo);
+    }
+
     public function relatorios()
     {
         // Centralizado: relatório só na tela de Relatórios.
@@ -528,7 +633,7 @@ class Pedidos extends MY_Controller
         $this->data['cliente'] = $cliente;
         $this->data['avisoImprimir'] = $aviso;
         $this->data['usuario'] = $this->usuarioAtual();
-        $this->data['pmInfo'] = ['painel_versao' => $this->painelVersao, 'modulo_versao' => '1.0.1', 'conectado' => $this->painelVersao !== null];
+        $this->data['pmInfo'] = ['painel_versao' => $this->painelVersao, 'modulo_versao' => '1.0.2', 'conectado' => $this->painelVersao !== null];
         // Folha standalone (como imprimirVenda/imprimirOs nativos), sem layout.
         $this->load->view('pedidos/pedidos_imprimir', $this->data);
     }
@@ -545,7 +650,7 @@ class Pedidos extends MY_Controller
     }
 
     /**
-     * Troca simples (v1.0.1): cliente + valor base; venda/OS de origem
+     * Troca simples (v3.2.27): cliente + valor base; venda/OS de origem
      * opcional (modal de itens); finalizar como saldo de troca
      * (separado do limite) ou converter já em venda/OS nova com o
      * produto/serviço novo informado — abre a venda/OS gerada.
@@ -821,6 +926,38 @@ class Pedidos extends MY_Controller
         if (!$res['ok']) { $this->responderJson(['ok' => false, 'error' => $res['error']]); return; }
         $this->responderJson(['ok' => true, 'vendas' => $res['data']['vendas'] ?? [],
                               'aviso' => $res['data']['aviso'] ?? null]);
+    }
+
+    /** Entregadores ativos p/ alertar a partir do pedido. */
+    public function ajax_entregadores_alerta()
+    {
+        $res = $this->painel('entregas/entregadores', 'GET', null, ['ativo' => 1]);
+        if (!$res['ok']) { $this->responderJson(['ok' => false, 'error' => $res['error']]); return; }
+        $this->responderJson(['ok' => true,
+            'entregadores' => $res['data']['entregadores'] ?? []]);
+    }
+
+    /** Envia alerta p/ o entregador no app (confirma/recusa/responde). */
+    public function ajax_alerta_entregador()
+    {
+        $res = $this->painel('entregas/alerta_enviar', 'POST', [
+            'entregador_id' => (int)$this->input->post('entregador_id'),
+            'texto' => (string)$this->input->post('texto'),
+            'pedido_id' => (int)$this->input->post('pedido_id'),
+            'origem_tipo' => 'pedido',
+            'origem_ref' => (string)$this->input->post('origem_ref'),
+        ]);
+        if (!$res['ok']) { $this->responderJson(['ok' => false, 'error' => $res['error']]); return; }
+        $this->responderJson(['ok' => true] + (array)$res['data']);
+    }
+
+    /** Status/respostas dos alertas deste pedido. */
+    public function ajax_alertas_pedido()
+    {
+        $res = $this->painel('entregas/alertas', 'GET', null,
+            ['pedido_id' => (int)$this->input->get('pedido_id')]);
+        if (!$res['ok']) { $this->responderJson(['ok' => false, 'error' => $res['error']]); return; }
+        $this->responderJson(['ok' => true, 'alertas' => $res['data']['alertas'] ?? []]);
     }
 
     public function cadastrar_usuario_rapido()

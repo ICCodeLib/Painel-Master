@@ -8,12 +8,12 @@
   "StringFileInfo": {
     "CompanyName": "Edgar Meireles — Painel Master",
     "FileDescription": "PDV Caixa — instalador e lançador do caixa",
-    "FileVersion": "1.0.1.0",
+    "FileVersion": "3.2.13.0",
     "InternalName": "PDV-Caixa",
     "LegalCopyright": "© Edgar Meireles",
     "OriginalFilename": "PDV-Caixa.exe",
     "ProductName": "Painel Master — PDV",
-    "ProductVersion": "1.0.1.0"
+    "ProductVersion": "3.2.13.0"
   },
   "FixedFileInfo": {
     "FileVersion": {

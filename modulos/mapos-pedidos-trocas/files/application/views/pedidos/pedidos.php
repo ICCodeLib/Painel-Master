@@ -72,9 +72,9 @@ $painelOrigemTroca = function (string $prefixo, string $campoVenda, string $camp
     <?php
 };
 ?>
-<link rel="stylesheet" href="<?= base_url('assets/css/pm_pedidos.css') ?>?v=1.0.1" />
+<link rel="stylesheet" href="<?= base_url('assets/css/pm_pedidos.css') ?>?v=3.2.28" />
 <style nonce="<?= function_exists('segurancaNonceAtual') ? e(segurancaNonceAtual()) : '' ?>">
-/* PAINEL Master — Módulo Pedidos, Insumos & Trocas v1.0.1
+/* PAINEL Master — Módulo Pedidos, Insumos & Trocas v3.2.28
  * Visual no padrão do MapOS (design system v5): título grande, cards
  * hairline ~16px, primário laranja #F37338 com texto #1f1633, Rubik.
  * CSS embutido na view com nonce CSP + arquivo externo idêntico.
@@ -623,7 +623,7 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
   .pm-enxuta-mais { display:none !important; }
 }
 
-/* ===== v1.0.1: troca simples (modal origem + item novo) ===== */
+/* ===== v3.2.8: troca simples (modal origem + item novo) ===== */
 #pm-pedidos-app .pm-ped-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 #pm-pedidos-app .pm-ped-origem-item { display:grid; grid-template-columns:auto 1fr 76px 104px; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid var(--mapos-border,#e5e7eb); }
 #pm-pedidos-app .pm-ped-origem-item:last-child { border-bottom:0; }
@@ -635,13 +635,23 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
   #pm-pedidos-app .pm-ped-grid-2 { grid-template-columns:1fr 1fr; }
   #pm-pedidos-app .pm-ped-origem-item { grid-template-columns:auto 1fr 64px 92px; gap:8px; }
 }
+
+/* ===== v3.2.28: pedidos do site (aba Do site) ===== */
+#pm-pedidos-app .pm-ped-tabs { flex-wrap:wrap; }
+#pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions { flex-wrap:wrap; }
+#pm-pedidos-app [data-pm-pedido-site] .pm-ped-btn { min-height:44px; }
+@media (max-width:640px) {
+  #pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions > form,
+  #pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions > details { flex:1 1 100%; }
+  #pm-pedidos-app [data-pm-pedido-site] .pm-ped-actions .pm-ped-btn { width:100%; justify-content:center; }
+}
 </style>
 <link rel="stylesheet" href="<?= base_url('assets/css/pm_ajuda.css') ?>?v=<?= is_file(APPPATH . '../assets/css/pm_ajuda.css') ? (string)filemtime(APPPATH . '../assets/css/pm_ajuda.css') : '1' ?>" />
 <script defer src="<?= base_url('assets/js/pm_ajuda.js') ?>?v=<?= is_file(APPPATH . '../assets/js/pm_ajuda.js') ? (string)filemtime(APPPATH . '../assets/js/pm_ajuda.js') : '1' ?>"></script>
 <link rel="stylesheet" href="<?= base_url('assets/css/pm_tutorial.css') ?>?v=<?= is_file(APPPATH . '../assets/css/pm_tutorial.css') ? (string)filemtime(APPPATH . '../assets/css/pm_tutorial.css') : '1' ?>" />
 <script defer src="<?= base_url('assets/js/pm_tutorial.js') ?>?v=<?= is_file(APPPATH . '../assets/js/pm_tutorial.js') ? (string)filemtime(APPPATH . '../assets/js/pm_tutorial.js') : '1' ?>"></script>
-<script defer src="<?= site_url('pedidos/asset_js') ?>?v=1.0.1"></script>
-<script defer src="<?= base_url('assets/js/pm_pedidos.js') ?>?v=1.0.1"></script>
+<script defer src="<?= site_url('pedidos/asset_js') ?>?v=3.2.28"></script>
+<script defer src="<?= base_url('assets/js/pm_pedidos.js') ?>?v=3.2.28"></script>
 <div class="pm-ped-wrap" id="pm-pedidos-app" data-pm-tutorial-tela="pedidos-troca" data-pm-tutorial-url="<?= site_url('tutorial') ?>"
      data-url-clientes="<?= site_url('pedidos/ajax_clientes') ?>"
      data-url-produtos="<?= site_url('pedidos/ajax_produtos') ?>"
@@ -649,9 +659,13 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
      data-url-servicos="<?= site_url('pedidos/ajax_servicos') ?>"
      data-url-origem-itens="<?= site_url('pedidos/ajax_origem_itens') ?>"
      data-url-estado="<?= site_url('pedidos/ajax_estado') ?>"
+     data-url-entregadores-alerta="<?= site_url('pedidos/ajax_entregadores_alerta') ?>"
+     data-url-alerta-entregador="<?= site_url('pedidos/ajax_alerta_entregador') ?>"
+     data-url-alertas-pedido="<?= site_url('pedidos/ajax_alertas_pedido') ?>"
      data-csrf-name="<?= $h($csrfName) ?>"
      data-csrf-cookie="<?= $h((string)$this->config->item('csrf_cookie_name')) ?>">
-  <div class="pm-ped-js-alerta" id="pm-ped-js-alerta">⚠ JavaScript do módulo não carregou. No Painel Master, importe Pedidos v1.0.1, aplique nas bases marcadas e recarregue (Ctrl+F5).</div>
+  <div id="pm-ped-alerta-raiz"></div>
+  <div class="pm-ped-js-alerta" id="pm-ped-js-alerta">⚠ JavaScript do módulo não carregou. No Painel Master, importe Pedidos v3.2.8, aplique nas bases marcadas e recarregue (Ctrl+F5).</div>
   <div class="pm-ped-header">
     <div>
       <h2 class="pm-ped-title">Pedidos, Insumos &amp; Trocas <?php if (!empty($pmAjuda) && (!empty($pmAjuda['objetivo']) || !empty($pmAjuda['secoes']))): ?><button type="button" class="pm-ajuda-btn" data-pm-ajuda data-pm-ajuda-json="<?= htmlspecialchars(json_encode($pmAjuda, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8') ?>" title="Ajuda — como funciona Pedidos, Insumos & Trocas" aria-label="Ajuda — como funciona Pedidos, Insumos & Trocas">?</button><?php endif; ?></h2>
@@ -668,8 +682,8 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
   <?php if ($this->session->flashdata('error')): ?><div class="pm-ped-alert pm-ped-alert-err"><?= $h($this->session->flashdata('error')) ?></div><?php endif; ?>
 
   <nav class="pm-ped-tabs">
-    <?php foreach (['pedidos' => 'Pedidos', 'novo' => 'Novo Pedido', 'importar' => 'Importar OS/Venda', 'trocas' => 'Trocas', 'cadastros' => 'Cadastro Rápido'] as $k => $label): ?>
-      <a class="pm-ped-tab <?= $abaAtual === $k ? 'active' : '' ?>" href="<?= site_url('pedidos/aba/' . $k) ?>"><?= $label ?></a>
+    <?php foreach (['pedidos' => 'Pedidos', 'site' => 'Do site', 'novo' => 'Novo Pedido', 'importar' => 'Importar OS/Venda', 'trocas' => 'Trocas', 'cadastros' => 'Cadastro Rápido'] as $k => $label): ?>
+      <a class="pm-ped-tab <?= $abaAtual === $k ? 'active' : '' ?>" href="<?= site_url('pedidos/aba/' . $k) ?>"><?= $label ?><?php if ($k === 'site' && !empty($pedidosSiteNovos)): ?> <span class="pm-ped-badge pm-ped-badge-danger"><?= (int)$pedidosSiteNovos ?> novo(s)</span><?php endif; ?></a>
     <?php endforeach; ?>
   </nav>
 
@@ -712,6 +726,7 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
             <summary class="pm-ped-resumo" aria-label="Abrir detalhes do pedido <?= $h($ped['codigo']) ?>">
               <span class="pm-ped-resumo-codigo"><strong><?= $h($ped['codigo']) ?></strong></span>
               <span class="pm-ped-badge"><?= $h($tipos[$ped['tipo']] ?? $ped['tipo']) ?></span>
+              <?php if (($ped['origem_tipo'] ?? '') === 'site'): ?><span class="pm-ped-badge pm-ped-badge-ok">Do site<?= !empty($ped['site']['anexos']) ? ' · anexo' : '' ?></span><?php endif; ?>
               <span class="pm-ped-resumo-cliente"><?= $h($clienteNome) ?></span>
               <?php if (!empty($ped['created_at'])): ?><span class="pm-ped-resumo-data"><?= $h(date('d/m/Y', strtotime((string)$ped['created_at']))) ?></span><?php endif; ?>
               <span class="pm-ped-resumo-total"><?= $brl($ped['valor_liquido'] ?? 0) ?></span>
@@ -727,7 +742,9 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
             <div class="pm-ped-resumo-linha">
               <?php if (!empty($ped['cliente']['nome'] ?? $ped['cliente_nome'] ?? '')): ?><span>Cliente: <strong><?= $h($ped['cliente']['nome'] ?? $ped['cliente_nome']) ?></strong></span>
               <?php elseif (!empty($ped['clientes_id'])): ?><span>Cliente #<?= (int)$ped['clientes_id'] ?></span><?php endif; ?>
-              <?php if (!empty($ped['origem_tipo']) && !empty($ped['origem_id'])): ?><span>Origem: <?= $h(strtoupper((string)$ped['origem_tipo'])) ?> #<?= (int)$ped['origem_id'] ?></span><?php endif; ?>
+              <?php if (!empty($ped['origem_tipo']) && !empty($ped['origem_id'])): ?><span>Origem: <?= ($ped['origem_tipo'] ?? '') === 'site' ? 'Site (pedido nº ' . (int)$ped['origem_id'] . ')' : $h(strtoupper((string)$ped['origem_tipo'])) . ' #' . (int)$ped['origem_id'] ?></span><?php endif; ?>
+              <?php if (!empty($ped['site'])): ?><span>Contato do site: <strong><?= $h($ped['site']['nome'] ?? '') ?></strong><?= !empty($ped['site']['telefone']) ? ' · ' . $h($ped['site']['telefone']) : '' ?><?= !empty($ped['site']['produto_id']) ? ' · produto #' . (int)$ped['site']['produto_id'] : '' ?></span><?php endif; ?>
+              <?php foreach (($ped['site']['anexos'] ?? []) as $anexoSite): ?><span>Anexo do site: <a href="<?= site_url('pedidos/site_anexo/' . (int)$anexoSite['id']) ?>?ver=1" target="_blank" rel="noopener"><?= $h($anexoSite['nome']) ?></a> (<a href="<?= site_url('pedidos/site_anexo/' . (int)$anexoSite['id']) ?>">baixar</a>)</span><?php endforeach; ?>
               <?php if (($ped['tipo'] ?? '') === 'troca_cliente' && (float)($ped['valor_abatido'] ?? 0) > 0): ?>
                 <span>Crédito: <strong><?= $h($creditoDestinos[$ped['credito_destino'] ?? 'abater_conversao'] ?? 'Abater na conversão') ?></strong></span>
               <?php endif; ?>
@@ -770,6 +787,7 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
           </div>
           <div class="pm-ped-actions">
             <a class="pm-ped-btn" href="<?= site_url('pedidos/imprimir/' . (int)$ped['id']) ?>" target="_blank" rel="noopener">Imprimir</a>
+            <button type="button" class="pm-ped-btn" data-pm-alerta-entregador data-pedido-id="<?= (int)$ped['id'] ?>" data-pedido-codigo="<?= $h($ped['codigo']) ?>">Alertar entregador</button>
             <?php if (!empty($modulosInstalados['etiquetas'])): ?>
             <a class="pm-ped-btn" href="<?= site_url('etiquetas/imprimir') ?>?tipo=pedido&amp;ids=<?= (int)$ped['id'] ?>&amp;situacao=pedido&amp;origem=pedidos" target="_blank" rel="noopener" title="Etiqueta QR do pedido">Etiqueta QR</a>
             <?php endif; ?>
@@ -864,6 +882,146 @@ html.dark #pm-pedidos-relatorios, body.dark #pm-pedidos-relatorios, body.dark-mo
             </form>
             <?php endif; ?>
           </div>
+            </div>
+          </details>
+        </article>
+      <?php endforeach; endif; ?>
+    </div>
+
+
+  <?php elseif ($abaAtual === 'site'): ?>
+    <?php if (!empty($erroSite)): ?><div class="pm-ped-alert pm-ped-alert-err"><?= $h($erroSite) ?></div><?php endif; ?>
+    <form method="get" action="<?= site_url('pedidos/aba/site') ?>" class="pm-ped-filtros" aria-label="Filtrar pedidos do site">
+      <label>Status
+        <select name="site_status">
+          <option value="">Todos</option>
+          <?php foreach (['novo' => 'Novo', 'em_atendimento' => 'Em atendimento', 'atendido' => 'Atendido', 'arquivado' => 'Arquivado'] as $stSite => $rotSite): ?>
+            <option value="<?= $h($stSite) ?>" <?= (($filtrosSite['status'] ?? '') === $stSite) ? 'selected' : '' ?>><?= $h($rotSite) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </label>
+      <span class="pm-ped-filtro-busca"><input type="search" name="site_busca" value="<?= $h($filtrosSite['busca'] ?? '') ?>" placeholder="Buscar nome, telefone, pedido…" aria-label="Buscar pedidos do site" /></span>
+      <label class="pm-ped-check"><input type="checkbox" name="site_com_anexo" value="1" <?= !empty($filtrosSite['com_anexo']) ? 'checked' : '' ?> /> Só com anexo</label>
+      <button class="pm-ped-btn" type="submit">Filtrar</button>
+      <span class="pm-ped-muted"><?= (int)($pedidosSiteTotal ?? 0) ?> pedido(s) do site · <?= (int)($pedidosSiteNovos ?? 0) ?> novo(s)</span>
+    </form>
+    <div class="pm-ped-card" id="pm-ped-site-lista">
+      <?php if (empty($pedidosSite)): ?>
+        <p class="pm-ped-empty">Nenhum pedido do site aqui. Quando alguém enviar o formulário do site, ele aparece nesta aba (com foto/arquivo, se anexar).</p>
+      <?php else: foreach ($pedidosSite as $ps): ?>
+        <?php
+          $convertidoSite = !empty($ps['pedido_id']) || !empty($ps['os_id']) || !empty($ps['venda_id']);
+          $statusRotulo = ['novo' => 'Novo', 'em_atendimento' => 'Em atendimento',
+              'atendido' => 'Atendido', 'arquivado' => 'Arquivado'][$ps['status'] ?? ''] ?? ($ps['status'] ?? '');
+          $telDigitos = preg_replace('/\D+/', '', (string)($ps['telefone'] ?? ''));
+        ?>
+        <article class="pm-ped-item" data-pm-pedido-site data-site-id="<?= (int)$ps['id'] ?>">
+          <details class="pm-ped-registro" <?= ($ps['status'] ?? '') === 'novo' ? 'open' : '' ?>>
+            <summary class="pm-ped-resumo" aria-label="Abrir pedido do site nº <?= (int)$ps['id'] ?>">
+              <span class="pm-ped-resumo-codigo"><strong>Site nº <?= (int)$ps['id'] ?></strong></span>
+              <span class="pm-ped-badge pm-ped-badge-ok">Do site</span>
+              <span class="pm-ped-resumo-cliente"><?= $h($ps['nome'] ?? '') ?></span>
+              <?php if (!empty($ps['servico'])): ?><span><?= $h($ps['servico']) ?></span><?php endif; ?>
+              <?php if (!empty($ps['anexos'])): ?><span class="pm-ped-badge"><?= count($ps['anexos']) ?> anexo(s)</span><?php endif; ?>
+              <?php if (!empty($ps['created_at'])): ?><span class="pm-ped-resumo-data"><?= $h(date('d/m/Y H:i', strtotime((string)$ps['created_at']))) ?></span><?php endif; ?>
+              <span class="pm-ped-badge pm-ped-badge-status"><?= $h($statusRotulo) ?></span>
+              <span class="pm-ped-resumo-abrir"><span class="pm-ped-txt-abrir">Detalhes</span><span class="pm-ped-txt-fechar">Fechar</span></span>
+            </summary>
+            <div class="pm-ped-detalhe-completo">
+              <div class="pm-ped-muted">
+                <div class="pm-ped-resumo-linha">
+                  <span><strong><?= $h($ps['nome'] ?? '') ?></strong></span>
+                  <?php if (!empty($ps['telefone'])): ?><span><?= $h($ps['telefone']) ?><?php if (strlen($telDigitos) >= 10): ?> · <a href="https://wa.me/55<?= $h($telDigitos) ?>" target="_blank" rel="noopener">WhatsApp</a><?php endif; ?></span><?php endif; ?>
+                  <?php if (!empty($ps['email'])): ?><span><?= $h($ps['email']) ?></span><?php endif; ?>
+                </div>
+                <?php if (!empty($ps['servico'])): ?><div>Pediu: <strong><?= $h($ps['servico']) ?></strong></div><?php endif; ?>
+                <?php if (!empty($ps['mensagem'])): ?><div><?= nl2br($h($ps['mensagem'])) ?></div><?php endif; ?>
+                <?php foreach (($ps['anexos'] ?? []) as $anexoSite): ?>
+                  <div>Anexo: <strong><?= $h($anexoSite['nome']) ?></strong>
+                    (<?= $h(number_format(((int)$anexoSite['tamanho_bytes']) / 1024, 0, ',', '.')) ?> KB<?= !empty($anexoSite['os_enviado']) ? ' · já na OS' : '' ?>)
+                    <a class="pm-ped-btn pm-ped-btn-outline" href="<?= site_url('pedidos/site_anexo/' . (int)$anexoSite['id']) ?>?ver=1" target="_blank" rel="noopener">Ver</a>
+                    <a class="pm-ped-btn pm-ped-btn-outline" href="<?= site_url('pedidos/site_anexo/' . (int)$anexoSite['id']) ?>">Baixar</a>
+                  </div>
+                <?php endforeach; ?>
+                <div>
+                  <?php if (!empty($ps['cliente_id'])): ?>Cliente #<?= (int)$ps['cliente_id'] ?> · <?php endif; ?>
+                  <?php if (!empty($ps['produto_id'])): ?>Produto #<?= (int)$ps['produto_id'] ?> · <?php endif; ?>
+                  <?php if (!empty($ps['pedido_id'])): ?><strong>Virou pedido #<?= (int)$ps['pedido_id'] ?></strong> (aba Pedidos)<?php endif; ?>
+                  <?php if (!empty($ps['os_id'])): ?><strong>Virou OS #<?= (int)$ps['os_id'] ?></strong><?php endif; ?>
+                  <?php if (!empty($ps['venda_id'])): ?><strong>Virou venda #<?= (int)$ps['venda_id'] ?></strong><?php endif; ?>
+                  <?php if ($convertidoSite): ?> · conversão única: não vira outro.<?php endif; ?>
+                </div>
+              </div>
+              <div class="pm-ped-actions">
+                <?php if (!$convertidoSite): ?>
+                  <form method="post" action="<?= site_url('pedidos/site_converter') ?>">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="destino" value="pedido" />
+                    <button class="pm-ped-btn pm-ped-btn-primary" type="submit">Virar pedido</button>
+                  </form>
+                  <form method="post" action="<?= site_url('pedidos/site_converter') ?>" data-pm-confirmar="Abrir OS a partir deste pedido do site<?= !empty($ps['anexos']) ? ' (o anexo vai junto p/ a OS)' : '' ?>?">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="destino" value="os" />
+                    <button class="pm-ped-btn" type="submit">Abrir OS</button>
+                  </form>
+                  <form method="post" action="<?= site_url('pedidos/site_converter') ?>">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="destino" value="venda" />
+                    <button class="pm-ped-btn pm-ped-btn-outline" type="submit">Virar venda</button>
+                  </form>
+                <?php elseif (!empty($ps['os_id']) && !empty($ps['anexos'])): ?>
+                  <form method="post" action="<?= site_url('pedidos/site_converter') ?>">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="destino" value="os" />
+                    <button class="pm-ped-btn pm-ped-btn-outline" type="submit">Reenviar anexo p/ OS</button>
+                  </form>
+                <?php endif; ?>
+                <?php if (empty($ps['produto_id'])): ?>
+                <details class="pm-ped-detalhes">
+                  <summary>Cadastrar produto<?= !empty($ps['anexos']) ? ' (do anexo)' : '' ?></summary>
+                  <form method="post" action="<?= site_url('pedidos/site_converter') ?>" class="pm-ped-inline">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="destino" value="produto" />
+                    <?php $descSugerida = trim((string)($ps['servico'] ?? '')) !== '' ? (string)$ps['servico']
+                        : (!empty($ps['anexos']) ? pathinfo((string)$ps['anexos'][0]['nome'], PATHINFO_FILENAME) : ''); ?>
+                    <label>Descrição <input name="produto_descricao" value="<?= $h($descSugerida) ?>" maxlength="180" required /></label>
+                    <label>Unidade <input name="produto_unidade" value="UN" maxlength="10" /></label>
+                    <label>Preço de compra (R$) <input name="produto_preco_compra" type="number" step="0.01" min="0" value="0" /></label>
+                    <label>Preço de venda (R$) <input name="produto_preco_venda" type="number" step="0.01" min="0" value="0" /></label>
+                    <label>Estoque <input name="produto_estoque" type="number" step="0.01" min="0" value="0" /></label>
+                    <button class="pm-ped-btn" type="submit">Cadastrar produto</button>
+                    <span class="pm-ped-muted">Cadastrar o produto não fecha o pedido do site: depois ele ainda vira pedido/OS/venda (já com o produto).</span>
+                  </form>
+                </details>
+                <?php endif; ?>
+                <?php if (empty($ps['cliente_id'])): ?>
+                  <form method="post" action="<?= site_url('pedidos/site_converter') ?>">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="destino" value="cliente" />
+                    <button class="pm-ped-btn pm-ped-btn-outline" type="submit">Cadastrar cliente</button>
+                  </form>
+                <?php endif; ?>
+                <?php if (!$convertidoSite && ($ps['status'] ?? '') !== 'arquivado'): ?>
+                  <form method="post" action="<?= site_url('pedidos/site_status') ?>">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="status" value="<?= ($ps['status'] ?? '') === 'em_atendimento' ? 'atendido' : 'em_atendimento' ?>" />
+                    <button class="pm-ped-btn pm-ped-btn-outline" type="submit"><?= ($ps['status'] ?? '') === 'em_atendimento' ? 'Marcar atendido' : 'Em atendimento' ?></button>
+                  </form>
+                  <form method="post" action="<?= site_url('pedidos/site_status') ?>" data-pm-confirmar="Arquivar este pedido do site sem converter?">
+                    <input type="hidden" name="<?= $csrfName ?>" value="<?= $csrfHash ?>" />
+                    <input type="hidden" name="id" value="<?= (int)$ps['id'] ?>" />
+                    <input type="hidden" name="status" value="arquivado" />
+                    <button class="pm-ped-btn pm-ped-btn-danger" type="submit">Arquivar</button>
+                  </form>
+                <?php endif; ?>
+              </div>
             </div>
           </details>
         </article>
