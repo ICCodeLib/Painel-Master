@@ -1,5 +1,5 @@
 'use strict';
-/* App do Entregador v1.0.1 — só apresentação; login/token e dados
+/* App do Entregador v1.0.2 — só apresentação; login/token e dados
  * pelo Painel via controller público Entregador_app. Token fica no
  * aparelho (localStorage) e é revogável pelo admin. Sem style= nem
  * JS inline (CSP). Celular primeiro. */
@@ -19,9 +19,53 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function moeda(v) {
+  /* Olhinho mostrar/ocultar valores (preferência no aparelho).
+   * moeda() = valor do entregador (ganhos, saldo em mãos, vale,
+   * pagamentos e histórico): some como "R$ ••••" quando oculto —
+   * é o padrão p/ todo valor novo não vazar sem querer.
+   * moedaCobranca() = EXCEÇÃO obrigatória, sempre visível: o que
+   * será cobrado do cliente ainda não pago (total a cobrar, troco
+   * a levar/para quanto e valor recebido da cobrança no concluir).
+   * Só usar moedaCobranca() p/ cobrança do cliente. */
+  var CHAVE_VALORES_OCULTOS = 'pm_entregador_valores_ocultos';
+  var valoresOcultos = false;
+  try { valoresOcultos = localStorage.getItem(CHAVE_VALORES_OCULTOS) === '1'; } catch (e) { valoresOcultos = false; }
+  var ultimaFila = null;
+  var assinaturaAtiva = true; /* config da loja; sem config = ligada */
+  var ultimosValores = null;
+  var ultimoHistorico = null;
+  function moedaCobranca(v) {
     return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
+  function moeda(v) {
+    return valoresOcultos ? 'R$ ••••' : moedaCobranca(v);
+  }
+  function atualizarBotaoValores() {
+    var btn = document.getElementById('pm-app-btn-valores');
+    if (!btn) return;
+    btn.textContent = valoresOcultos ? '🙈 Mostrar valores' : '👁 Ocultar valores';
+    btn.setAttribute('aria-pressed', valoresOcultos ? 'true' : 'false');
+  }
+  function alternarValores() {
+    valoresOcultos = !valoresOcultos;
+    try { localStorage.setItem(CHAVE_VALORES_OCULTOS, valoresOcultos ? '1' : '0'); } catch (e) {}
+    atualizarBotaoValores();
+    /* Redesenha na hora com o que já está no aparelho, sem rede. */
+    if (ultimaFila) desenharFila(ultimaFila);
+    if (ultimosValores) desenharValores(ultimosValores);
+    if (ultimoHistorico) desenharHistorico(ultimoHistorico);
+  }
+  (function montarBotaoValores() {
+    var abas = app.querySelector('.pm-app-abas');
+    if (!abas || document.getElementById('pm-app-btn-valores')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'pm-app-btn-valores';
+    btn.className = 'pm-app-btn pm-app-btn-valores';
+    btn.addEventListener('click', alternarValores);
+    abas.parentNode.insertBefore(btn, abas.nextSibling);
+    atualizarBotaoValores();
+  })();
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? 0 : n; }
   function dataBr(v) {
     if (!v) return '—';
@@ -31,7 +75,7 @@
   }
   function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
   function feedback(msg, tipo) {
-    // Erro não deixa "Carregando…" para sempre (1.0.1).
+    // Erro não deixa "Carregando…" para sempre (1.8.0m).
     if (msg && tipo === 'err') {
       document.querySelectorAll('*').forEach(function (el) {
         if (!el.children.length && /^Carregando/.test(el.textContent.trim())) el.textContent = msg;
@@ -96,7 +140,14 @@
   }
   function guardarOffline(url, payload) {
     var itens = filaOffline();
-    itens.push({ url: url, payload: payload, em: Date.now() });
+    var dup = itens.some(function (i) {
+      return i.url === url && payload && i.payload
+        && Number(i.payload.id || i.payload.entrega_id || 0)
+          === Number(payload.id || payload.entrega_id || 0)
+        && Number(payload.id || payload.entrega_id || 0) > 0
+        && /concluir|selecionar|iniciar|aceitar/.test(url);
+    });
+    if (!dup) itens.push({ url: url, payload: payload, em: Date.now() });
     try { localStorage.setItem(CHAVE_OFFLINE, JSON.stringify(itens)); } catch (e) {}
     return itens.length;
   }
@@ -108,8 +159,11 @@
     itens.forEach(function (item) {
       cadeia = cadeia.then(function () {
         return post(item.url, item.payload).catch(function (e) {
-          if (/Sessão expirada/.test(e.message)) restantes.push(item);
-          /* erro de regra (ex.: já concluída) descarta p/ não travar */
+          if (/já estava conclu|já registrado/i.test(e.message)) return;
+          if (/Sessão expirada|concluir|selecionar|iniciar/.test(e.message + item.url)) {
+            restantes.push(item);
+            feedback('Não sincronizou: ' + e.message, 'err');
+          }
         });
       });
     });
@@ -183,6 +237,7 @@
       feedback('', 'ok');
       mostrarLogado();
       carregarFila();
+      iniciarAlertas();
     }).catch(function (e) { feedback(e.message, 'err'); });
   });
   document.getElementById('pm-app-sair').addEventListener('click', function () {
@@ -214,16 +269,27 @@
     entregue: 'Entregue', cancelada: 'Cancelada', aguardando: 'Aguardando' };
   function cardHtml(e) {
     var nav = e.navegacao || {};
-    var html = '<article class="pm-app-card pm-app-entrega">'
-      + '<h3>' + esc(e.codigo || ('#' + e.id)) + ' · ' + esc(e.cliente_nome || 'Cliente') + '</h3>'
+    var html = '<article class="pm-app-card pm-app-entrega'
+      + (e.eh_atual ? ' pm-app-atual' : '') + '">'
+      + '<h3>' + (num(e.parada_numero) > 0 ? esc(e.parada_numero) + 'ª parada · '
+          : num(e.rota_sugerida_ordem) > 0 ? esc(e.rota_sugerida_ordem) + '. ' : '')
+      + esc(e.codigo || ('#' + e.id)) + ' · ' + esc(e.cliente_nome || 'Cliente') + '</h3>'
       + '<p><span class="pm-app-badge">' + esc(STATUS[e.status] || e.status) + '</span>'
+      + (e.eh_atual ? ' <span class="pm-app-badge pm-app-badge-atual">● ATUAL / PRÓXIMA</span>' : '')
+      + (e.iniciada ? ' <span class="pm-app-badge">iniciada</span>' : '')
       + (e.prioridade === 'urgente' || e.prioridade === 'alta'
         ? ' <span class="pm-app-badge pm-app-badge-warn">' + esc(e.prioridade) + '</span>' : '')
       + (e.viagem_codigo ? ' <span class="pm-app-badge">Viagem ' + esc(e.viagem_codigo) + '</span>' : '')
       + '</p>'
       + (e.endereco_completo ? '<p>' + esc(e.endereco_completo) + '</p>' : '')
       + (e.itens_resumo ? '<p class="pm-app-muted">' + esc(e.itens_resumo) + '</p>' : '')
-      + (num(e.valor_a_receber) > 0 ? '<p><strong>Receber ' + moeda(e.valor_a_receber) + '</strong></p>' : '<p class="pm-app-muted">Sem cobrança</p>')
+      + (num(e.valor_a_receber) > 0 ? '<p><strong>Receber ' + moedaCobranca(e.valor_a_receber) + '</strong></p>' : '<p class="pm-app-muted">Sem cobrança</p>')
+      + (num(e.troco_a_levar) > 0
+        ? '<p><span class="pm-app-badge' + (e.troco_status === 'confirmado' ? '' : ' pm-app-badge-warn') + '">'
+          + 'Troco ' + moedaCobranca(e.troco_a_levar)
+          + (num(e.troco_para) > 0 ? ' (para ' + moedaCobranca(e.troco_para) + ')' : '')
+          + (e.troco_status === 'confirmado' ? ' confirmado' : ' — confirme antes de sair')
+          + '</span></p>' : '')
       + (e.prazo ? '<p class="pm-app-muted">Prazo ' + esc(dataBr(e.prazo)) + '</p>' : '')
       + (e.observacoes ? '<p class="pm-app-muted">' + esc(e.observacoes) + '</p>' : '')
       + '<div class="pm-app-acoes">';
@@ -237,12 +303,24 @@
     if ((e.status === 'atribuida' || e.status === 'nao_entregue') && !e.aceita_em) {
       html += '<button type="button" class="pm-app-btn" data-acao="aceitar" data-id="' + esc(e.id) + '">Aceitar</button>';
     }
+    if (num(e.troco_a_levar) > 0 && e.troco_status !== 'confirmado'
+        && (e.status === 'atribuida' || e.status === 'nao_entregue')) {
+      html += '<button type="button" class="pm-app-btn" data-acao="troco-confirmar" data-troco-valor="'
+        + esc(e.troco_a_levar) + '" data-id="' + esc(e.id) + '">Saí com o troco ' + moedaCobranca(e.troco_a_levar) + '</button>';
+    }
     if (e.status === 'atribuida' || e.status === 'nao_entregue') {
-      html += '<button type="button" class="pm-app-btn pm-app-btn-primary" data-acao="iniciar" data-id="' + esc(e.id) + '">Iniciar entrega</button>';
+      html += '<button type="button" class="pm-app-btn pm-app-btn-primary" data-acao="iniciar" data-id="' + esc(e.id) + '"'
+        + (num(e.troco_a_levar) > 0 && e.troco_status !== 'confirmado'
+          ? ' data-troco-pendente="' + esc(e.troco_a_levar) + '"' : '')
+        + '>Iniciar entrega</button>';
+    }
+    if (!e.eh_atual && (e.status === 'a_caminho' || e.status === 'atribuida')) {
+      html += '<button type="button" class="pm-app-btn pm-app-btn-grande" data-acao="selecionar" data-id="'
+        + esc(e.id) + '">▶ Fazer esta agora</button>';
     }
     if (e.status === 'a_caminho' || e.status === 'atribuida') {
-      html += '<button type="button" class="pm-app-btn pm-app-btn-primary" data-acao="concluir" data-id="' + esc(e.id)
-        + '" data-valor="' + esc(e.valor_a_receber || 0) + '">Concluir</button>';
+      html += '<button type="button" class="pm-app-btn pm-app-btn-primary pm-app-btn-grande" data-acao="concluir" data-id="' + esc(e.id)
+        + '" data-valor="' + esc(e.valor_a_receber || 0) + '">🏁 Concluir</button>';
     }
     return html + '</div></article>';
   }
@@ -257,56 +335,237 @@
         if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
       }
       mostrarLogado();
-      var filaItens = data.fila || [];
-      avaliarRastreio(data, filaItens);
-      var rota = data.rota_completa || {};
-      var links = '';
-      if (rota.preferido) {
-        links = '<a class="pm-app-btn" target="_blank" rel="noopener" href="' + esc(rota.preferido)
-          + '">Rota completa (' + esc(rota.paradas || 0) + ' paradas)</a>';
+      ultimaFila = data;
+      if (typeof data.assinatura_ativa !== 'undefined') {
+        assinaturaAtiva = !!data.assinatura_ativa;
       }
-      document.getElementById('pm-app-rota-links').innerHTML = links;
-      var el = document.getElementById('pm-app-fila');
-      el.innerHTML = filaItens.length ? filaItens.map(cardHtml).join('')
-        : '<div class="pm-app-vazia">Nenhuma entrega na sua fila agora.</div>';
-      el.querySelectorAll('[data-acao]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var id = Number(btn.dataset.id);
-          if (btn.dataset.acao === 'aceitar') {
-            postComOffline(app.dataset.urlAceitar, { token: token, id: id }, 'aceite').then(function () {
-              feedback('Entrega aceita.', 'ok'); carregarFila();
-            }).catch(function (e) { feedback(e.message, 'err'); });
-          } else if (btn.dataset.acao === 'iniciar') {
-            postComOffline(app.dataset.urlIniciar, { token: token, id: id }, 'início').then(function () {
-              rastreioBloqueado409 = false;
-              feedback('Entrega iniciada. Boa rota!', 'ok'); carregarFila();
-            }).catch(function (e) { feedback(e.message, 'err'); });
-          } else if (btn.dataset.acao === 'concluir') {
-            modalConcluir(id, num(btn.dataset.valor));
-          }
-        });
-      });
+      desenharFila(data);
     }).catch(function (e) {
       if (/Sessão expirada/.test(e.message)) sair('Sessão expirada. Entre de novo.');
       else feedback(e.message, 'err');
     });
   }
+  function mapaParadasHtml(itens) {
+    var abertas = itens.filter(function (e) {
+      return e.status === 'atribuida' || e.status === 'a_caminho';
+    });
+    if (abertas.length < 2) return '';
+    var comCoord = abertas.every(function (e) {
+      return num(e.latitude) !== 0 && num(e.longitude) !== 0;
+    });
+    var lats = abertas.map(function (e) { return num(e.latitude); });
+    var lngs = abertas.map(function (e) { return num(e.longitude); });
+    var minLat = Math.min.apply(null, lats), maxLat = Math.max.apply(null, lats);
+    var minLng = Math.min.apply(null, lngs), maxLng = Math.max.apply(null, lngs);
+    if (maxLat - minLat < 0.0005) { maxLat += 0.0005; minLat -= 0.0005; }
+    if (maxLng - minLng < 0.0005) { maxLng += 0.0005; minLng -= 0.0005; }
+    var pts = abertas.map(function (e, i) {
+      if (comCoord) {
+        return [60 + 480 * (num(e.longitude) - minLng) / (maxLng - minLng),
+          200 - 160 * (num(e.latitude) - minLat) / (maxLat - minLat)];
+      }
+      var colunas = Math.ceil(Math.sqrt(abertas.length * 1.6));
+      var linhas = Math.ceil(abertas.length / colunas);
+      var col = i % colunas, lin = Math.floor(i / colunas);
+      return [colunas === 1 ? 300 : 70 + 460 * col / (colunas - 1),
+        linhas === 1 ? 120 : 45 + 150 * lin / (linhas - 1)];
+    });
+    var svg = '<div class="pm-app-card"><h3>🗺️ Minha rota — '
+      + abertas.length + ' paradas</h3>'
+      + '<svg class="pm-app-mapa" viewBox="0 0 600 240" role="img" '
+      + 'aria-label="Mapa com paradas numeradas">'
+      + '<rect x="0" y="0" width="600" height="240" class="pm-app-mapa-fundo"></rect>'
+      + '<polyline points="' + pts.map(function (pt) {
+          return pt[0].toFixed(0) + ',' + pt[1].toFixed(0);
+        }).join(' ') + '" class="pm-app-mapa-linha"></polyline>';
+    abertas.forEach(function (e, i) {
+      svg += '<circle cx="' + pts[i][0].toFixed(0) + '" cy="' + pts[i][1].toFixed(0)
+        + '" r="17" class="' + (e.eh_atual ? 'pm-app-mapa-atual' : 'pm-app-mapa-pin')
+        + '"></circle>'
+        + '<text x="' + pts[i][0].toFixed(0) + '" y="' + (pts[i][1] + 6).toFixed(0)
+        + '" class="pm-app-mapa-num">' + (i + 1) + '</text>';
+    });
+    return svg + '</svg></div>';
+  }
+  function desenharFila(data) {
+    var filaItens = data.fila || [];
+    avaliarRastreio(data, filaItens);
+    var rota = data.rota_completa || {};
+    var links = '';
+    if (rota.preferido) {
+      links = '<a class="pm-app-btn" target="_blank" rel="noopener" href="' + esc(rota.preferido)
+        + '">Rota completa (' + esc(rota.paradas || 0) + ' paradas)</a>';
+    }
+    var sugestao = data.rota_sugerida || null;
+    var abertas = filaItens.filter(function (e) {
+      return e.status === 'atribuida' || e.status === 'a_caminho';
+    });
+    if (sugestao) {
+      links += '<div class="pm-app-card"><h3>Ordem sugerida</h3><p>'
+        + (sugestao.paradas || []).map(function (sp) {
+            return esc(sp.ordem_sugerida) + '. ' + esc(sp.codigo || ('#' + sp.id))
+              + ' ' + esc(sp.cliente_nome || '');
+          }).join(' · ') + '</p>'
+        + ((sugestao.avisos || []).length
+          ? '<p class="pm-app-muted">' + esc(sugestao.avisos.join(' ')) + '</p>' : '')
+        + '<div class="pm-app-acoes">'
+        + '<button type="button" class="pm-app-btn pm-app-btn-primary" data-sugestao-decidir="aceitar" data-sugestao-id="' + esc(sugestao.id) + '">Aceitar ordem</button>'
+        + '<button type="button" class="pm-app-btn" data-sugestao-decidir="recusar" data-sugestao-id="' + esc(sugestao.id) + '">Manter minha ordem</button>'
+        + '</div></div>';
+    } else if (abertas.length >= 2) {
+      links += '<button type="button" class="pm-app-btn" id="pm-app-btn-sugerir">Sugerir ordem das paradas</button>';
+    }
+    var valePendente = data.vale_pendente_aceite || null;
+    var saldoMaos = data.saldo_em_maos || null;
+    if (valePendente) {
+      links += '<div class="pm-app-card"><h3>Vale ' + esc(valePendente.codigo || '')
+        + ' · ' + moeda(valePendente.valor) + '</h3>'
+        + '<p>Vale gerado pelo Financeiro (dinheiro que já está com você). '
+        + 'Aceite p/ finalizar: abate do seu pagamento.</p>'
+        + '<div class="pm-app-acoes">'
+        + '<button type="button" class="pm-app-btn pm-app-btn-primary" data-vale-aceitar="'
+        + esc(valePendente.id) + '">Aceitar vale</button>'
+        + '<button type="button" class="pm-app-btn" data-vale-recusar="'
+        + esc(valePendente.id) + '">Recusar</button></div></div>';
+    } else if (data.vale_ativo !== false && saldoMaos && num(saldoMaos.disponivel) > 0) {
+      links += '<div class="pm-app-card"><h3>Saldo em mãos: '
+        + moeda(saldoMaos.disponivel) + '</h3>'
+        + '<p class="pm-app-muted">Recebido das entregas + troco com você.</p>'
+        + '<button type="button" class="pm-app-btn" id="pm-app-btn-vale">Pedir vale</button></div>';
+    }
+    document.getElementById('pm-app-rota-links').innerHTML =
+      mapaParadasHtml(filaItens) + links;
+    document.querySelectorAll('[data-vale-aceitar]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        post(app.dataset.urlValeAceitar, { token: token, vale_id: Number(btn.dataset.valeAceitar) })
+          .then(function (d) {
+            feedback(((d.avisos || ['Vale aceito.']).join(' ')), 'ok');
+            carregarFila();
+          }).catch(function (e) { feedback(e.message, 'err'); });
+      });
+    });
+    document.querySelectorAll('[data-vale-recusar]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!window.confirm('Recusar este vale?')) return;
+        post(app.dataset.urlValeRecusar, { token: token, vale_id: Number(btn.dataset.valeRecusar) })
+          .then(function (d) {
+            feedback(((d.avisos || ['Vale recusado.']).join(' ')), 'ok');
+            carregarFila();
+          }).catch(function (e) { feedback(e.message, 'err'); });
+      });
+    });
+    var btnVale = document.getElementById('pm-app-btn-vale');
+    if (btnVale) btnVale.addEventListener('click', function () {
+      var valor = window.prompt('Valor do vale (vazio = saldo todo):', '');
+      if (valor === null) return;
+      post(app.dataset.urlVale, { token: token,
+        valor: valor.trim() === '' ? null : valor.trim(),
+        texto: 'Pedido de vale pelo app.' })
+        .then(function (d) {
+          feedback(((d.avisos || ['Pedido enviado.']).join(' ')), 'ok');
+          carregarFila();
+        }).catch(function (e) { feedback(e.message, 'err'); });
+    });
+    var btnSugerir = document.getElementById('pm-app-btn-sugerir');
+    if (btnSugerir) btnSugerir.addEventListener('click', function () {
+      post(app.dataset.urlRotaSugerida, { token: token,
+        ids: abertas.map(function (e) { return e.id; }) })
+        .then(function (d) {
+          feedback('Ordem sugerida gerada.'
+            + ((d.avisos || []).length ? ' ' + d.avisos.join(' ') : ''),
+            (d.avisos || []).length ? 'warn' : 'ok');
+          carregarFila();
+        }).catch(function (e) { feedback(e.message, 'err'); });
+    });
+    document.querySelectorAll('[data-sugestao-decidir]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        post(app.dataset.urlRotaSugestaoDecidir, { token: token,
+          sugestao_id: Number(btn.dataset.sugestaoId),
+          aceitar: btn.dataset.sugestaoDecidir === 'aceitar' ? 1 : 0 })
+          .then(function (d) {
+            feedback((d.avisos || ['Pronto.']).join(' '), 'ok');
+            carregarFila();
+          }).catch(function (e) { feedback(e.message, 'err'); });
+      });
+    });
+    var el = document.getElementById('pm-app-fila');
+    el.innerHTML = filaItens.length ? filaItens.map(cardHtml).join('')
+      : '<div class="pm-app-vazia">Nenhuma entrega na sua fila agora.</div>';
+    el.querySelectorAll('[data-acao]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = Number(btn.dataset.id);
+        if (btn.dataset.acao === 'aceitar') {
+          postComOffline(app.dataset.urlAceitar, { token: token, id: id }, 'aceite').then(function () {
+            feedback('Entrega aceita.', 'ok'); carregarFila();
+          }).catch(function (e) { feedback(e.message, 'err'); });
+        } else if (btn.dataset.acao === 'troco-confirmar') {
+          if (!window.confirm('Você saiu com o troco de ' + moedaCobranca(btn.dataset.trocoValor) + '?')) return;
+          post(app.dataset.urlTrocoConfirmar, { token: token, id: id, valor: num(btn.dataset.trocoValor) })
+            .then(function (d) {
+              feedback((d.avisos || ['Troco confirmado.']).join(' '), 'ok');
+              carregarFila();
+            }).catch(function (e) { feedback(e.message, 'err'); });
+        } else if (btn.dataset.acao === 'iniciar') {
+          var payloadIniciar = { token: token, id: id };
+          if (btn.dataset.trocoPendente) {
+            if (!window.confirm('Confirme o troco de ' + moedaCobranca(btn.dataset.trocoPendente)
+                + ': você saiu com ele?')) {
+              feedback('Confirme o troco antes de iniciar.', 'warn');
+              return;
+            }
+            payloadIniciar.troco_confirmado_valor = num(btn.dataset.trocoPendente);
+          }
+          postComOffline(app.dataset.urlIniciar, payloadIniciar, 'início').then(function () {
+            rastreioBloqueado409 = false;
+            feedback('Entrega iniciada. Boa rota!', 'ok'); carregarFila();
+          }).catch(function (e) { feedback(e.message, 'err'); });
+        } else if (btn.dataset.acao === 'selecionar') {
+          postComOffline(app.dataset.urlSelecionar, { token: token, id: id }, 'seleção')
+            .then(function (d) {
+              feedback(d && d.offline ? 'Seleção guardada no aparelho.'
+                : 'Atual/próxima trocada. Toque Iniciar quando sair.', 'ok');
+              carregarFila();
+            }).catch(function (e) { feedback(e.message, 'err'); });
+        } else if (btn.dataset.acao === 'concluir') {
+          modalConcluir(id, num(btn.dataset.valor));
+        }
+      });
+    });
+  }
   document.getElementById('pm-app-btn-atualizar').addEventListener('click', carregarFila);
 
-  function fecharModal() { document.getElementById('pm-app-modal-raiz').innerHTML = ''; }
+  var modalSujo = false;
+  var modalEsc = null;
+  function fecharModal() {
+    document.getElementById('pm-app-modal-raiz').innerHTML = '';
+    modalSujo = false;
+    if (modalEsc) { document.removeEventListener('keydown', modalEsc); modalEsc = null; }
+  }
+  function fecharModalUsuario() {
+    var canvas = document.getElementById('pm-app-c-assinatura');
+    if ((modalSujo || (canvas && canvas.dataset.desenhou))
+      && !window.confirm('Fechar sem salvar? O que você preencheu aqui será perdido.')) return;
+    fecharModal();
+  }
+  /* valor = cobrança do cliente: o campo Valor recebido fica
+   * visível mesmo com valores ocultos (exceção do olhinho). */
   function modalConcluir(id, valor) {
     var raiz = document.getElementById('pm-app-modal-raiz');
-    raiz.innerHTML = '<div class="pm-app-modal-overlay"><div class="pm-app-modal" role="dialog" aria-label="Concluir entrega">'
-      + '<h3>Concluir entrega</h3>'
+    fecharModal();
+    raiz.innerHTML = '<div class="pm-app-modal-overlay"><div class="pm-app-modal" role="dialog" aria-modal="true" aria-label="Concluir entrega">'
+      + '<div class="pm-app-modal-cabecalho"><h3>Concluir entrega</h3>'
+      + '<button type="button" class="pm-app-modal-x" data-acao="fechar" aria-label="Fechar" title="Fechar">&times;</button></div>'
       + '<div><label for="pm-app-c-codigo">Código do cliente</label>'
       + '<input id="pm-app-c-codigo" type="text" inputmode="numeric" autocomplete="off" /></div>'
       + '<div><label for="pm-app-c-recebido">Quem recebeu</label>'
       + '<input id="pm-app-c-recebido" type="text" autocomplete="off" /></div>'
       + '<div><label for="pm-app-c-foto">Fotos do comprovante</label>'
       + '<input id="pm-app-c-foto" type="file" accept="image/*" capture="environment" multiple /></div>'
-      + '<div><label>Assinatura de quem recebeu (desenhe)</label>'
-      + '<canvas id="pm-app-c-assinatura" width="520" height="160" class="pm-app-assinatura"></canvas>'
-      + '<button type="button" class="pm-app-btn" id="pm-app-c-assinatura-limpar">Limpar assinatura</button></div>'
+      + (assinaturaAtiva
+        ? '<div><label>Assinatura de quem recebeu (desenhe)</label>'
+          + '<canvas id="pm-app-c-assinatura" width="520" height="160" class="pm-app-assinatura"></canvas>'
+          + '<button type="button" class="pm-app-btn" id="pm-app-c-assinatura-limpar">Limpar assinatura</button></div>'
+        : '')
       + '<div><label for="pm-app-c-forma">Recebimento</label><select id="pm-app-c-forma">'
       + '<option value="dinheiro">Dinheiro</option><option value="pix">Pix</option>'
       + '<option value="cartao">Cartão</option><option value="crediario">Crediário</option>'
@@ -348,7 +607,16 @@
           delete canvas.dataset.desenhou;
         });
     })();
-    raiz.querySelector('[data-acao="fechar"]').addEventListener('click', fecharModal);
+    raiz.querySelectorAll('[data-acao="fechar"]').forEach(function (btn) {
+      btn.addEventListener('click', fecharModalUsuario);
+    });
+    raiz.querySelector('.pm-app-modal-overlay').addEventListener('click', function (ev) {
+      if (ev.target === ev.currentTarget) fecharModalUsuario();
+    });
+    raiz.querySelector('.pm-app-modal').addEventListener('input', function () { modalSujo = true; });
+    raiz.querySelector('.pm-app-modal').addEventListener('change', function () { modalSujo = true; });
+    modalEsc = function (ev) { if (ev.key === 'Escape') fecharModalUsuario(); };
+    document.addEventListener('keydown', modalEsc);
     raiz.querySelector('[data-acao="confirmar"]').addEventListener('click', function () {
       var payload = { token: token, id: id,
         codigo: val('pm-app-c-codigo').trim(),
@@ -366,8 +634,13 @@
         postComOffline(app.dataset.urlConcluir, payload, 'conclusão').then(function (data) {
           if (data && data.offline) { fecharModal(); return; }
           feedback('Entrega concluída.'
+            + (data.proxima_entrega
+              ? ' Próxima: ' + (data.proxima_entrega.cliente_nome || '')
+                + (data.proxima_entrega.iniciada ? '.' : ' — toque Iniciar quando sair.')
+              : '')
             + ((data.avisos || []).length ? ' ' + data.avisos.join(' ') : ''),
             (data.avisos || []).length ? 'warn' : 'ok');
+          window.scrollTo(0, 0);
           fecharModal();
           abaCarregada = {};
           carregarFila();
@@ -413,35 +686,43 @@
 
   function carregarValores() {
     get(app.dataset.urlValores).then(function (data) {
-      var hoje = data.hoje || {};
-      var html = '<div class="pm-app-card"><h3>Valores</h3>'
-        + '<p>A receber: <strong>' + moeda(data.a_receber) + '</strong> ('
-        + esc(data.a_receber_qtd || 0) + ' entrega(s))</p>'
-        + '<p>Já pago: <strong>' + moeda(data.pagos_total) + '</strong></p>'
-        + '<p class="pm-app-muted">Hoje: ' + esc(hoje.entregues || 0)
-        + ' entregue(s) · recebido ' + moeda(hoje.recebido) + '</p></div>';
-      (data.pagamentos || []).forEach(function (p) {
-        html += '<div class="pm-app-card"><h4>' + esc(p.codigo) + ' · ' + moeda(p.total) + '</h4>'
-          + '<p class="pm-app-muted">' + esc(dataBr(p.inicio)) + ' a ' + esc(dataBr(p.fim))
-          + ' · ' + esc(p.entregas_qtd) + ' entrega(s) · ' + esc(p.forma_pagamento)
-          + ' · ' + esc(p.financeiro_status) + '</p></div>';
-      });
-      document.getElementById('pm-app-valores').innerHTML = html;
+      ultimosValores = data;
+      desenharValores(data);
     }).catch(function (e) { feedback(e.message, 'err'); });
+  }
+  function desenharValores(data) {
+    var hoje = data.hoje || {};
+    var html = '<div class="pm-app-card"><h3>Valores</h3>'
+      + '<p>A receber: <strong>' + moeda(data.a_receber) + '</strong> ('
+      + esc(data.a_receber_qtd || 0) + ' entrega(s))</p>'
+      + '<p>Já pago: <strong>' + moeda(data.pagos_total) + '</strong></p>'
+      + '<p class="pm-app-muted">Hoje: ' + esc(hoje.entregues || 0)
+      + ' entregue(s) · recebido ' + moeda(hoje.recebido) + '</p></div>';
+    (data.pagamentos || []).forEach(function (p) {
+      html += '<div class="pm-app-card"><h4>' + esc(p.codigo) + ' · ' + moeda(p.total) + '</h4>'
+        + '<p class="pm-app-muted">' + esc(dataBr(p.inicio)) + ' a ' + esc(dataBr(p.fim))
+        + ' · ' + esc(p.entregas_qtd) + ' entrega(s) · ' + esc(p.forma_pagamento)
+        + ' · ' + esc(p.financeiro_status) + '</p></div>';
+    });
+    document.getElementById('pm-app-valores').innerHTML = html;
   }
   function carregarHistorico() {
     get(app.dataset.urlHistorico).then(function (data) {
-      var itens = data.historico || [];
-      document.getElementById('pm-app-historico').innerHTML = itens.length
-        ? itens.map(function (e) {
-            return '<div class="pm-app-card"><h4>' + esc(e.codigo) + ' · ' + esc(e.cliente_nome) + '</h4>'
-              + '<p class="pm-app-muted">' + esc(STATUS[e.status] || e.status) + ' · '
-              + esc(dataBr(e.entregue_em || e.updated_at))
-              + (num(e.valor_recebido) > 0 ? ' · recebido ' + moeda(e.valor_recebido) : '')
-              + '</p></div>';
-          }).join('')
-        : '<div class="pm-app-vazia">Nenhuma entrega concluída ainda.</div>';
+      ultimoHistorico = data;
+      desenharHistorico(data);
     }).catch(function (e) { feedback(e.message, 'err'); });
+  }
+  function desenharHistorico(data) {
+    var itens = data.historico || [];
+    document.getElementById('pm-app-historico').innerHTML = itens.length
+      ? itens.map(function (e) {
+          return '<div class="pm-app-card"><h4>' + esc(e.codigo) + ' · ' + esc(e.cliente_nome) + '</h4>'
+            + '<p class="pm-app-muted">' + esc(STATUS[e.status] || e.status) + ' · '
+            + esc(dataBr(e.entregue_em || e.updated_at))
+            + (num(e.valor_recebido) > 0 ? ' · recebido ' + moeda(e.valor_recebido) : '')
+            + '</p></div>';
+        }).join('')
+      : '<div class="pm-app-vazia">Nenhuma entrega concluída ainda.</div>';
   }
   function carregarPerfil() {
     get(app.dataset.urlPerfil).then(function (data) {
@@ -461,19 +742,32 @@
         + '<select id="pm-app-p-nav"><option value="google">Google Maps</option>'
         + '<option value="waze">Waze</option><option value="apple">Apple Maps</option>'
         + '<option value="outro">Outro</option></select></div>'
+        + '<div><label for="pm-app-p-maquininha-codigo">Código da maquininha</label>'
+        + '<input id="pm-app-p-maquininha-codigo" type="text" value="' + esc(p.maquininha_codigo || '') + '" /></div>'
+        + '<div><label for="pm-app-p-maquininha-empresa">Empresa da maquininha</label>'
+        + '<input id="pm-app-p-maquininha-empresa" type="text" value="' + esc(p.maquininha_empresa || '') + '" /></div>'
         + '<div><label for="pm-app-p-chave">Chave de pagamento (Pix)</label>'
         + '<input id="pm-app-p-chave" type="text" value="' + esc(p.chave_pagamento || '') + '" /></div>'
         + '<div><label for="pm-app-p-senha-atual">Senha atual (p/ trocar)</label>'
         + '<input id="pm-app-p-senha-atual" type="password" autocomplete="current-password" /></div>'
         + '<div><label for="pm-app-p-senha-nova">Nova senha</label>'
         + '<input id="pm-app-p-senha-nova" type="password" autocomplete="new-password" /></div>'
-        + '<button type="button" class="pm-app-btn pm-app-btn-primary pm-app-btn-grande" id="pm-app-p-salvar">Salvar perfil</button></div>';
+        + '<button type="button" class="pm-app-btn pm-app-btn-primary pm-app-btn-grande" id="pm-app-p-salvar">Salvar perfil</button></div>'
+        + '<div class="pm-app-card"><h3>Política de privacidade</h3>'
+        + '<p class="pm-app-muted">Atualizado em 13/12/2026. Quem cuida dos seus dados é a loja: cadastro, entregas, mensagens e pagamentos ficam no Painel dela, não com o desenvolvedor do programa. Seus dados não são vendidos.</p>'
+        + '<p class="pm-app-muted"><b>Localização:</b> neste app web, sua posição só é enviada com entrega a caminho e o rastreamento ligado. Sem entrega a caminho, nada é enviado. O cliente no link de rastreio vê só andamento, seu primeiro nome e posição aproximada quando a entrega dele é a próxima — sem telefone, placa ou nome completo. O histórico de posições é apagado após o prazo da loja (padrão: 30 dias).</p>'
+        + '<p class="pm-app-muted"><b>O que vai para a loja:</b> cadastro e veículo, chave Pix de recebimento, corridas aceitas/recusadas e horários de cada etapa, comprovação da entrega (código/foto/assinatura), ocorrências, mensagens com a central e com o cliente durante a corrida, ganhos, vales e repasses. Mensagem com a central é canal de trabalho: a loja pode ler.</p>'
+        + '<p class="pm-app-muted"><b>Pagamentos:</b> o app mostra como cobrar (dinheiro, Pix da loja, cartão na maquininha ou link) e informa forma e valor recebido. Não guarda número de cartão do cliente, senha de banco nem chave secreta de empresa de pagamento. Sua chave Pix aparece para a loja te pagar, não para os clientes.</p>'
+        + '<p class="pm-app-muted"><b>Dados do cliente</b> (nome, endereço, telefone, valor) aparecem só para a entrega: não copie, não chame depois para assunto particular e não passe para ninguém.</p>'
+        + '<p class="pm-app-muted"><b>Seus direitos:</b> pela LGPD, você pode pedir à loja cópia dos seus dados, correção e apagamento do que não for mais necessário. Fale com a central. Para excluir sua conta de entregador, peça à loja (no app Android, em Perfil → Excluir minha conta): o cadastro é apagado/anonimizado e o histórico financeiro já fechado pode ficar sem seus dados pessoais.</p></div>';
       document.getElementById('pm-app-p-nav').value = p.app_navegacao || 'google';
       document.getElementById('pm-app-p-salvar').addEventListener('click', function () {
         post(app.dataset.urlPerfil, { token: token,
           telefone: val('pm-app-p-telefone'), whatsapp: val('pm-app-p-telefone'),
           veiculo: val('pm-app-p-veiculo'), placa: val('pm-app-p-placa'),
           app_navegacao: val('pm-app-p-nav'), chave_pagamento: val('pm-app-p-chave'),
+          maquininha_codigo: val('pm-app-p-maquininha-codigo'),
+          maquininha_empresa: val('pm-app-p-maquininha-empresa'),
           senha_atual: val('pm-app-p-senha-atual'), senha_nova: val('pm-app-p-senha-nova')
         }).then(function (d) {
           perfil = d.perfil || perfil;
@@ -680,5 +974,67 @@
   });
 
   mostrarLogado();
-  if (token) carregarFila();
+  if (token) { carregarFila(); iniciarAlertas(); }
+
+  /* ---- Alertas da loja: confirmar, recusar ou responder ---- */
+  var alertasTimer = null;
+  function alertaHtml(a) {
+    var pendente = a.status === 'enviado' || a.status === 'lido';
+    var rotulo = { enviado: 'Novo', lido: 'Lido', confirmado: 'Confirmado',
+      recusado: 'Recusado', respondido: 'Respondido' }[a.status] || a.status;
+    var html = '<article class="pm-app-card pm-app-alerta-loja">'
+      + '<h3>Alerta da loja <span class="pm-app-badge'
+      + (pendente ? ' pm-app-badge-warn' : '') + '">' + esc(rotulo) + '</span></h3>'
+      + (a.origem_ref ? '<p class="pm-app-muted">' + esc(a.origem_ref) + '</p>' : '')
+      + '<p>' + esc(a.texto) + '</p>'
+      + (a.enviado_por_nome ? '<p class="pm-app-muted">De ' + esc(a.enviado_por_nome)
+        + ' · ' + esc(dataBr(a.criado_em)) + '</p>' : '');
+    if (pendente) {
+      html += '<div><label>Responder (opcional)</label>'
+        + '<input id="pm-app-alerta-resposta-' + esc(a.id)
+        + '" maxlength="500" placeholder="Escreva p/ a loja" /></div>'
+        + '<div class="pm-app-acoes">'
+        + '<button type="button" class="pm-app-btn pm-app-btn-primary" data-alerta-acao="confirmar" data-id="' + esc(a.id) + '">Confirmar</button>'
+        + '<button type="button" class="pm-app-btn" data-alerta-acao="recusar" data-id="' + esc(a.id) + '">Recusar</button>'
+        + '<button type="button" class="pm-app-btn" data-alerta-acao="responder" data-id="' + esc(a.id) + '">Responder</button>'
+        + '</div>';
+    } else if (a.resposta_texto) {
+      html += '<p class="pm-app-muted">Sua resposta: ' + esc(a.resposta_texto) + '</p>';
+    }
+    return html + '</article>';
+  }
+  function carregarAlertas() {
+    if (!token || !app.dataset.urlAlertas) return;
+    get(app.dataset.urlAlertas).then(function (data) {
+      var caixa = document.getElementById('pm-app-alertas');
+      if (!caixa) return;
+      var lista = data.alertas || [];
+      caixa.innerHTML = lista.map(alertaHtml).join('');
+      if (Number(data.pendentes || 0) > 0 && navigator.vibrate) {
+        navigator.vibrate([80, 40, 80]);
+      }
+    }).catch(function () { /* alerta é acessório à fila */ });
+  }
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest ? ev.target.closest('[data-alerta-acao]') : null;
+    if (!btn) return;
+    var id = btn.dataset.id;
+    var campo = document.getElementById('pm-app-alerta-resposta-' + id);
+    var texto = campo ? campo.value.trim() : '';
+    if (btn.dataset.alertaAcao === 'responder' && !texto) {
+      feedback('Escreva a resposta p/ a loja.', 'warn');
+      return;
+    }
+    btn.disabled = true;
+    post(app.dataset.urlAlertaResponder,
+      { id: Number(id), acao: btn.dataset.alertaAcao, texto: texto })
+      .then(function (data) {
+        feedback(data.mensagem || 'Resposta enviada p/ a loja.', 'ok');
+        carregarAlertas();
+      }).catch(function (e) { btn.disabled = false; feedback(e.message, 'err'); });
+  });
+  function iniciarAlertas() {
+    carregarAlertas();
+    if (!alertasTimer) alertasTimer = setInterval(carregarAlertas, 30000);
+  }
 })();

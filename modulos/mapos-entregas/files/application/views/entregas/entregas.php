@@ -21,7 +21,7 @@ $hoje = date('Y-m-d');
 <script defer src="<?= base_url('assets/js/pm_tutorial.js') ?>?v=<?= is_file(APPPATH . '../assets/js/pm_tutorial.js') ? (string)filemtime(APPPATH . '../assets/js/pm_tutorial.js') : '1' ?>"></script>
 <script defer src="<?= site_url('entregas/asset_js') ?>?v=<?= $h($pmJsV) ?>"></script>
 <script defer src="<?= base_url('assets/js/pm_entregas.js') ?>?v=<?= $h($pmJsV) ?>"></script>
-<div id="pm-entregas-app" data-pm-tutorial-tela="entregas" data-pm-tutorial-url="<?= site_url('tutorial') ?>" data-pm-layout="mapos-entregas-1.0.1"
+<div id="pm-entregas-app" data-pm-tutorial-tela="entregas" data-pm-tutorial-url="<?= site_url('tutorial') ?>" data-pm-layout="mapos-entregas-1.0.2"
      data-csrf-name="<?= $h($csrfName) ?>" data-csrf-hash="<?= $h($csrfHash) ?>"
      data-url-estado="<?= site_url('entregas/ajax_estado') ?>"
      data-url-quadro="<?= site_url('entregas/ajax_quadro') ?>"
@@ -32,9 +32,9 @@ $hoje = date('Y-m-d');
      data-url-viagem-atribuir="<?= site_url('entregas/ajax_viagem_atribuir') ?>"
      data-url-viagem-status="<?= site_url('entregas/ajax_viagem_status') ?>"
      data-url-detalhe="<?= site_url('entregas/ajax_detalhe') ?>"
+     data-url-resumo-externo="<?= site_url('entregas/ajax_resumo_externo') ?>"
      data-url-entregadores="<?= site_url('entregas/ajax_entregadores') ?>"
      data-url-rota="<?= site_url('entregas/ajax_rota') ?>"
-     data-url-acerto="<?= site_url('entregas/ajax_acerto') ?>"
      data-url-relatorios="<?= site_url('entregas/ajax_relatorios') ?>"
      data-url-clientes="<?= site_url('entregas/ajax_clientes') ?>"
      data-url-taxa="<?= site_url('entregas/ajax_taxa') ?>"
@@ -51,40 +51,51 @@ $hoje = date('Y-m-d');
      data-url-entregador-disponibilidade="<?= site_url('entregas/ajax_entregador_disponibilidade') ?>"
      data-url-entregador-excluir="<?= site_url('entregas/ajax_entregador_excluir') ?>"
      data-url-rota-ordenar="<?= site_url('entregas/ajax_rota_ordenar') ?>"
-     data-url-acerto-fechar="<?= site_url('entregas/ajax_acerto_fechar') ?>"
-     data-url-acerto-financeiro="<?= site_url('entregas/ajax_acerto_financeiro') ?>"
+     data-url-rota-sugerir="<?= site_url('entregas/ajax_rota_sugerir') ?>"
+     data-url-rota-sugestao-decidir="<?= site_url('entregas/ajax_rota_sugestao_decidir') ?>"
+     data-url-troco-confirmar="<?= site_url('entregas/ajax_troco_confirmar') ?>"
      data-url-origem="<?= site_url('entregas/ajax_origem') ?>"
      data-url-vincular-origem="<?= site_url('entregas/ajax_vincular_origem') ?>"
-     data-url-pagamento-tabela="<?= site_url('entregas/ajax_pagamento_tabela') ?>"
-     data-url-pagamento-tabela-salvar="<?= site_url('entregas/ajax_pagamento_tabela_salvar') ?>"
-     data-url-pagamento-tabela-excluir="<?= site_url('entregas/ajax_pagamento_tabela_excluir') ?>"
-     data-url-pagamento-listar="<?= site_url('entregas/ajax_pagamento_listar') ?>"
-     data-url-pagamento-gerar="<?= site_url('entregas/ajax_pagamento_gerar') ?>"
-     data-url-pagamento-financeiro="<?= site_url('entregas/ajax_pagamento_financeiro') ?>"
-     data-url-pagamentos="<?= site_url('entregas/ajax_pagamentos') ?>"
      data-url-acesso-status="<?= site_url('entregas/ajax_acesso_status') ?>"
      data-url-nova-tentativa="<?= site_url('entregas/ajax_nova_tentativa') ?>"
      data-url-geocodificar="<?= site_url('entregas/ajax_geocodificar') ?>"
      data-url-rastreio-gerar="<?= site_url('entregas/ajax_rastreio_gerar') ?>"
      data-url-exportar="<?= site_url('entregas/ajax_exportar') ?>"
      data-url-acesso-definir="<?= site_url('entregas/ajax_acesso_definir') ?>"
+     data-url-acesso-codigo="<?= site_url('entregas/ajax_acesso_codigo') ?>"
+     data-url-acesso-vincular="<?= site_url('entregas/ajax_acesso_vincular') ?>"
+     data-url-usuarios="<?= site_url('entregas/ajax_usuarios') ?>"
      data-url-acesso-revogar="<?= site_url('entregas/ajax_acesso_revogar') ?>"
      data-url-mapa="<?= site_url('entregas/ajax_mapa') ?>"
+     data-url-mapa-tile="<?= site_url('entregas/ajax_mapa_tile') ?>"
+     data-url-alerta-enviar="<?= site_url('entregas/ajax_alerta_enviar') ?>"
+     data-url-alertas="<?= site_url('entregas/ajax_alertas') ?>"
+     data-url-mensagens="<?= site_url('entregas/ajax_mensagens') ?>"
+     data-url-mensagens-contador="<?= site_url('entregas/ajax_mensagens_contador') ?>"
+     data-url-mensagens-responder="<?= site_url('entregas/ajax_mensagens_responder') ?>"
+     data-url-mensagens-lida="<?= site_url('entregas/ajax_mensagens_lida') ?>"
      data-url-rota-historico="<?= site_url('entregas/ajax_rota_historico') ?>"
      data-url-app-entregador="<?= rtrim((string)base_url(), '/') ?>/entregador/">
-  <div class="pm-ent-js-alerta" id="pm-ent-js-alerta">⚠ Os botões desta tela não responderam: o JavaScript do módulo não carregou nesta base. No Painel Master, importe Entregas e Delivery v1.0.1 e clique em "Aplicar nas bases marcadas" (não "Só no catálogo"); depois recarregue com Ctrl+F5.</div>
+  <div class="pm-ent-js-alerta" id="pm-ent-js-alerta">⚠ Os botões desta tela não responderam: o JavaScript do módulo não carregou nesta base. No Painel Master, importe Entregas e Delivery v1.0.2 e clique em "Aplicar nas bases marcadas" (não "Só no catálogo"); depois recarregue com Ctrl+F5.</div>
   <script type="application/json" id="pm-entregas-dados" nonce="<?= function_exists('segurancaNonceAtual') ? e(segurancaNonceAtual()) : '' ?>"><?= $dadosJson ?></script>
 
   <div class="pm-ent-header">
     <div>
-      <h2 class="pm-ent-title">Entregas e Delivery <span class="pm-ent-selo">v1.0.1</span> <?php if (!empty($pmAjuda) && (!empty($pmAjuda['objetivo']) || !empty($pmAjuda['secoes']))): ?><button type="button" class="pm-ajuda-btn" data-pm-ajuda data-pm-ajuda-json="<?= htmlspecialchars(json_encode($pmAjuda, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8') ?>" title="Ajuda — como funciona Entregas e Delivery" aria-label="Ajuda — como funciona Entregas e Delivery">?</button><?php endif; ?></h2>
+      <h2 class="pm-ent-title">Entregas e Delivery <span class="pm-ent-selo">v1.0.2</span> <?php if (!empty($pmAjuda) && (!empty($pmAjuda['objetivo']) || !empty($pmAjuda['secoes']))): ?><button type="button" class="pm-ajuda-btn" data-pm-ajuda data-pm-ajuda-json="<?= htmlspecialchars(json_encode($pmAjuda, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8') ?>" title="Ajuda — como funciona Entregas e Delivery" aria-label="Ajuda — como funciona Entregas e Delivery">?</button><?php endif; ?></h2>
     </div>
     <div class="pm-ent-actions">
       <button type="button" class="pm-ent-btn pm-ent-btn-primary" id="pm-ent-btn-nova" data-pm-tour="ent-nova" data-requer="operar">+ Nova entrega</button>
+      <button type="button" class="pm-ent-btn" id="pm-ent-btn-mapa" data-pm-tour="ent-mapa">Mapa ao vivo</button>
+      <a class="pm-ent-btn" id="pm-ent-btn-baixar-app" href="<?= $h($apkUrl ?? (rtrim((string)base_url(), '/') . '/assets/instalador/Painel-Entregador.apk')) ?>" download="Painel-Entregador.apk">Baixar APK</a>
+      <button type="button" class="pm-ent-btn pm-ent-btn-copiar-apk" data-apk-url="<?= $h($apkUrl ?? (rtrim((string)base_url(), '/') . '/assets/instalador/Painel-Entregador.apk')) ?>">Copiar link</button>
     </div>
   </div>
 
   <?php if (!empty($erroPainel)): ?><div class="pm-ent-alert pm-ent-alert-err"><?= $h($erroPainel) ?></div><?php endif; ?>
+  <div class="pm-ent-alert pm-ent-alert-warn pm-ent-msg-aviso" id="pm-ent-msg-aviso" role="alert" hidden>
+    <span id="pm-ent-msg-aviso-texto"></span>
+    <button type="button" class="pm-ent-btn pm-ent-btn-sm" id="pm-ent-msg-aviso-abrir">Abrir mensagens</button>
+  </div>
   <div class="pm-ent-alert" id="pm-ent-feedback" hidden></div>
 
   <section class="pm-ent-kanban-topo" aria-label="Quadro do dia">
@@ -108,12 +119,11 @@ $hoje = date('Y-m-d');
 
   <nav class="pm-ent-tabs" aria-label="Entregas e Delivery">
     <button type="button" class="pm-ent-tab active" data-aba="entregas">Entregas</button>
+    <button type="button" class="pm-ent-tab" data-aba="mapa">Mapa ao vivo</button>
     <button type="button" class="pm-ent-tab" data-aba="viagens" data-requer="operar">Viagens</button>
     <button type="button" class="pm-ent-tab" data-aba="entregadores" data-requer="operar">Entregadores</button>
+    <button type="button" class="pm-ent-tab" data-aba="mensagens" data-requer="operar">Mensagens <span class="pm-ent-msg-badge" id="pm-ent-msg-badge" hidden></span></button>
     <button type="button" class="pm-ent-tab" data-aba="rota">Rota do dia</button>
-    <button type="button" class="pm-ent-tab" data-aba="mapa" data-requer="operar">Mapa ao vivo</button>
-    <button type="button" class="pm-ent-tab" data-aba="acerto" data-requer="operar">Acerto</button>
-    <button type="button" class="pm-ent-tab" data-aba="pagamentos" data-requer="admin">Pagamentos</button>
     <?php if (empty($relatoriosCentralizadosOcultar)): ?><button type="button" class="pm-ent-tab" data-aba="relatorios" data-requer="admin">Relatórios</button><?php endif; ?>
   </nav>
 
@@ -143,6 +153,7 @@ $hoje = date('Y-m-d');
             <option value="">Todas</option>
             <option value="entrega">Entregar</option>
             <option value="retirada">Retirar</option>
+            <option value="coleta">Coleta</option>
           </select>
         </div>
         <div>
@@ -175,8 +186,52 @@ $hoje = date('Y-m-d');
       <h3>Entregadores</h3>
       <div class="pm-ent-actions">
         <button type="button" class="pm-ent-btn pm-ent-btn-primary" id="pm-ent-btn-novo-entregador" data-requer="admin">+ Novo entregador</button>
+        <a class="pm-ent-btn" href="<?= $h($apkUrl ?? (rtrim((string)base_url(), '/') . '/assets/instalador/Painel-Entregador.apk')) ?>" download="Painel-Entregador.apk">Baixar APK</a>
+        <button type="button" class="pm-ent-btn pm-ent-btn-copiar-apk" data-apk-url="<?= $h($apkUrl ?? (rtrim((string)base_url(), '/') . '/assets/instalador/Painel-Entregador.apk')) ?>">Copiar link</button>
+        <a class="pm-ent-btn" href="<?= rtrim((string)base_url(), '/') ?>/entregador/" target="_blank" rel="noopener">Abrir app do entregador</a>
       </div>
       <div id="pm-ent-entregadores"><div class="pm-ent-vazia">Carregando…</div></div>
+      <h3>Alertar entregador</h3>
+      <p class="pm-ent-ajuda">O alerta aparece na tela do entregador no app; ele confirma, recusa ou responde por lá.</p>
+      <div class="pm-ent-grid">
+        <div><label for="pm-ent-alerta-entregador">Entregador</label>
+          <select id="pm-ent-alerta-entregador"><option value="">Selecione…</option></select></div>
+        <div><label for="pm-ent-alerta-texto">Mensagem</label>
+          <input id="pm-ent-alerta-texto" maxlength="500" placeholder="Ex.: voltar p/ loja, cliente ligou" /></div>
+      </div>
+      <div class="pm-ent-actions">
+        <button type="button" class="pm-ent-btn pm-ent-btn-primary" id="pm-ent-btn-alerta" data-requer="operar">Enviar alerta</button>
+        <button type="button" class="pm-ent-btn" id="pm-ent-btn-alertas-atualizar">Atualizar status</button>
+      </div>
+      <div id="pm-ent-alertas"></div>
+    </div>
+  </section>
+
+  <section class="pm-ent-secao" data-secao="mensagens" hidden>
+    <div class="pm-ent-card">
+      <h3>Mensagens dos entregadores <span class="pm-ent-msg-badge" id="pm-ent-msg-badge-secao" hidden></span></h3>
+      <div class="pm-ent-msg-grade">
+        <div class="pm-ent-msg-lista-col">
+          <label for="pm-ent-msg-busca">Buscar entregador</label>
+          <input id="pm-ent-msg-busca" type="search" autocomplete="off" placeholder="Digite o nome…" />
+          <div class="pm-ent-actions">
+            <button type="button" class="pm-ent-btn pm-ent-btn-sm" id="pm-ent-msg-atualizar">Atualizar</button>
+            <button type="button" class="pm-ent-btn pm-ent-btn-sm" id="pm-ent-msg-lida-todas">Marcar todas como lidas</button>
+          </div>
+          <div id="pm-ent-msg-lista"><div class="pm-ent-vazia">Carregando…</div></div>
+        </div>
+        <div class="pm-ent-msg-conversa-col" id="pm-ent-msg-conversa-col">
+          <div id="pm-ent-msg-conversa"><div class="pm-ent-vazia">Escolha um entregador ao lado p/ ver a conversa e responder.</div></div>
+          <div id="pm-ent-msg-responder" hidden>
+            <label for="pm-ent-msg-texto">Responder</label>
+            <textarea id="pm-ent-msg-texto" rows="3" maxlength="1000" placeholder="Escreva p/ o entregador (aparece no app dele)…"></textarea>
+            <div class="pm-ent-actions">
+              <button type="button" class="pm-ent-btn pm-ent-btn-primary" id="pm-ent-msg-enviar">Enviar resposta</button>
+              <button type="button" class="pm-ent-btn" id="pm-ent-msg-lida">Marcar como lidas</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -214,52 +269,7 @@ $hoje = date('Y-m-d');
     </div>
   </section>
 
-  <section class="pm-ent-secao" data-secao="acerto" hidden>
-    <div class="pm-ent-card">
-      <h3>Acerto por entregador</h3>
-      <div class="pm-ent-grid">
-        <div>
-          <label for="pm-ent-acerto-entregador">Entregador</label>
-          <select id="pm-ent-acerto-entregador"><option value="">Selecione…</option></select>
-        </div>
-        <div>
-          <label for="pm-ent-acerto-data">Dia</label>
-          <input id="pm-ent-acerto-data" type="date" value="<?= $h($hoje) ?>" />
-        </div>
-        <div class="pm-ent-actions">
-          <button type="button" class="pm-ent-btn" id="pm-ent-btn-acerto">Ver acerto</button>
-        </div>
-      </div>
-      <div id="pm-ent-acerto-resultado"><div class="pm-ent-vazia">Escolha o entregador e o dia.</div></div>
-    </div>
-  </section>
 
-  <section class="pm-ent-secao" data-secao="pagamentos" hidden>
-    <div class="pm-ent-card">
-      <h3>Pagamento dos entregadores</h3>
-      <div class="pm-ent-grid">
-        <div>
-          <label for="pm-ent-pag-inicio">Início</label>
-          <input id="pm-ent-pag-inicio" type="date" value="<?= $h(date('Y-m-01')) ?>" />
-        </div>
-        <div>
-          <label for="pm-ent-pag-fim">Fim</label>
-          <input id="pm-ent-pag-fim" type="date" value="<?= $h($hoje) ?>" />
-        </div>
-        <div>
-          <label for="pm-ent-pag-entregador">Entregador</label>
-          <select id="pm-ent-pag-entregador"><option value="">Todos</option></select>
-        </div>
-        <div class="pm-ent-actions">
-          <button type="button" class="pm-ent-btn" id="pm-ent-btn-pag-listar">Listar</button>
-          <button type="button" class="pm-ent-btn" id="pm-ent-btn-pag-tabela">Tabela de valores</button>
-        </div>
-      </div>
-      <div id="pm-ent-pag-lista"><div class="pm-ent-vazia">Escolha o período e liste.</div></div>
-      <h3>Pagamentos gerados</h3>
-      <div id="pm-ent-pag-gerados"><div class="pm-ent-vazia">Carregando…</div></div>
-    </div>
-  </section>
 
   <?php if (empty($relatoriosCentralizadosOcultar)): ?>
   <section class="pm-ent-secao" data-secao="relatorios" hidden>

@@ -1,0 +1,9 @@
+# Rastreio público da entrega: /rastreio abre sem login (token no link).
+# Só vale dentro desta pasta; nenhuma rota da base é afetada.
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php [L,QSA]
+</IfModule>

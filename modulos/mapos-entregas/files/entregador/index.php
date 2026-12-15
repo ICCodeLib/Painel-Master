@@ -1,6 +1,6 @@
 <?php
 /**
- * App do Entregador v1.0.1 — endereço limpo /entregador.
+ * App do Entregador v1.0.2 — endereço limpo /entregador.
  * Autor: Edgar Meireles · MIT.
  *
  * Pasta física na raiz da base (padrão TV /tv): /entregador abre

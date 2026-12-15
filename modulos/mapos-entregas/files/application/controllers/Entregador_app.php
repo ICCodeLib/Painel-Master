@@ -2,7 +2,7 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Controller PÚBLICO: Entregador_app — app do entregador (v1.0.1, MIT)
+ * Controller PÚBLICO: Entregador_app — app do entregador (v3.2.8, MIT)
  * Autor: Edgar Meireles.
  *
  * Acesso específico instalável (PWA identidade própria) só de
@@ -19,7 +19,7 @@ class Entregador_app extends CI_Controller
     private $painelUrl = '';
     private $moduleKey = '';
     private $painelVersao = null;
-    private const MODULO_VERSAO = '1.0.1';
+    private const MODULO_VERSAO = '1.0.2';
 
     public function __construct()
     {
@@ -48,6 +48,15 @@ class Entregador_app extends CI_Controller
             'ajax_valores' => 'ajax_valores', 'ajax_perfil' => 'ajax_perfil',
             'ajax_historico' => 'ajax_historico', 'ajax_estado' => 'ajax_estado',
             'ajax_posicao' => 'ajax_posicao',
+            'ajax_selecionar' => 'ajax_selecionar',
+            'ajax_rota_sugerida' => 'ajax_rota_sugerida',
+            'ajax_rota_sugestao_decidir' => 'ajax_rota_sugestao_decidir',
+            'ajax_troco_confirmar' => 'ajax_troco_confirmar',
+            'ajax_vale' => 'ajax_vale',
+            'ajax_vale_aceitar' => 'ajax_vale_aceitar',
+            'ajax_vale_recusar' => 'ajax_vale_recusar',
+            'ajax_alertas' => 'ajax_alertas',
+            'ajax_alerta_responder' => 'ajax_alerta_responder',
         ];
         if (!isset($mapa[$method])) {
             // Rota do app que não existe: JSON curto e claro p/ o
@@ -217,8 +226,71 @@ class Entregador_app extends CI_Controller
     public function ajax_iniciar()
     {
         $b = $this->payload();
-        return $this->repassar('entregas/app/iniciar', 'POST',
-            ['token' => $this->token(), 'id' => (int)($b['id'] ?? 0)]);
+        $body = ['token' => $this->token(), 'id' => (int)($b['id'] ?? 0)];
+        if (isset($b['troco_confirmado'])) $body['troco_confirmado'] = $b['troco_confirmado'];
+        if (isset($b['troco_confirmado_valor'])) $body['troco_confirmado_valor'] = $b['troco_confirmado_valor'];
+        return $this->repassar('entregas/app/iniciar', 'POST', $body);
+    }
+
+    /** Ordem sugerida: GET pendente; POST {ids} gera nova. */
+    public function ajax_rota_sugerida()
+    {
+        if (strtoupper((string)$this->input->method()) === 'POST') {
+            $b = $this->payload();
+            $b['token'] = $this->token();
+            return $this->repassar('entregas/app/rota_sugerida', 'POST', $b);
+        }
+        return $this->repassar('entregas/app/rota_sugerida', 'GET', null,
+            ['token' => $this->token()]);
+    }
+
+    public function ajax_rota_sugestao_decidir()
+    {
+        $b = $this->payload();
+        $b['token'] = $this->token();
+        return $this->repassar('entregas/app/rota_sugerida/decidir', 'POST', $b);
+    }
+
+    /** Entregador confirma que saiu com o troco a levar. */
+    public function ajax_troco_confirmar()
+    {
+        $b = $this->payload();
+        $b['token'] = $this->token();
+        return $this->repassar('entregas/app/troco_confirmar', 'POST', $b);
+    }
+
+    /** Vale: ver saldo/vales (GET) e pedir pelas mensagens (POST). */
+    public function ajax_vale()
+    {
+        if (strtoupper((string)$this->input->method()) === 'POST') {
+            $b = $this->payload();
+            $b['token'] = $this->token();
+            return $this->repassar('entregas/app/vale', 'POST', $b);
+        }
+        return $this->repassar('entregas/app/vale', 'GET', null,
+            ['token' => $this->token()]);
+    }
+
+    public function ajax_vale_aceitar()
+    {
+        $b = $this->payload();
+        $b['token'] = $this->token();
+        return $this->repassar('entregas/app/vale_aceitar', 'POST', $b);
+    }
+
+    public function ajax_vale_recusar()
+    {
+        $b = $this->payload();
+        $b['token'] = $this->token();
+        return $this->repassar('entregas/app/vale_recusar', 'POST', $b);
+    }
+
+    /** Trocar manualmente a entrega atual/próxima da rota. */
+    public function ajax_selecionar()
+    {
+        $b = $this->payload();
+        return $this->repassar('entregas/app/selecionar', 'POST',
+            ['token' => $this->token(), 'id' => (int)($b['id'] ?? $b['entrega_id'] ?? 0)]);
     }
 
     public function ajax_concluir()
@@ -226,6 +298,24 @@ class Entregador_app extends CI_Controller
         $b = $this->payload();
         $b['token'] = $this->token();
         return $this->repassar('entregas/app/concluir', 'POST', $b);
+    }
+
+    /** Alertas da loja p/ este entregador (confirmar/recusar/responder). */
+    public function ajax_alertas()
+    {
+        return $this->repassar('entregas/app/alertas', 'GET', null,
+            ['token' => $this->token()]);
+    }
+
+    public function ajax_alerta_responder()
+    {
+        $b = $this->payload();
+        return $this->repassar('entregas/app/alerta_responder', 'POST', [
+            'token' => $this->token(),
+            'id' => (int)($b['id'] ?? 0),
+            'acao' => (string)($b['acao'] ?? ''),
+            'texto' => (string)($b['texto'] ?? ''),
+        ]);
     }
 
     public function ajax_valores()

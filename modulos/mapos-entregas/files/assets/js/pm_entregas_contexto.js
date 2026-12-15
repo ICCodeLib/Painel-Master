@@ -1,5 +1,5 @@
 'use strict';
-/* Entregas e Delivery v1.0.1 — botão só-ícone (moto) na OS, na venda
+/* Entregas e Delivery v1.0.2 — botão só-ícone (moto) na OS, na venda
  * e no pedido/troca: gera entrega/retirada em poucos cliques já com
  * cliente, endereço, itens e valor a receber (pré-preenchido pelo
  * Painel, entregas/origem). Botões originais intactos, sem bloco em
@@ -55,9 +55,26 @@
       });
     });
   }
+  var modalSujo = false;
+  var modalEsc = null;
   function fecharModal() {
     var raiz = document.getElementById('pm-ent-ctx-modal-raiz');
     if (raiz) raiz.innerHTML = '';
+    modalSujo = false;
+    if (modalEsc) { document.removeEventListener('keydown', modalEsc); modalEsc = null; }
+  }
+  function fecharModalUsuario() {
+    if (modalSujo && !window.confirm('Fechar sem salvar? O que você preencheu aqui será perdido.')) return;
+    fecharModal();
+  }
+  function cabecalho(titulo) {
+    return '<div class="pm-ent-ctx-cabecalho"><h3>' + titulo + '</h3>'
+      + '<button type="button" class="pm-ent-ctx-x" data-acao="fechar" aria-label="Fechar" title="Fechar">&times;</button></div>';
+  }
+  function ligarFechar(raiz) {
+    raiz.querySelectorAll('[data-acao="fechar"]').forEach(function (btn) {
+      btn.addEventListener('click', fecharModalUsuario);
+    });
   }
   function abrirModal(tipo, id) {
     var raiz = document.getElementById('pm-ent-ctx-modal-raiz');
@@ -66,8 +83,17 @@
       raiz.id = 'pm-ent-ctx-modal-raiz';
       document.body.appendChild(raiz);
     }
-    raiz.innerHTML = '<div class="pm-ent-ctx-overlay"><div class="pm-ent-ctx-modal" role="dialog" aria-label="Nova entrega">'
-      + '<h3>Nova entrega</h3><p class="pm-ent-ctx-muted">Carregando dados da origem…</p></div></div>';
+    fecharModal();
+    raiz.innerHTML = '<div class="pm-ent-ctx-overlay"><div class="pm-ent-ctx-modal" role="dialog" aria-modal="true" aria-label="Nova entrega">'
+      + cabecalho('Nova entrega') + '<p class="pm-ent-ctx-muted">Carregando dados da origem…</p></div></div>';
+    ligarFechar(raiz);
+    raiz.querySelector('.pm-ent-ctx-overlay').addEventListener('click', function (ev) {
+      if (ev.target === ev.currentTarget) fecharModalUsuario();
+    });
+    raiz.querySelector('.pm-ent-ctx-modal').addEventListener('input', function () { modalSujo = true; });
+    raiz.querySelector('.pm-ent-ctx-modal').addEventListener('change', function () { modalSujo = true; });
+    modalEsc = function (ev) { if (ev.key === 'Escape') fecharModalUsuario(); };
+    document.addEventListener('keydown', modalEsc);
     var url = ctx.dataset.urlOrigem + '?tipo=' + encodeURIComponent(tipo) + '&id=' + encodeURIComponent(id);
     Promise.all([
       requisicao(url, 'GET', null, false),
@@ -80,7 +106,7 @@
           + ', ' + esc(e.status) + (e.entregador_nome ? ', ' + esc(e.entregador_nome) : '') + ').</p>';
       }).join('');
       raiz.querySelector('.pm-ent-ctx-modal').innerHTML =
-        '<h3>Nova entrega · ' + esc(o.rotulo || '') + '</h3>' + existentes
+        cabecalho('Nova entrega · ' + esc(o.rotulo || '')) + existentes
         + '<div class="pm-ent-ctx-seg" role="group" aria-label="Modalidade">'
         + '<button type="button" class="pm-ent-ctx-seg-btn active" data-modalidade="entrega">Entregar</button>'
         + '<button type="button" class="pm-ent-ctx-seg-btn" data-modalidade="retirada">Retirar na loja</button></div>'
@@ -119,7 +145,7 @@
           raiz.querySelector('[data-acao="criar"]').textContent = retirada ? 'Criar retirada' : 'Criar entrega';
         });
       });
-      raiz.querySelector('[data-acao="fechar"]').addEventListener('click', fecharModal);
+      ligarFechar(raiz);
       raiz.querySelector('[data-acao="criar"]').addEventListener('click', function () {
         var erro = document.getElementById('pm-ent-ctx-erro');
         var endereco = document.getElementById('pm-ent-ctx-endereco').value.trim();
@@ -142,9 +168,9 @@
         var entregadorId = document.getElementById('pm-ent-ctx-entregador').value;
         if (modalidade === 'entrega' && entregadorId) payload.entregador_id = Number(entregadorId);
         requisicao(ctx.dataset.urlCriar, 'POST', payload, false).then(function (data) {
-          var e = data.entrega || {};
+          var e = data.entrega || {}; modalSujo = false;
           raiz.querySelector('.pm-ent-ctx-modal').innerHTML =
-            '<h3>' + (modalidade === 'retirada' ? 'Retirada' : 'Entrega') + ' ' + esc(e.codigo || '') + ' criada</h3>'
+            cabecalho((modalidade === 'retirada' ? 'Retirada' : 'Entrega') + ' ' + esc(e.codigo || '') + ' criada')
             + '<p>' + esc(e.cliente_nome || '') + (e.entregador_nome ? ' · ' + esc(e.entregador_nome) : ' · na fila')
             + (e.codigo_confirmacao ? ' · código ' + esc(e.codigo_confirmacao) : '') + '</p>'
             + ((data.avisos || []).length
@@ -152,7 +178,7 @@
             + '<div class="pm-ent-ctx-acoes">'
             + '<a class="pm-ent-ctx-btn pm-ent-ctx-btn-primary" href="' + esc(ctx.dataset.urlModulo) + '">Abrir Entregas</a>'
             + '<button type="button" class="pm-ent-ctx-btn" data-acao="fechar">Fechar</button></div>';
-          raiz.querySelector('[data-acao="fechar"]').addEventListener('click', fecharModal);
+          ligarFechar(raiz);
         }).catch(function (err) {
           erro.hidden = false;
           erro.textContent = err.message;
@@ -160,9 +186,9 @@
       });
     }).catch(function (err) {
       raiz.querySelector('.pm-ent-ctx-modal').innerHTML =
-        '<h3>Nova entrega</h3><p class="pm-ent-ctx-erro">' + esc(err.message) + '</p>'
+        cabecalho('Nova entrega') + '<p class="pm-ent-ctx-erro">' + esc(err.message) + '</p>'
         + '<div class="pm-ent-ctx-acoes"><button type="button" class="pm-ent-ctx-btn" data-acao="fechar">Fechar</button></div>';
-      raiz.querySelector('[data-acao="fechar"]').addEventListener('click', fecharModal);
+      ligarFechar(raiz);
     });
   }
   function botaoMoto(tipo, id, rotulo) {

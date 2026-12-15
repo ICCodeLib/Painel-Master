@@ -27,10 +27,19 @@ $csrfHash = $this->security->get_csrf_hash();
      data-url-aceitar="<?= $h(site_url('entregador_app/ajax_aceitar')) ?>"
      data-url-iniciar="<?= $h(site_url('entregador_app/ajax_iniciar')) ?>"
      data-url-concluir="<?= $h(site_url('entregador_app/ajax_concluir')) ?>"
+     data-url-selecionar="<?= $h(site_url('entregador_app/ajax_selecionar')) ?>"
+     data-url-rota-sugerida="<?= $h(site_url('entregador_app/ajax_rota_sugerida')) ?>"
+     data-url-rota-sugestao-decidir="<?= $h(site_url('entregador_app/ajax_rota_sugestao_decidir')) ?>"
+     data-url-troco-confirmar="<?= $h(site_url('entregador_app/ajax_troco_confirmar')) ?>"
+     data-url-vale="<?= $h(site_url('entregador_app/ajax_vale')) ?>"
+     data-url-vale-aceitar="<?= $h(site_url('entregador_app/ajax_vale_aceitar')) ?>"
+     data-url-vale-recusar="<?= $h(site_url('entregador_app/ajax_vale_recusar')) ?>"
      data-url-valores="<?= $h(site_url('entregador_app/ajax_valores')) ?>"
      data-url-perfil="<?= $h(site_url('entregador_app/ajax_perfil')) ?>"
      data-url-historico="<?= $h(site_url('entregador_app/ajax_historico')) ?>"
      data-url-posicao="<?= $h(site_url('entregador_app/ajax_posicao')) ?>"
+     data-url-alertas="<?= $h(site_url('entregador_app/ajax_alertas')) ?>"
+     data-url-alerta-responder="<?= $h(site_url('entregador_app/ajax_alerta_responder')) ?>"
      data-url-sw="<?= $h($base) ?>/entregador/sw.js"
      data-url-escopo="<?= $h($base) ?>/entregador/">
   <header class="pm-app-topo">
@@ -63,6 +72,7 @@ $csrfHash = $this->security->get_csrf_hash();
         <button type="button" class="pm-app-btn" id="pm-app-btn-atualizar">Atualizar</button>
         <span id="pm-app-rota-links"></span>
       </div>
+      <div id="pm-app-alertas"></div>
       <div id="pm-app-fila"><div class="pm-app-vazia">Carregando…</div></div>
     </section>
     <section data-secao="valores" hidden><div id="pm-app-valores"></div></section>
@@ -72,7 +82,7 @@ $csrfHash = $this->security->get_csrf_hash();
 
   <div id="pm-app-modal-raiz"></div>
   <footer class="pm-app-rodape">
-    Integração extra via Painel Master · Entregas e Delivery v<?= $h($pmInfo['modulo_versao'] ?? '1.0.1') ?>
+    Integração extra via Painel Master · Entregas e Delivery v<?= $h($pmInfo['modulo_versao'] ?? '1.0.2') ?>
     · © <?= date('Y') ?> Edgar Meireles
   </footer>
 </div>
