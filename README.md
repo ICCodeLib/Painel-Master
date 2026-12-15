@@ -2,9 +2,9 @@
 
 # 🖥️ Painel Master
 
-**Os recursos que faltavam no seu MapOS, sem mexer no MapOS.**
+**Os recursos que faltavam no seu MapOS — sem mexer no MapOS, sem perder nada na próxima atualização.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.1-blue.svg)](https://github.com/ICCodeLib/Painel-Master)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.2-blue.svg)](https://github.com/ICCodeLib/Painel-Master)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php&logoColor=white)](https://www.php.net)
 [![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)](https://getbootstrap.com)
@@ -19,157 +19,160 @@
 
 ## 📑 Índice
 
-- [Por que eu fiz isso](#-por-que-eu-fiz-isso)
+- [Isso é pra você?](#-isso-é-pra-você)
+- [O que você ganha](#-o-que-você-ganha)
 - [Como funciona](#-como-funciona)
-- [O que o Painel faz](#-o-que-o-painel-faz)
 - [Os módulos](#-os-módulos)
 - [Os módulos trabalhando juntos](#-os-módulos-trabalhando-juntos)
-- [Instalação (autoinstalação)](#-instala%C3%A7%C3%A3o-autoinstala%C3%A7%C3%A3o)
+- [Instalação (autoinstalação)](#-instalação-autoinstalação)
 - [Requisitos](#-requisitos)
 - [Capturas de tela](#-capturas-de-tela)
-- [Segurança](#-seguran%C3%A7a)
+- [Segurança](#-segurança)
 - [Roadmap](#-roadmap)
 - [Como contribuir](#-como-contribuir)
 - [Suporte](#-suporte)
-- [Histórico de versões](#-hist%C3%B3rico-de-vers%C3%B5es)
-- [Licença e créditos](#-licen%C3%A7a-e-cr%C3%A9ditos)
+- [Histórico de versões](#-histórico-de-versões)
+- [Licença e créditos](#-licença-e-créditos)
 
 ---
 
-## 💡 Por que eu fiz isso
+## 🎯 Isso é pra você?
 
-Eu uso o MapOS na minha loja todo dia. Ele resolve bem o básico — OS, venda, cliente, produto — mas sempre faltava alguma coisa: um PDV de verdade no balcão, uma bancada pro técnico trabalhar com câmera, crediário pro cliente de confiança, etiqueta impressa sem gambiarra...
+Você usa o MapOS na sua loja ou assistência e ele resolve o básico. Mas aí vem o dia a dia:
 
-O problema é que mexer direto no código do MapOS é pedir dor de cabeça: na próxima atualização, perde tudo.
+- O caixa para porque a internet caiu — e a fila não espera.
+- O técnico trabalha no improviso, sem câmera, sem laudo organizado, anotando em papel.
+- Encomenda e troca vivem no WhatsApp e no papelzinho. Some um, perde a venda.
+- O cliente de confiança quer "pagar depois" e você controla no caderno — quando controla.
+- Chega a nota do fornecedor e alguém perde meia hora digitando item por item.
+- Você não sabe quanto tem parado no estoque, quem são seus melhores clientes, nem quanto tempo cada reparo leva.
+- Pagar funcionário, entregador e prestador vira planilha, recibo solto e dor de cabeça no fim do mês.
 
-Então eu fiz o **Painel Master**: um painel separado, instalado ao lado do MapOS, que cuida de instalar e atualizar **módulos de recursos extras** dentro dele. Cada recurso vira um módulo independente — instala só o que você usa, atualiza sem tocar no resto, desinstala sem deixar rastro. E quando o MapOS atualizar, seus módulos continuam lá.
+Você já pensou em mandar alguém programar isso direto no MapOS. E aí vem o medo: **na próxima atualização do MapOS, perde tudo.**
 
-> Um único painel. Várias instalações. Só os módulos que você precisa.
+O **Painel Master** nasceu exatamente aí. Eu uso o MapOS na minha loja todo dia, senti cada uma dessas dores e construí a solução que eu queria comprar: um painel instalado ao lado do MapOS que adiciona **módulos de recursos extras** — PDV, bancada, crediário, entregas, site, TV da loja e muito mais — **sem tocar no código do MapOS**.
+
+> Instala só o que você usa. Atualiza sem medo. Desinstala sem deixar rastro.
+
+## 💰 O que você ganha
+
+| Dor de hoje | Com o Painel Master |
+|---|---|
+| Medo de atualizar o MapOS e perder as customizações | Os módulos vivem fora do MapOS: atualizou a base, seus recursos continuam lá |
+| Caixa parado sem internet | O PDV vende off-line e sincroniza sozinho quando a conexão volta |
+| Tempo perdido digitando nota de fornecedor | Importa o XML — ou só manda a foto da notinha e a IA monta a entrada pra você conferir |
+| Dinheiro parado sem você saber onde | Relatórios de estoque parado, mais vendidos, clientes que sumiram e tempo de reparo |
+| "Pagar depois" no caderno | Crediário com limite por cliente, histórico e o cliente pagando pelo Pix na área dele |
+| Equipe dependendo de você pra tudo | Wiki com manual completo dentro do Painel e nas configurações de cada módulo, tutorial na tela e permissões por função |
+| Várias lojas ou clientes pra gerenciar | Um painel só pra todas as instalações, com financeiro que desativa quem não pagou |
+
+E o melhor: é **código aberto, licença MIT**. Sem mensalidade pra mim, sem ficar refém de ninguém. O código é seu pra usar, estudar e adaptar.
 
 ## 🔌 Como funciona
 
-A ideia é simples e eu não abro mão dela:
+Simples de entender, difícil de quebrar:
 
 - O **Painel é o Core** (o cérebro), o **MapOS é o módulo base** e cada recurso extra é um **módulo**.
-- **Módulo nunca fala direto com o MapOS.** Tudo passa pelo Painel: dados, arquivos, banco e API. O módulo nem sabe a senha do seu MapOS.
-- Quando um módulo precisa alterar algum arquivo do MapOS, quem altera é o Painel — **sempre com backup antes** e com restauração se algo der errado.
-- Importar é um botão só: você manda o ZIP, o Painel descobre se é atualização dele mesmo, módulo novo ou pacote com vários, e pergunta em quais instalações aplicar.
+- **Módulo nunca fala direto com o MapOS.** Tudo passa pelo Painel — o módulo nem sabe a senha do seu sistema.
+- Precisou alterar algum arquivo do MapOS, quem altera é o Painel, **sempre com backup antes** e restauração se algo der errado.
+- Importar é um botão só: manda o ZIP, o Painel descobre o que é e pergunta onde aplicar.
 
-Funciona no PC e no celular, dá pra instalar como aplicativo (PWA) do lado do app do MapOS e roda em hospedagem compartilhada comum, dessas de cPanel mesmo.
-
-## ✨ O que o Painel faz
-
-| Recurso | Na prática |
-|---|---|
-| 🖥️ **Instalações** | Cadastra e gerencia vários MapOS num lugar só (loja, filial, cliente...) |
-| 🧩 **Módulos** | Importa, atualiza, ativa e desinstala por um botão único |
-| 🔗 **Integração conferida** | O card de cada módulo mostra versões, estado, credencial, backup e último teste com a base |
-| ⚙️ **Configurações centrais** | Configuração e permissão de todos os módulos numa tela só, no padrão do MapOS |
-| 💰 **Financeiro SaaS** | Pra quem vende o acesso ao sistema como serviço: preço por módulo, cobrança por dia, créditos e extrato — e **desativa automaticamente o módulo ou o módulo base de quem não pagou ou ficou sem créditos**. Pagou, volta. Quem usa só na própria loja pode desligar |
-| 💾 **Backup antes de mexer** | Nenhum arquivo da base é alterado sem backup registrado |
-| 📋 **Auditoria** | Quem instalou, alterou e faturou o quê, com histórico |
-| 👥 **Usuários e permissões** | Técnico não abre o PDV, caixa não abre a administração |
-| 📱 **PWA** | Instalável como app, ao lado do app do MapOS |
+Funciona no PC e no celular, instala como aplicativo do lado do app do MapOS e roda na hospedagem compartilhada que você já tem, dessas de cPanel mesmo. Sem servidor caro, sem complicação.
 
 ## 🧩 Os módulos
 
-São **18 módulos**, todos na versão **1.0.1**, cada um com documentação própria dentro da pasta dele. Instala só o que fizer sentido pra sua loja.
+São **20 módulos**. Nesta versão **1.0.2**, o Painel, o PDV, o Pedidos e o Entregas foram atualizados; os códigos dos demais módulos vão sendo atualizados aos poucos, nas próximas versões. Você não precisa de todos: instala só os que resolvem o seu problema hoje e adiciona os outros quando a loja pedir.
 
 ### 🕐 Relógio & Previsão do Tempo
-Hora e temperatura direto na barra superior do MapOS, em qualquer tela — sem ocupar espaço e sem poluir. Clicou, abre a previsão completa da sua região: sensação térmica, mínima/máxima, umidade e chance de chuva. Parece detalhe bobo, mas quem passa o dia no sistema sente falta quando não tem.
+Hora e temperatura na barra do MapOS, em qualquer tela. Parece bobagem — até você passar o dia inteiro no sistema e perceber que não precisa mais pegar o celular pra saber se vai chover na hora da entrega.
 
 ### 📦 Pedidos, Insumos & Trocas
-Pra encomenda e troca pararem de viver no papelzinho e no WhatsApp. Pedido do cliente, pedido de estoque e troca do cliente, com aprovação (ou aprova na hora), conversão em venda/OS uma única vez e o crédito da troca abatido sem duplicar. Importa pra venda/OS existente deixando tudo registrado nas observações.
+Acaba a encomenda no papelzinho. Pedido do cliente, pedido de estoque e troca ficam registrados, aprovados e viram venda ou OS sem redigitar — e sem converter duas vezes por engano. O crédito da troca é abatido certo, sem você fazer conta de cabeça no balcão.
 
 ### 🔧 Bancada do Técnico
-A tela de trabalho do técnico: ele vê as OS dele, importa outras e trabalha sem sair da bancada. Laudo com itens pré-definidos, anotações, anexos e **câmera de verdade** — microscópio USB, webcam ou celular, com tela cheia, zoom, congelar imagem e desenhar na foto antes de anexar na OS. Vídeo de até 2 minutos enviado em pacotes, pra não travar o aparelho.
+O técnico ganha uma tela de trabalho de verdade: vê as OS dele, registra laudo, anexa foto e vídeo do defeito com a câmera que tiver — microscópio, webcam ou celular. Prova do serviço feito, menos discussão com cliente e um histórico que fica na OS, não na memória de ninguém.
 
 ### 🛒 PDV / Frente de Caixa
-Caixa de balcão pensado pra quem vende o dia inteiro — **e funciona off-line**: caiu a internet ou o servidor, o caixa continua registrando venda e pedido normalmente, e sincroniza tudo sozinho quando a conexão volta. A fila não pode parar porque a rede parou. Tela isolada (pode abrir num navegador só pra isso), total gigante, busca por código/nome/EAN com leitor de código de barras, pagamento dividido, sangria, suprimento e fechamento com conferência do que era pra ter no caixa. Bipou o QR da OS ou do pedido, os itens caem na grade. Sem mouse, só teclado e leitor, se quiser.
-
-E o caixa não trabalha sozinho: com a **TV Corporativa** instalada, o operador chama ajuda sem sair do lugar — atalhos rápidos na tela (F12) pra pedir **troco, sangria, ajuda, gerente, fechamento, suprimento ou avisar que vai ao banheiro**, e a solicitação aparece na TV ou na tela da supervisão que você escolher. Tem **chamada de emergência** discreta, que avisa a supervisão e os outros caixas, e **chamada do cliente** na TV, com voz, quando o aparelho dele fica pronto. Mensagem do administrador também cai no caixa, com confirmar/recusar, sem travar a venda.
+Caixa rápido pra quem vende o dia inteiro — e que **não para quando a internet cai**: registra venda e pedido off-line e sincroniza sozinho depois. Leitor de código de barras, pagamento dividido, fechamento conferido. E o operador pede troco, ajuda ou emergência sem sair do caixa: a solicitação aparece na TV ou pra supervisão na hora. Fila andando, loja vendendo.
 
 ### 📱 Equipamentos
-Cadastro dos aparelhos da empresa e dos clientes, com IMEI/série, estado, acessórios e garantia. Dentro da OS tem aba própria de equipamentos: lista os do cliente, pesquisa ou cadastra novo já vinculado, e transfere de um cliente pra outro com um clique (o celular que era da mãe e foi pro filho, sabe?). Equipamento da empresa vendido pra cliente passa a ser dele automaticamente.
+Cada aparelho da empresa e do cliente cadastrado com IMEI, estado, acessórios e garantia. Vendeu, virou do cliente automaticamente. Chegou pra consertar, o histórico dele está na OS. Nada de aparelho "sumido" ou garantia discutida no achismo.
 
 ### 🔄 Importar / Exportar
-Mover OS, venda ou pedido de um MapOS pra outro sem redigitar nada: exporta um arquivo `.edg` com tudo dentro (cliente, itens, laudo, anotações, equipamentos, financeiro e anexos) e importa do outro lado com tela de de/para pra vincular ou cadastrar cliente e produtos. Ganha número novo no destino, com o histórico inteiro nas observações. Se faltar módulo no destino, não importa nada e avisa o que instalar.
+Precisa mover uma OS ou venda de uma loja pra outra? Exporta um arquivo com tudo dentro — cliente, itens, laudo, anexos, financeiro — e importa do outro lado sem redigitar nada. Ideal pra quem tem filial ou atende cliente de outra unidade.
 
 ### 📊 Relatórios Avançado
-Os números que a loja precisa pra decidir: produtos mais vendidos, vendas por período e forma de pagamento com comparativo, OS por status e tempo médio de reparo por técnico, estoque parado com valor imobilizado e clientes que mais compram (e os que sumiram, pra reativar). Exporta CSV/XLS e imprime em PDF pelo navegador.
+Você passa a enxergar a loja: o que mais vende, o que está parado comendo seu dinheiro, quanto tempo cada reparo leva, quem são os clientes que mais compram — e os que sumiram e vale a pena chamar de volta. Decisão com número, não com achismo.
 
 ### 💳 Crediário do Cliente
-O famoso "pagar depois", mas controlado: cada cliente tem limite próprio (com limite padrão configurável), saldo usado/disponível e histórico de tudo. Ao faturar, usa o limite ou registra só o pagamento no ato. E tem o **termômetro discreto** — pontinho verde, amarelo ou vermelho ao selecionar o cliente, pra equipe saber com quem está lidando sem o cliente perceber. Nunca sai em comprovante.
+O "pagar depois" do cliente de confiança, mas sob controle: limite por cliente, saldo e histórico de tudo. O cliente vê quanto deve na área dele e manda o comprovante do Pix sem precisar ligar pra loja. E a equipe sabe com quem está lidando por um sinal discreto, que o cliente nunca vê.
 
 ### 📺 TV Corporativa
-Bem mais que uma TV com promoção rodando — é a tela de comunicação da loja inteira:
-
-- **Campanhas** com vigência, prioridade e destino (todas as TVs, um grupo ou um aparelho só). Marcou "mostrar também no site", a mesma campanha **atualiza o Site na hora**: criou a promoção uma vez, ela aparece na TV da loja e no site, sem retrabalho.
-- **Mensagem rápida pra equipe**: o administrador escreve e escolhe onde aparece — numa TV, num grupo, no caixa do PDV ou num dispositivo específico — com som, voz e confirmar/recusar quando precisa de resposta.
-- **Chamadas do caixa**: pedido de auxílio do PDV (troco, sangria, ajuda, gerente...) e **emergência** aparecem em destaque na tela escolhida, com som, e somem sozinhos voltando à programação.
-- **Chamada do cliente** com voz quando a OS fica pronta, sem expor motivo interno na TV do salão.
-
-Associa a TV por QR ou código, organiza por grupos, tem editor de imagem e layout arrastando com o mouse, e a mesma playlist serve de protetor de tela do PDV. Funciona até em TV antiga, pelo navegador dela.
+A TV da loja vira sua vendedora e sua central de comunicação: promoção rodando na tela e no site ao mesmo tempo, mensagem rápida pra equipe no dispositivo que você escolher, chamada do cliente quando o aparelho fica pronto e os pedidos de ajuda do caixa aparecendo em destaque. Loja com cara de loja grande.
 
 ### 🛍️ Compras
-Entrada de mercadoria sem digitar nota na mão: importa o XML da NF-e (ou cola o texto), faz o de/para item a item uma vez e o sistema lembra nas próximas notas do mesmo fornecedor. Confirmou, entrou no estoque, atualizou o custo e gerou a conta a pagar. Troca e devolução pro fornecedor também moram aqui, com crédito pra próxima compra.
+Entrada de mercadoria sem digitação: importa o XML da nota ou manda a **foto da notinha e a IA lê pra você**, montando tudo pra você só conferir e confirmar. Entrou no estoque, atualizou o custo e gerou a conta a pagar. Meia hora de digitação vira dois minutos de conferência.
 
 ### 📋 Inventário e Auditoria
-Balanço de estoque contando com leitor, câmera do celular ou digitando — produtos e equipamentos. Mostra as divergências em quantidade e em valor **antes** de mexer em qualquer coisa; deu divergência, dá pra fazer a **recontagem (remontagem)** daqueles itens antes de decidir, pra não ajustar estoque por erro de contagem. O ajuste só acontece depois da aprovação do administrador (divergência grande pede uma segunda aprovação, de outro admin). Exporta e importa contagem em CSV/XLS/TXT, inclusive formato de coletor.
+Balanço de estoque sem fechar a loja e sem ajustar no escuro: conta com leitor ou celular, vê a divergência em quantidade e em valor, reconta o que deu diferença e só ajusta com aprovação. Você descobre o rombo — e prova onde ele está.
 
-> 📱 **Aplicativo de inventário (produto pago):** pra quem trabalha fazendo inventário — na própria loja ou prestando serviço pra outras — eu tenho um aplicativo pago para **Android e Windows CE** (coletores de dados), feito pra contar em campo, inclusive off-line, e gerenciar esses dados com o módulo de Inventário: a contagem feita no aparelho sobe pro sistema e entra no mesmo fluxo de divergência, recontagem e aprovação. É um produto separado, exclusivo pra esse trabalho — o módulo aqui no GitHub funciona sem ele, com leitor, câmera ou digitação.
+> 📱 Pra quem trabalha fazendo inventário, inclusive prestando serviço pra outras lojas, eu tenho um **aplicativo pago para Android e Windows CE** (coletores de dados) que conta em campo, off-line, e entrega os dados direto neste módulo. O módulo funciona sem ele; o app é pra quem vive disso.
 
 ### 🖨️ Gerenciador de Impressões
-Etiqueta e impressão sem sofrimento: modelos por situação (produto/preço, código de barras, OS/equipamento, prateleira, envio) e editor visual arrastando os campos com o mouse ou o dedo. O pulo do gato é o **botão rápido de impressão**: você escolhe uma vez o que imprime e em qual impressora sai cada coisa, e depois é um clique só — **sem tela de confirmação de impressora** no meio do atendimento. Exemplo do dia a dia: abriu a OS, clicou, e sai junto a **etiqueta pra colar no aparelho**, a **impressão térmica pra anexar ao aparelho** e a **folha A4 pro cliente assinar as 2 vias numa folha só** — cortar no meio também é economia. Impressora padrão por tipo, log de impressão e reimprimir quando der problema.
+Etiqueta e impressão num clique, sem tela de confirmação no meio do atendimento: abriu a OS, sai a etiqueta do aparelho, a via térmica pra anexar e a folha de assinatura do cliente — cada uma na sua impressora, do jeito que você configurou uma vez. Menos tempo imprimindo, mais tempo atendendo.
 
 ### 🛵 Entregas e Delivery
-Quadro do dia em kanban: aguardando, atribuída, a caminho, entregue. Botão de motinha na OS, na venda e no pedido gera a entrega já preenchida; agrupa em viagens, calcula taxa, cobra na porta, guarda comprovante com foto e faz o acerto e o pagamento dos entregadores, com app próprio pra eles acompanharem.
+Entrega organizada do pedido até a porta: quadro do dia, taxa calculada, cobrança na entrega, comprovante com foto e acerto do entregador sem planilha. Você sabe onde cada entrega está e quanto cada entregador tem pra receber.
+
+### 📱 Master Entregas (app do entregador)
+O entregador acompanha as corridas pelo celular, você vê o mapa ao vivo, o cliente segue a entrega por um link e o vale sai pelo Pix sem telefonema. Mensagem do entregador chama atenção dentro do sistema, não se perde no WhatsApp.
 
 ### 💰 Financeiro
-O dinheiro da loja sob controle num lugar só: gerencia o **pagamento de funcionários** (holerite por competência, com férias, 13º, recorrentes e vales descontados), **entregadores** e **prestadores de serviço/terceirizados** (recibo e histórico de cada pagamento). E na hora de faturar no MapOS, ele **inclui os extras** — fatura várias vendas, OS e pedidos de uma vez, controla pagamento parcial (adiantamento agora e o restante parcelado no cartão ou boleto, pra receita e pra despesa) e acompanha parcelas e saldo na tela, sem planilha paralela.
+Funcionário, entregador e prestador de serviço pagos pelo mesmo lugar onde você fatura — com holerite, recibo, vale descontado e histórico de cada pagamento. Fatura várias vendas e OS de uma vez, controla adiantamento e parcelado, e aposenta a planilha paralela do fim do mês.
 
 ### 🌐 Site
-O site da sua empresa montado de dentro do sistema, em poucos passos: serviços, destaques, produtos selecionados com foto, **preço e estoque vivos da base** (mudou no sistema, mudou no site), botão de WhatsApp e pedido de orçamento que cai direto no módulo, com protocolo e status pra acompanhar. E ele conversa com o resto: **campanha criada na TV Corporativa aparece no site** marcando uma opção, então a promoção da loja e a do site andam juntas. Tem **layout rápido**: ele lista os modelos disponíveis e você troca o visual do site entre eles em poucos cliques, sem começar do zero. Salvar é rascunho; publicar é outro botão — você só põe no ar quando estiver pronto.
+Sua loja na internet sem contratar agência: site montado de dentro do sistema, com preço e estoque sempre atualizados, botão de WhatsApp e pedido de orçamento caindo direto na sua fila. A promoção que você põe na TV da loja aparece no site junto. Cliente te acha, pede orçamento, você vende.
 
 ### 📡 DDNS
-Pra quem quer usar **servidor local**, na própria loja/rede, e poder acessar de fora — pelo celular ou de um PC fora da rede. Como o IP da internet muda toda hora, cada loja/filial ganha um **endereço fixo** (domínio com chave própria): o roteador atualiza o IP sozinho, você sempre entra pelo mesmo endereço, e o Painel mostra IP atual, última atualização e alerta se algum lugar parar de atualizar.
+Usa servidor na própria loja, sem pagar hospedagem? Com o DDNS você acessa seu sistema de fora — pelo celular ou de casa — sempre pelo mesmo endereço, mesmo com o IP da internet mudando toda hora.
 
 ### 🎓 Tutorial
-Ensina a equipe a usar sem você precisar parar pra explicar: a tela escurece, destaca o botão de verdade e um balão curto explica o passo, igual jogo de celular. Tem tour do PDV, Pedidos, Financeiro, Entregas, TV, Inventário e configurações — e ele lembra quem já fez.
+Funcionário novo aprende sozinho, dentro do sistema, com a tela destacando o botão certo e explicando o passo — igual jogo de celular. Menos tempo seu treinando, menos erro da equipe.
+
+### 📖 Wiki — manual completo dentro do sistema
+Funcionário novo não precisa te chamar pra perguntar como faz: a Wiki é o manual completo do Painel e de todos os módulos, com busca, casos de uso passo a passo e capturas marcadas mostrando onde clicar. Fica no menu do Painel e também dentro das configurações de cada módulo, bem onde a dúvida aparece. Equipe se vira sozinha, você volta pro que importa.
+
+### 🧾 Orçamentos
+Orçamento do site, do balcão, do telefone e do WhatsApp caindo numa fila única, sem nenhum esquecido. Atendeu, vira venda, OS ou pedido com um clique. Orçamento respondido rápido é orçamento fechado.
+
+### 🌐 Integrações Externas
+Google, Facebook, WooCommerce e WhatsApp oficial conectados num lugar só, configurados uma vez e prontos pros módulos usarem. É daqui que vem a IA que lê a foto da notinha no Compras. Sem cada módulo pedir um login diferente.
 
 ### 🧪 Status do Painel (exemplo de expansão)
-Não é recurso de loja: é o exemplo mínimo e funcional de como criar uma expansão do Painel do zero, usando a API de conexão. Se você quer desenvolver seu próprio módulo, comece por ele e pelo guia em `core/docs/GUIA-NOVOS-MODULOS.md`.
+Esse não é pra loja: é o exemplo pra quem quer desenvolver o próprio módulo e vender ou usar na sua operação. Comece por ele e pelo guia de criação — o caminho das pedras já está mapeado.
 
 ## 🤝 Os módulos trabalhando juntos
 
-Sozinho, cada módulo já resolve um problema. Juntos, eles fecham o ciclo da loja — porque todos conversam pelo Painel, um sabe o que o outro fez:
+Sozinho, cada módulo já se paga. Juntos, eles fecham o ciclo da loja, porque todos conversam pelo Painel:
 
-- **📺 TV ↔ 🛒 PDV ↔ 🌐 Site** — campanha criada uma vez aparece na TV e no site; o caixa pede troco, ajuda ou emergência e a TV/supervisão recebe na hora; o cliente é chamado na TV quando a OS fica pronta; mensagem do administrador cai no caixa com confirmar/recusar. A playlist da TV ainda vira o protetor de tela do PDV.
-- **📦 Pedidos ↔ 🔧 Bancada ↔ 🛒 PDV** — o técnico pede a peça de dentro da Bancada, o pedido entra no fluxo de aprovação e, quando o cliente vem buscar, o PDV importa o pedido ou a OS pelo QR/código e fatura sem redigitar item nenhum. Crédito de troca é respeitado no caixa.
-- **💳 Crediário ↔ 🛒 PDV e 💰 Financeiro** — o limite e o termômetro do cliente aparecem onde se fatura; vendeu no "pagar depois", o saldo baixa do limite e o recebimento libera de novo, com histórico completo.
-- **💰 Financeiro ↔ equipe e faturamento** — funcionário, entregador e prestador de serviço pagos pelo mesmo módulo que fatura venda, OS e pedido com os extras; vale adiantado desconta no holerite e o acerto do entregador fecha com as entregas do período.
-- **📱 Equipamentos ↔ OS e venda** — o aparelho vinculado aparece na aba da OS, o equipamento da empresa vendido vira do cliente automaticamente e o histórico acompanha o aparelho, não a pessoa.
-- **🛵 Entregas ↔ OS, venda e pedido** — botão de motinha gera a entrega já preenchida a partir de qualquer um deles; o acerto do entregador fecha com o que foi cobrado na porta.
-- **🛍️ Compras ↔ estoque e financeiro** — a nota que entra atualiza estoque e custo e já gera a conta a pagar; troca com fornecedor vira crédito pra próxima compra.
-- **📊 Relatórios centralizando tudo** — cada módulo com fluxo de dados declara seus relatórios e eles aparecem juntos no módulo de Relatórios, sem caçar número em tela separada.
-- **🔄 Importar/Exportar entre instalações** — OS, venda ou pedido sai de um MapOS e entra em outro com tudo dentro, inclusive os dados dos outros módulos (equipamento, laudo, financeiro). Se faltar módulo no destino, ele avisa em vez de importar pela metade.
-- **💰 Financeiro ↔ módulos e módulo base** — pra quem presta serviço vendendo o acesso ao sistema: o cliente compra créditos ou paga o período, e se o pagamento não vem ou os créditos acabam, o Painel **desativa automaticamente** o módulo (ou a base inteira) daquele cliente. Regularizou, reativa. Sem ficar ligando pra cobrar acesso na mão.
-- **🛒 PDV off-line ↔ sincronização** — o caixa vende e registra pedido mesmo sem internet; quando a conexão volta, as vendas sobem, o estoque baixa e o financeiro recebe, sem duplicar e sem o operador fazer nada.
-- **📋 Inventário ↔ aplicativo Android/Windows CE** — a contagem feita no coletor ou no celular (inclusive off-line) entra no módulo, que aponta divergência, permite recontagem e só ajusta com aprovação.
-- **🖨️ Impressões ↔ OS** — o botão rápido dentro da OS imprime etiqueta do aparelho, térmica de anexo e A4 de assinatura num clique só, cada uma na sua impressora, sem tela de confirmação.
-- **⚙️ Configurações e permissões num lugar só** — módulo novo aparece automaticamente na central de configurações e nas permissões; técnico, caixa e administrador veem só o que é deles.
+- **A promoção nasce uma vez** e aparece na TV da loja e no site. O caixa pede ajuda e a TV avisa. O cliente é chamado quando o aparelho fica pronto.
+- **O técnico pede a peça** na Bancada, o pedido é aprovado e, quando o cliente chega, o caixa fatura sem redigitar nada.
+- **O cliente compra no crediário**, o limite baixa, ele paga pelo Pix na área dele e o limite volta — sem telefonema, sem caderno.
+- **A nota do fornecedor entra** e já atualiza estoque, custo e conta a pagar. O relatório mostra o que parou de girar.
+- **A entrega sai da OS ou da venda**, o entregador acompanha pelo app, o cliente segue pelo link e o acerto fecha no Financeiro.
+- **Pra quem vende o acesso ao sistema**: o cliente não pagou ou ficou sem créditos, o Painel desativa o módulo ou a base dele automaticamente. Pagou, volta. Cobrança sem constrangimento e sem trabalho manual.
 
-É esse o ponto do Painel: módulo não é ilha. Você instala só o que usa, e o que estiver instalado trabalha em conjunto.
+É esse o ponto: módulo aqui não é ilha. Você instala só o que usa — e o que estiver instalado trabalha em conjunto.
 
 ## 🚀 Instalação (autoinstalação)
 
-O Painel se instala sozinho: basta extrair o ZIP numa pasta **dentro do mesmo servidor onde estiver o MapOS** e abrir pelo navegador — o instalador faz o resto.
+Sem técnico, sem linha de comando: o Painel se instala sozinho no mesmo servidor do seu MapOS.
 
-1. Baixe o código-fonte deste repositório: botão **Code → Download ZIP** ou clone com `git clone https://github.com/ICCodeLib/Painel-Master.git`.
-2. No mesmo servidor do MapOS, extraia o conteúdo da pasta `core/` (o Painel) numa subpasta ao lado do MapOS — por exemplo `/app/` ou `/painel/` (pelo Gerenciador de Arquivos do cPanel ou FTP).
-3. Acesse o endereço dessa pasta no navegador (ex.: `https://seudominio.com.br/app/`) e siga o instalador na tela: ele verifica os requisitos, cria a configuração e o banco local.
-4. Crie o primeiro usuário administrador.
-5. Cadastre sua instalação MapOS e importe os módulos da pasta `modulos/` pelo botão **Importar / Atualizar** — o Painel identifica o que é Core, módulo ou pacote e pede confirmação para atualizar as bases.
+1. Baixe o código deste repositório: botão **Code → Download ZIP** ou clone com `git clone https://github.com/ICCodeLib/Painel-Master.git`.
+2. Extraia a pasta `core/` (o Painel) numa subpasta ao lado do MapOS, no mesmo servidor — por exemplo `/app/` ou `/painel/` — pelo Gerenciador de Arquivos do cPanel ou FTP.
+3. Abra o endereço dessa pasta no navegador e siga o instalador: ele confere os requisitos e prepara tudo.
+4. Crie seu usuário administrador.
+5. Cadastre seu MapOS e importe os módulos da pasta `modulos/` pelo botão **Importar / Atualizar**. Pronto: sua loja ganhou os recursos que faltavam.
 
 ## 🛠️ Requisitos
 
@@ -181,23 +184,109 @@ O Painel se instala sozinho: basta extrair o ZIP numa pasta **dentro do mesmo se
 
 ## 📸 Capturas de tela
 
-> 🚧 Em breve. Vou adicionar capturas reais do Painel e dos módulos aqui — prefiro deixar o espaço vazio do que colocar imagem montada.
+Uma tela de cada módulo, do jeito que você vai usar todo dia:
+
+**Painel Master** — todas as lojas e módulos num lugar só.
+![Painel Master](capturas/painel.svg)
+
+**Relógio & Previsão do Tempo** — hora e clima na barra; clicou, previsão completa.
+![Relógio & Previsão do Tempo](capturas/relogio.svg)
+
+**Pedidos, Insumos & Trocas** — encomenda e troca sob controle, nada no papelzinho.
+![Pedidos, Insumos & Trocas](capturas/pedidos.svg)
+
+**Bancada do Técnico** — microscópio ligado, OS e laudo na mesma tela.
+![Bancada do Técnico](capturas/bancada.svg)
+
+**PDV / Frente de Caixa** — caixa rápido, com ou sem internet.
+![PDV / Frente de Caixa](capturas/pdv.svg)
+
+**Equipamentos** — aparelho da loja e do cliente com histórico e garantia.
+![Equipamentos](capturas/equipamentos.svg)
+
+**Importar / Exportar** — OS e venda completas de um MapOS para outro.
+![Importar / Exportar](capturas/importar-exportar.svg)
+
+**Relatórios Avançado** — decisão com número, não com achismo.
+![Relatórios Avançado](capturas/relatorios.svg)
+
+**Crediário do Cliente** — pagar depois com limite, histórico e cobrança.
+![Crediário do Cliente](capturas/crediario.svg)
+
+**TV Corporativa** — promoção, aviso pra equipe e chamada do caixa na tela da loja.
+![TV Corporativa](capturas/tv-corporativa.svg)
+
+**Editor de layout da TV** — monte a tela arrastando os blocos e veja o resultado na hora, antes de ir pra TV da loja.
+![Editor de layout da TV Corporativa](capturas/tv-layout-editor.svg)
+
+**Compras** — nota do fornecedor virando estoque sem digitar tudo.
+![Compras](capturas/compras.svg)
+
+**Inventário e Auditoria** — contagem com divergência apontada e recontagem.
+![Inventário e Auditoria](capturas/inventario.svg)
+
+**Gerenciador de Impressões** — etiqueta e impressão do jeito da sua loja.
+![Gerenciador de Impressões](capturas/impressoes.svg)
+
+**Editor de etiquetas** — arraste cada campo, preço e código até a etiqueta ficar do seu jeito; o que você vê é o que imprime.
+![Editor de etiquetas](capturas/etiquetas-editor.svg)
+
+**Entregas e Delivery** — o quadro do dia: o que sai, o que volta e quanto receber.
+![Entregas e Delivery](capturas/entregas.svg)
+
+**Master Entregas (app do entregador)** — telas reais do app: online aguardando corrida, com clima e atalhos.
+![App do entregador — início](capturas/app-entregador-inicio.svg)
+
+**Master Entregas** — corrida em andamento, com a rota no mapa e o botão de finalizar.
+![App do entregador — corrida](capturas/app-entregador-corrida.svg)
+
+**Master Entregas** — cliente recusou? O app registra a ocorrência e guia a devolução pra loja.
+![App do entregador — devolução](capturas/app-entregador-devolucao.svg)
+
+**Master Entregas** — perfil do entregador, com ganhos, bolso e chave Pix pra receber da loja.
+![App do entregador — perfil](capturas/app-entregador-perfil.svg)
+
+**Rastreio do cliente** — o cliente acompanha a entrega em tempo real, sem ligar pra loja.
+![Rastreio do cliente](capturas/rastreio.svg)
+
+**Financeiro** — funcionário, entregador e prestador pagos sem planilha.
+![Financeiro](capturas/financeiro.svg)
+
+**Site** — a vitrine da loja com os modelos prontos pra trocar.
+![Site](capturas/site.svg)
+
+**DDNS** — servidor na loja, acesso de fora pelo celular.
+![DDNS](capturas/ddns.svg)
+
+**Tutorial** — a equipe aprende usando, passo a passo na tela.
+![Tutorial](capturas/tutorial.svg)
+
+**Wiki** — o manual completo dentro do Painel: busca, guias curtos e capturas marcadas.
+![Wiki](capturas/wiki.svg)
+
+**Orçamentos** — pedido do site e do balcão na mesma fila.
+![Orçamentos](capturas/orcamentos.svg)
+
+**Integrações Externas** — Google, Facebook, WooCommerce e WhatsApp num lugar só.
+![Integrações Externas](capturas/integracoes.svg)
 
 ## 🔐 Segurança
 
-- Módulo fala só com o Painel, por chave de instalação que dá pra revogar; a credencial do MapOS nunca chega ao módulo.
-- Senha com hash seguro, proteção CSRF, sessão protegida e cabeçalhos de segurança.
+Seu sistema, seus dados, sob seu controle:
+
+- Módulo fala só com o Painel, por chave que dá pra revogar; a senha do seu MapOS nunca chega ao módulo.
+- Senha com hash seguro, proteção contra ataques comuns e sessão protegida.
 - Segredo fora do código e mascarado nas telas.
-- Nenhum arquivo da base é modificado sem backup registrado — e dá pra restaurar o original.
+- Nenhum arquivo do seu MapOS é alterado sem backup — e dá pra restaurar o original.
 
 ## 🗺️ Roadmap
 
 Curto e honesto, sem promessa mirabolante:
 
-- [ ] Capturas de tela reais neste README
+- [x] Capturas de tela reais neste README
 - [ ] Mais relatórios no módulo de Relatórios
-- [ ] Melhorias de uso conforme o retorno de quem instalar
-- [ ] Correções e ajustes de compatibilidade com novas versões do MapOS
+- [ ] Melhorias conforme o retorno de quem instalar
+- [ ] Compatibilidade com novas versões do MapOS
 
 ## 🤝 Como contribuir
 
@@ -205,7 +294,7 @@ Achou um bug, teve uma ideia ou quer criar um módulo? Chega mais:
 
 1. Abra uma [Issue](https://github.com/ICCodeLib/Painel-Master/issues) contando o que aconteceu (print ajuda muito).
 2. Pra mexer no código: faça um fork, crie uma branch e mande um Pull Request.
-3. Módulo novo segue o guia em `core/docs/GUIA-NOVOS-MODULOS.md` — ele existe justamente pra ninguém tropeçar nos mesmos erros que eu já tropecei.
+3. Módulo novo segue o guia em `core/docs/GUIA-NOVOS-MODULOS.md` — ele existe pra ninguém tropeçar nos mesmos erros que eu já tropecei.
 
 ## 💬 Suporte
 
@@ -214,6 +303,15 @@ Achou um bug, teve uma ideia ou quer criar um módulo? Chega mais:
 - ⭐ **Gostou do projeto?** Deixa uma estrela — ajuda outros donos de loja a encontrarem
 
 ## 📜 Histórico de versões
+
+### 1.0.2 — Correções e melhorias
+
+- **Novos módulos:** Orçamentos e Integrações Externas.
+- **Compras com IA:** foto da notinha do fornecedor lida e montada pra conferência.
+- **Master Entregas:** app do entregador com mapa ao vivo, vale via Pix e rastreio pro cliente.
+- **Wiki:** manual completo do Painel e dos módulos, no Painel e nas configurações de cada módulo, com capturas marcadas.
+- **Área do cliente:** saldo a pagar e comprovante Pix pelo Crediário.
+- Correções e melhorias de uso em todo o Painel.
 
 ### 1.0.1 — Primeira publicação
 
@@ -225,13 +323,13 @@ Achou um bug, teve uma ideia ou quer criar um módulo? Chega mais:
 
 Licença **MIT** — use, modifique e distribua, só mantenha os créditos. Detalhes no arquivo [LICENSE](LICENSE).
 
-Criado e mantido por **Edgar Meireles**, com o uso diário na própria loja como teste de verdade. Obrigado a quem testar, reportar bug e sugerir melhoria — é assim que o projeto anda.
+Criado e mantido por **Edgar Meireles**, testado todo dia na própria loja. Se o Painel Master economizar seu tempo ou seu dinheiro, uma estrela no repositório já paga o café. ☕
 
 ---
 
 <div align="center">
 
-**Painel Master** · Gestão inteligente, integração e controle centralizado.<br>
+**Painel Master** · Os recursos que faltavam no seu MapOS.<br>
 © Edgar Meireles
 
 </div>
