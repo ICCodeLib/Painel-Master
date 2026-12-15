@@ -104,6 +104,16 @@ html.dark #pm-entregas-app, body.dark #pm-entregas-app, body.dark-mode #pm-entre
 #pm-entregas-app .pm-ent-modal { background:var(--pm-card); color:var(--pm-text); border:1px solid var(--mapos-border,#e5e7eb);
   border-radius:16px; padding:20px; width:min(640px,100%); max-height:calc(100dvh - 36px); overflow-y:auto; }
 #pm-entregas-app .pm-ent-modal h3 { margin:0 0 14px; font-size:19px; }
+#pm-entregas-app .pm-ent-modal-cabecalho { position:sticky; top:0; z-index:2; display:flex;
+  align-items:flex-start; justify-content:space-between; gap:12px;
+  margin:0 -18px 14px; padding:2px 18px 10px; background:var(--pm-card);
+  border-bottom:1px solid var(--mapos-border,#e5e7eb); }
+#pm-entregas-app .pm-ent-modal-cabecalho h3 { margin:6px 0 0; }
+#pm-entregas-app .pm-ent-modal-x { flex:0 0 auto; width:40px; height:40px; min-height:40px;
+  display:inline-flex; align-items:center; justify-content:center; padding:0;
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px;
+  background:var(--pm-card); color:var(--pm-text); font-size:24px; line-height:1; cursor:pointer; }
+#pm-entregas-app .pm-ent-modal-x:hover { border-color:var(--pm-text); }
 #pm-entregas-app .pm-info-rodape { margin-top:18px; text-align:right; font-size:11px; opacity:.6; overflow-wrap:anywhere; }
 #pm-entregas-app [hidden] { display:none !important; }
 
@@ -208,6 +218,17 @@ html.dark #pm-entregas-app, body.dark #pm-entregas-app, body.dark-mode #pm-entre
     display:flex !important; align-items:flex-start !important; justify-content:center !important;
     margin:0 !important; padding:18px 12px !important; background:rgba(10,6,24,.55) !important; overflow-y:auto !important; }
   #pm-entregas-app .pm-ent-item h4 { margin:0 0 8px !important; font-size:16px !important; }
+  #pm-entregas-app .pm-ent-modal-cabecalho { position:sticky !important; top:0 !important; z-index:2 !important;
+    display:flex !important; align-items:flex-start !important; justify-content:space-between !important;
+    gap:12px !important; margin:0 -18px 14px !important; padding:2px 18px 10px !important;
+    background:var(--pm-card) !important; border-bottom:1px solid var(--mapos-border,#e5e7eb) !important; }
+  #pm-entregas-app .pm-ent-modal-cabecalho h3 { margin:6px 0 0 !important; }
+  #pm-entregas-app button.pm-ent-modal-x { display:inline-flex !important; align-items:center !important;
+    justify-content:center !important; flex:0 0 auto !important; width:40px !important; height:40px !important;
+    min-height:40px !important; margin:0 !important; padding:0 !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    background:var(--pm-card) !important; color:var(--pm-text) !important;
+    font-size:24px !important; line-height:1 !important; cursor:pointer !important; appearance:none !important; }
 
   #pm-entregas-app .pm-ent-js-alerta { display:block !important; padding:14px 16px !important; margin:0 0 16px !important;
     border:1.5px solid var(--pm-danger-ink,#b31818) !important; border-radius:12px !important;
@@ -377,7 +398,7 @@ html.dark #pm-entregas-app, body.dark #pm-entregas-app, body.dark-mode #pm-entre
     border-radius:12px !important; background:var(--pm-card) !important; }
 }
 
-/* v1.0.1: botão moto (contexto OS/venda/pedido), pagamentos e acesso */
+/* v3.2.8: botão moto (contexto OS/venda/pedido), pagamentos e acesso */
 .pm-ent-moto-btn { display:inline-flex; align-items:center; justify-content:center;
   width:40px; height:40px; margin:0 0 0 6px; padding:0; vertical-align:middle;
   border:1px solid var(--mapos-border,#e5e7eb); border-radius:10px;
@@ -390,6 +411,17 @@ html.dark #pm-entregas-app, body.dark #pm-entregas-app, body.dark-mode #pm-entre
   width:100%; max-width:560px; max-height:92vh; overflow-y:auto;
   border-radius:18px 18px 0 0; padding:18px; font-size:16px; box-sizing:border-box; }
 .pm-ent-ctx-modal h3 { margin:0 0 10px; }
+.pm-ent-ctx-cabecalho { position:sticky; top:0; z-index:2; display:flex;
+  align-items:flex-start; justify-content:space-between; gap:12px;
+  margin:0 -18px 10px; padding:2px 18px 10px;
+  background:var(--mapos-surface,#ffffff);
+  border-bottom:1px solid var(--mapos-border,#e5e7eb); }
+.pm-ent-ctx-cabecalho h3 { margin:6px 0 0; }
+.pm-ent-ctx-x { flex:0 0 auto; width:44px; height:44px; min-height:44px;
+  display:inline-flex; align-items:center; justify-content:center; padding:0;
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px;
+  background:var(--mapos-surface,#ffffff); color:var(--mapos-text,#1f1633);
+  font-size:26px; line-height:1; cursor:pointer; }
 .pm-ent-ctx-modal label { display:block; font-weight:600; margin:12px 0 4px; }
 .pm-ent-ctx-modal input, .pm-ent-ctx-modal select { width:100%; min-height:48px;
   padding:10px 12px; font:inherit; box-sizing:border-box;
@@ -424,6 +456,10 @@ html.dark #pm-entregas-app, body.dark #pm-entregas-app, body.dark-mode #pm-entre
   border-radius:14px; margin:12px 0 4px; }
 #pm-entregas-app .pm-ent-mapa-grade { stroke:var(--pm-border); stroke-width:1; }
 #pm-entregas-app .pm-ent-mapa-destino { fill:var(--pm-info-soft); stroke:var(--pm-info-ink); stroke-width:2; }
+#pm-entregas-app .pm-ent-mapa-parada-numero { fill:var(--pm-info-ink); font-size:13px;
+  font-weight:800; text-anchor:middle; pointer-events:none; }
+#pm-entregas-app .pm-ent-rota-selecionar { display:flex; align-items:center; gap:6px;
+  font-size:13px; color:var(--pm-muted); margin:0 0 6px; }
 #pm-entregas-app .pm-ent-mapa-ponto { cursor:pointer; }
 #pm-entregas-app .pm-ent-mapa-ponto circle { fill:var(--pm-primary);
   stroke:var(--pm-card); stroke-width:3; }
@@ -446,3 +482,98 @@ html.dark #pm-entregas-app, body.dark #pm-entregas-app, body.dark-mode #pm-entre
   #pm-entregas-app .pm-ent-mapa-alerta { border:1px solid var(--pm-warning-ink) !important;
     padding:14px !important; border-radius:14px !important; }
 }
+
+/* Mensagens dos entregadores: contador de atenção, lista por
+ * entregador e conversa. Borda neutra do tema, sem moldura
+ * colorida; PC em 2 colunas, celular empilhado sem rolagem lateral. */
+#pm-entregas-app .pm-ent-msg-badge { display:inline-flex; align-items:center; justify-content:center;
+  min-width:22px; height:22px; padding:0 7px; border-radius:9999px;
+  background:var(--pm-warning-soft); color:var(--pm-warning-ink);
+  font-size:12px; font-weight:800; line-height:1; }
+#pm-entregas-app .pm-ent-msg-aviso { display:flex; flex-wrap:wrap; gap:10px;
+  align-items:center; justify-content:space-between; }
+#pm-entregas-app .pm-ent-msg-grade { display:grid; gap:16px;
+  grid-template-columns:minmax(min(300px,100%),380px) minmax(0,1fr); align-items:start; }
+#pm-entregas-app .pm-ent-msg-lista-col, #pm-entregas-app .pm-ent-msg-conversa-col { min-width:0; }
+#pm-entregas-app .pm-ent-msg-lista-col .pm-ent-actions { margin:10px 0; }
+#pm-entregas-app .pm-ent-msg-item { display:block; width:100%; text-align:left;
+  border:1px solid var(--mapos-border,#e5e7eb); border-radius:12px;
+  background:var(--pm-card); color:var(--pm-text); padding:11px 12px;
+  margin:0 0 8px; font:inherit; cursor:pointer; min-width:0; }
+#pm-entregas-app .pm-ent-msg-item:hover { background:var(--pm-subtle); }
+#pm-entregas-app .pm-ent-msg-item-aberta { background:var(--pm-primary-tint);
+  box-shadow:inset 0 -3px 0 var(--pm-primary); }
+#pm-entregas-app .pm-ent-msg-item-topo { display:flex; flex-wrap:wrap; gap:6px;
+  align-items:center; font-size:15px; overflow-wrap:anywhere; }
+#pm-entregas-app .pm-ent-msg-item-atencao .pm-ent-msg-item-topo strong { font-weight:800; }
+#pm-entregas-app .pm-ent-msg-item-texto { display:block; margin-top:4px;
+  color:var(--pm-muted); font-size:13px; line-height:1.4; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+#pm-entregas-app .pm-ent-msg-item-data { display:block; margin-top:2px;
+  color:var(--pm-muted); font-size:12px; }
+#pm-entregas-app .pm-ent-msg-conversa-titulo { margin:0 0 10px; font-size:17px;
+  overflow-wrap:anywhere; }
+#pm-entregas-app .pm-ent-msg-vale { border:1px solid var(--mapos-border,#e5e7eb);
+  border-radius:12px; background:var(--pm-warning-soft); color:var(--pm-warning-ink);
+  padding:11px 12px; margin:0 0 10px; overflow-wrap:anywhere; }
+#pm-entregas-app .pm-ent-msg-vale p { margin:4px 0 0; color:inherit; }
+#pm-entregas-app .pm-ent-msg-bolhas { display:grid; gap:8px; max-height:55vh;
+  overflow-y:auto; padding:2px; }
+#pm-entregas-app .pm-ent-msg-bolha { border:1px solid var(--mapos-border,#e5e7eb);
+  border-radius:12px; background:var(--pm-subtle); padding:10px 12px;
+  max-width:88%; justify-self:start; min-width:0; overflow-wrap:anywhere; }
+#pm-entregas-app .pm-ent-msg-bolha-loja { background:var(--pm-primary-tint);
+  justify-self:end; }
+#pm-entregas-app .pm-ent-msg-bolha-nova { background:var(--pm-warning-soft); }
+#pm-entregas-app .pm-ent-msg-bolha p { margin:0; font-size:15px; line-height:1.45;
+  white-space:pre-wrap; }
+#pm-entregas-app .pm-ent-msg-bolha-meta { display:flex; flex-wrap:wrap; gap:6px;
+  align-items:center; margin-top:6px; color:var(--pm-muted); font-size:12px; }
+#pm-entregas-app #pm-ent-msg-responder { margin-top:14px; }
+#pm-entregas-app #pm-ent-msg-responder .pm-ent-actions { margin-top:10px; }
+@media (max-width:820px) {
+  #pm-entregas-app .pm-ent-msg-grade { grid-template-columns:minmax(0,1fr); }
+  #pm-entregas-app .pm-ent-msg-bolha { max-width:96%; }
+  #pm-entregas-app .pm-ent-msg-bolhas { max-height:none; overflow-y:visible; }
+}
+@layer shell {
+  #pm-entregas-app .pm-ent-msg-badge { display:inline-flex !important; margin:0 !important;
+    padding:0 7px !important; min-width:22px !important; height:22px !important;
+    border-radius:9999px !important; background:var(--pm-warning-soft) !important;
+    color:var(--pm-warning-ink) !important; font-size:12px !important; font-weight:800 !important; }
+  #pm-entregas-app .pm-ent-msg-badge[hidden] { display:none !important; }
+  #pm-entregas-app .pm-ent-msg-aviso { display:flex !important; flex-wrap:wrap !important;
+    gap:10px !important; align-items:center !important; justify-content:space-between !important; }
+  #pm-entregas-app .pm-ent-msg-aviso[hidden] { display:none !important; }
+  #pm-entregas-app .pm-ent-msg-grade { display:grid !important; gap:16px !important;
+    grid-template-columns:minmax(min(300px,100%),380px) minmax(0,1fr) !important; }
+  #pm-entregas-app button.pm-ent-msg-item { display:block !important; width:100% !important;
+    margin:0 0 8px !important; padding:11px 12px !important; text-align:left !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    background:var(--pm-card) !important; color:var(--pm-text) !important;
+    font-size:15px !important; cursor:pointer !important; }
+  #pm-entregas-app button.pm-ent-msg-item-aberta { background:var(--pm-primary-tint) !important;
+    box-shadow:inset 0 -3px 0 var(--pm-primary) !important; }
+  #pm-entregas-app .pm-ent-msg-bolhas { display:grid !important; gap:8px !important;
+    max-height:55vh !important; overflow-y:auto !important; }
+  #pm-entregas-app .pm-ent-msg-bolha { margin:0 !important; padding:10px 12px !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    background:var(--pm-subtle) !important; max-width:88% !important; }
+  #pm-entregas-app .pm-ent-msg-bolha-loja { background:var(--pm-primary-tint) !important;
+    justify-self:end !important; }
+  #pm-entregas-app .pm-ent-msg-bolha-nova { background:var(--pm-warning-soft) !important; }
+  #pm-entregas-app .pm-ent-msg-vale { margin:0 0 10px !important; padding:11px 12px !important;
+    border:1px solid var(--mapos-border,#e5e7eb) !important; border-radius:12px !important;
+    background:var(--pm-warning-soft) !important; color:var(--pm-warning-ink) !important; }
+  @media (max-width:820px) {
+    #pm-entregas-app .pm-ent-msg-grade { grid-template-columns:minmax(0,1fr) !important; }
+    #pm-entregas-app .pm-ent-msg-bolha { max-width:96% !important; }
+    #pm-entregas-app .pm-ent-msg-bolhas { max-height:none !important; overflow-y:visible !important; }
+  }
+}
+
+/* Coleta + entregador externo (só App + Valor): blocos do modal Nova. */
+#pm-entregas-app #pm-ent-nova-coleta-wrap,
+#pm-entregas-app #pm-ent-nova-externo-wrap { display:grid; gap:14px; min-width:0; }
+#pm-entregas-app #pm-ent-nova-coleta-wrap[hidden],
+#pm-entregas-app #pm-ent-nova-externo-wrap[hidden] { display:none !important; }

@@ -5,7 +5,7 @@ Gestão de entregas e retiradas do dia: kanban, viagens, entregadores
 entregadores, app do entregador e relatórios. Botão moto (só ícone)
 na OS, na venda e no pedido/troca gera entrega ou retirada
 pré-preenchida em poucos cliques.
-Versão **1.0.1** · Autor: **Edgar Meireles** ·
+Versão **3.2.16** · Autor: **Edgar Meireles** ·
 Licença MIT.
 
 ## Como funciona
@@ -133,7 +133,12 @@ automaticamente.
 - Foto do comprovante exige internet na hora de confirmar; sem ela,
   confirme sem foto se a configuração não exigir — não há
   comprovante avulso pós-entrega (a rota é de leitura).
-- Requer o backend `entregas/*` no Painel (Core ≥ 1.0.1): sem ele, a
+- Requer o backend `entregas/*` no Painel (Core ≥ 1.6.15): sem ele, a
   tela mostra o erro com a URL chamada em vez de falhar em silêncio.
 
 Contrato do backend e fluxos detalhados: `docs/FLUXOS.md` deste módulo.
+
+Privacidade: política completa no app do entregador, no Perfil do
+app web e no rodapé do rastreio do cliente (localização só com o
+entregador online; Meu bolso só no aparelho/backup Google dele).
+Resumo em `docs/FLUXOS.md` (§ Privacidade).

@@ -1,5 +1,5 @@
 'use strict';
-/* Entregas e Delivery v1.0.1 — tela só apresentação; dados pelo
+/* Entregas e Delivery v1.0.2 — tela só apresentação; dados pelo
  * Painel via controller ajax_* da base. POSTs serializados numa fila
  * única com renovação de CSRF em toda resposta e repetição única em
  * 403 sem JSON (guia itens 58/60). Sem style= nem JS inline (CSP).
@@ -54,7 +54,7 @@
     return 'ent-' + Date.now() + '-' + Math.random().toString(16).slice(2);
   }
   function feedback(msg, tipo) {
-    // Erro não deixa "Carregando…" para sempre (1.0.1).
+    // Erro não deixa "Carregando…" para sempre (1.8.0m).
     if (msg && tipo === 'err') {
       document.querySelectorAll('*').forEach(function (el) {
         if (!el.children.length && /^Carregando/.test(el.textContent.trim())) el.textContent = msg;
@@ -85,10 +85,39 @@
   var PLATAFORMA = { uber: 'Uber', '99': '99', ifood: 'iFood', outro: 'Outro' };
   var ORIGEM = { avulsa: 'Avulsa', venda: 'Venda', os: 'OS', pdv: 'PDV', pedido: 'Pedido', troca: 'Troca', compra: 'Compra' };
   function ehRetirada(e) { return e && e.modalidade === 'retirada'; }
+  function ehColeta(e) { return e && e.modalidade === 'coleta'; }
   function seloModalidade(e) {
+    if (ehColeta(e)) return '<span class="pm-ent-badge pm-ent-badge-warn">COLETA</span>';
     return ehRetirada(e)
       ? '<span class="pm-ent-badge pm-ent-badge-warn">Retirada</span>'
       : '<span class="pm-ent-badge pm-ent-badge-info">Entrega</span>';
+  }
+  function destinoColeta(e) {
+    if (!ehColeta(e)) return '';
+    if (e.coleta_destino_tipo === 'fornecedor') {
+      return 'Destino: fornecedor' + (e.coleta_destino_nome ? ' ' + e.coleta_destino_nome : '')
+        + (e.coleta_destino_endereco ? ' · ' + e.coleta_destino_endereco : '');
+    }
+    return 'Destino: loja' + (e.coleta_destino_nome ? ' ' + e.coleta_destino_nome : '');
+  }
+  /* Externo é só App + Valor (sem nome/telefone/placa/corrida). */
+  function appExterno(e) {
+    if (!e) return '';
+    var app = e.externo_app || e.plataforma || e.app_externo || '';
+    return PLATAFORMA[app] || app || '';
+  }
+  function valorExterno(e) {
+    if (!e) return null;
+    var v = e.externo_valor != null ? e.externo_valor
+      : (e.valor_externo != null ? e.valor_externo
+      : (e.valor_padrao != null ? e.valor_padrao : e.valor));
+    return v == null || v === '' ? null : num(v);
+  }
+  function rotuloExterno(e) {
+    var app = appExterno(e);
+    if (!app) return '';
+    var v = valorExterno(e);
+    return app + (v != null ? ' · ' + moeda(v) : '');
   }
   function seloViagem(e) {
     return e && e.viagem_codigo
@@ -96,17 +125,22 @@
   }
   function seloEntregador(e) {
     if (!e || e.tipo !== 'externo') return '';
-    var plat = PLATAFORMA[e.plataforma] || e.plataforma || 'Externo';
-    return ' <span class="pm-ent-badge pm-ent-badge-info">' + esc(plat) + '</span>'
-      + ' <span class="pm-ent-badge">' + (e.solicitado_por === 'cliente' ? 'Cliente pediu' : 'Loja pediu') + '</span>';
+    return ' <span class="pm-ent-badge pm-ent-badge-info">' + esc(rotuloExterno(e) || 'Externo') + '</span>';
+  }
+  function seloTroco(e) {
+    if (!e || num(e.troco_a_levar) <= 0) return '';
+    var confirmado = e.troco_status === 'confirmado' || e.troco_confirmado;
+    return ' <span class="pm-ent-badge pm-ent-badge-' + (confirmado ? 'ok' : 'warn') + '">'
+      + 'Troco ' + moeda(e.troco_a_levar) + (confirmado ? ' confirmado' : ' pendente') + '</span>';
+  }
+  function rotuloMaquininha(e) {
+    if (!e || (!e.maquininha_codigo && !e.maquininha_empresa)) return '';
+    return 'Maquininha ' + [e.maquininha_codigo, e.maquininha_empresa].filter(Boolean).join(' · ');
   }
   function rotuloEntregador(e) {
+    if (e.tipo === 'externo') return rotuloExterno(e) || 'Externo';
     var extra = [];
-    if (e.tipo === 'externo') {
-      extra.push(PLATAFORMA[e.plataforma] || e.plataforma || 'Externo');
-      extra.push(e.solicitado_por === 'cliente' ? 'cliente pediu' : 'loja pediu');
-      if (e.codigo_corrida) extra.push('corrida ' + e.codigo_corrida);
-    } else if (e.veiculo) extra.push(e.veiculo);
+    if (e.veiculo) extra.push(e.veiculo);
     if (e.disponibilidade && e.disponibilidade !== 'disponivel') extra.push(e.disponibilidade.replace('_', ' '));
     if (e.entregas_hoje_abertas) extra.push(e.entregas_hoje_abertas + ' aberta(s) hoje');
     return e.nome + (extra.length ? ' (' + extra.join(' · ') + ')' : '');
@@ -173,20 +207,46 @@
   }
 
   /* ---------- Modal genérico ---------- */
+  /* Todo modal tem X visível no cabeçalho fixo (não some ao rolar),
+   * fecha com Esc e clique fora. Se a pessoa já preencheu algo,
+   * fechar pelo X/Esc/fora/Cancelar pede confirmação p/ não perder
+   * o que digitou; fechar pelo código (sucesso) não pergunta. */
+  var modalSujo = false;
+  var modalEsc = null;
   function fecharModal() {
     var raiz = document.getElementById('pm-ent-modal-raiz');
     if (raiz) raiz.innerHTML = '';
+    modalSujo = false;
+    if (modalEsc) { document.removeEventListener('keydown', modalEsc); modalEsc = null; }
+  }
+  function fecharModalUsuario() {
+    if (modalSujo && !window.confirm('Fechar sem salvar? O que você preencheu aqui será perdido.')) return;
+    fecharModal();
   }
   function abrirModal(titulo, corpoHtml) {
     var raiz = document.getElementById('pm-ent-modal-raiz');
-    raiz.innerHTML = '<div class="pm-ent-modal-overlay" data-fechar="1"><div class="pm-ent-modal" role="dialog" aria-label="' + esc(titulo) + '">'
-      + '<h3>' + esc(titulo) + '</h3>' + corpoHtml + '</div></div>';
+    fecharModal();
+    raiz.innerHTML = '<div class="pm-ent-modal-overlay" data-fechar="1"><div class="pm-ent-modal" role="dialog" aria-modal="true" aria-label="' + esc(titulo) + '">'
+      + '<div class="pm-ent-modal-cabecalho"><h3>' + esc(titulo) + '</h3>'
+      + '<button type="button" class="pm-ent-modal-x" data-acao="fechar-modal" aria-label="Fechar" title="Fechar">&times;</button></div>'
+      + corpoHtml + '</div></div>';
+    var modal = raiz.querySelector('.pm-ent-modal');
+    modal.addEventListener('input', function () { modalSujo = true; });
+    modal.addEventListener('change', function () { modalSujo = true; });
     raiz.querySelector('[data-fechar]').addEventListener('click', function (ev) {
-      if (ev.target === ev.currentTarget) fecharModal();
+      if (ev.target === ev.currentTarget) fecharModalUsuario();
     });
-    var btnFechar = raiz.querySelector('[data-acao="fechar-modal"]');
-    if (btnFechar) btnFechar.addEventListener('click', fecharModal);
-    return raiz.querySelector('.pm-ent-modal');
+    raiz.querySelectorAll('[data-acao="fechar-modal"]').forEach(function (btn) {
+      btn.addEventListener('click', fecharModalUsuario);
+    });
+    modalEsc = function (ev) {
+      if (ev.key !== 'Escape') return;
+      /* Autocompletar aberto: o primeiro Esc fecha só as sugestões. */
+      if (ev.target && ev.target.closest && ev.target.closest('[aria-expanded="true"]')) return;
+      fecharModalUsuario();
+    };
+    document.addEventListener('keydown', modalEsc);
+    return modal;
   }
 
   /* ---------- Permissões na tela (Painel reconfere) ---------- */
@@ -206,17 +266,47 @@
     app.querySelectorAll('.pm-ent-secao').forEach(function (s) {
       s.hidden = s.dataset.secao !== nome;
     });
+    atualizarAvisoMensagens();
+    if (nome === 'mensagens') carregarMensagens();
     if (!abaCarregada[nome]) {
       abaCarregada[nome] = true;
       if (nome === 'entregas') carregarLista(true);
       if (nome === 'viagens') carregarViagens();
-      if (nome === 'entregadores') carregarEntregadores();
-      if (nome === 'rota' || nome === 'acerto') preencherSelectsEntregadores();
-      if (nome === 'pagamentos') carregarPagamentos();
+      if (nome === 'entregadores') { carregarEntregadores(); carregarAlertas(); }
+      if (nome === 'rota') preencherSelectsEntregadores();
     }
   }
   app.querySelectorAll('.pm-ent-tab').forEach(function (t) {
     t.addEventListener('click', function () { mostrarAba(t.dataset.aba); });
+  });
+  // Copiar link do APK (separado do Baixar APK): copia o mesmo
+  // endereço do botão de baixar — o identificado da loja quando
+  // existe (baixar_apk?base=), senão o arquivo da base.
+  app.querySelectorAll('.pm-ent-btn-copiar-apk').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var url = btn.dataset.apkUrl || '';
+      if (!url) { feedback('Link do APK indisponível.', 'err'); return; }
+      var copiado = function () { feedback('Link copiado.', 'ok'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(copiado, function () {
+          feedback(url, 'warn');
+        });
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = url; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); copiado(); }
+        catch (e) { feedback(url, 'warn'); }
+        ta.remove();
+      }
+    });
+  });
+  var btnMapa = document.getElementById('pm-ent-btn-mapa');
+  if (btnMapa) btnMapa.addEventListener('click', function () {
+    mostrarAba('mapa');
+    var secao = app.querySelector('[data-secao="mapa"]');
+    if (secao && secao.scrollIntoView) secao.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   /* ---------- Card resumido de entrega ---------- */
@@ -225,6 +315,7 @@
   }
   function acoesEntregaHtml(e) {
     var retirada = ehRetirada(e);
+    var coleta = ehColeta(e);
     var html = '<div class="pm-ent-acoes">';
     html += '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="detalhe" data-id="' + esc(e.id) + '">Abrir</button>';
     if (!retirada && PODE.operar && (e.status === 'aguardando' || e.status === 'atribuida' || e.status === 'nao_entregue')) {
@@ -232,14 +323,23 @@
         + (e.entregador_id ? 'Trocar entregador' : 'Atribuir') + '</button>';
     }
     if (!retirada && PODE.operar && e.status === 'atribuida') {
-      html += '<button type="button" class="pm-ent-btn pm-ent-btn-sm pm-ent-btn-primary" data-acao="status" data-status="a_caminho" data-id="' + esc(e.id) + '">Saiu p/ entrega</button>';
+      html += '<button type="button" class="pm-ent-btn pm-ent-btn-sm pm-ent-btn-primary" data-acao="status" data-status="a_caminho" data-id="' + esc(e.id) + '"'
+        + (num(e.troco_a_levar) > 0 && e.troco_status !== 'confirmado'
+          ? ' data-troco-pendente="' + esc(e.troco_a_levar) + '"' : '')
+        + '>' + (coleta ? 'Saiu p/ coleta' : 'Saiu p/ entrega') + '</button>';
+    }
+    if (!retirada && PODE.operar && num(e.troco_a_levar) > 0
+        && e.troco_status !== 'confirmado'
+        && (e.status === 'atribuida' || e.status === 'aguardando')) {
+      html += '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="troco-confirmar" data-troco-valor="' + esc(e.troco_a_levar) + '" data-id="' + esc(e.id) + '">Confirmar troco ' + moeda(e.troco_a_levar) + '</button>';
     }
     if (PODE.operar && (retirada
         ? (e.status === 'aguardando' || e.status === 'atribuida' || e.status === 'a_caminho')
         : (e.status === 'a_caminho' || e.status === 'atribuida'))) {
       html += '<button type="button" class="pm-ent-btn pm-ent-btn-sm pm-ent-btn-primary" data-acao="entregar" data-modalidade="' + esc(e.modalidade || 'entrega') + '" data-id="' + esc(e.id) + '" data-valor="' + esc(e.valor_a_receber || 0) + '">'
-        + (retirada ? 'Retirado' : 'Entregue') + '</button>'
-        + (retirada ? '' : '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="nao-entregue" data-id="' + esc(e.id) + '">Não entregue</button>');
+        + (retirada ? 'Retirado' : (coleta ? 'Coletado' : 'Entregue')) + '</button>'
+        + (retirada ? '' : '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="nao-entregue" data-id="' + esc(e.id) + '">'
+          + (coleta ? 'Não coletado' : 'Não entregue') + '</button>');
     }
     if (PODE.operar && e.status === 'nao_entregue') {
       html += '<button type="button" class="pm-ent-btn pm-ent-btn-sm pm-ent-btn-primary" data-acao="nova-tentativa" data-id="' + esc(e.id) + '">Nova tentativa</button>';
@@ -258,19 +358,22 @@
   }
   function cardEntregaHtml(e, arrastavel) {
     var retirada = ehRetirada(e);
+    var coleta = ehColeta(e);
     var receber = num(e.valor_a_receber) > 0
       ? '<p><strong>Receber ' + moeda(e.valor_a_receber) + '</strong></p>' : '';
     var entregador = e.entregador_id ? entregadorPorId(e.entregador_id) : null;
+    var externoTxt = rotuloExterno(e) || (entregador && entregador.tipo === 'externo' ? rotuloExterno(entregador) : '');
     var linha = retirada
       ? (e.prazo ? 'Prazo ' + esc(dataBr(e.prazo)) : '')
-      : 'Taxa ' + moeda(e.taxa_entrega)
-        + (e.entregador_nome ? ' · ' + esc(e.entregador_nome) + seloEntregador(entregador) : '')
+      : (coleta ? esc(destinoColeta(e)) + (externoTxt ? ' · ' + esc(externoTxt) : (e.entregador_nome ? ' · ' + esc(e.entregador_nome) : ''))
+          : 'Taxa ' + moeda(e.taxa_entrega)
+            + (externoTxt ? ' · ' + esc(externoTxt) : (e.entregador_nome ? ' · ' + esc(e.entregador_nome) + seloEntregador(entregador) : '')))
         + (e.prazo ? ' · prazo ' + esc(dataBr(e.prazo)) : '');
     return '<article class="pm-ent-entrega" data-entrega-id="' + esc(e.id) + '" data-modalidade="' + esc(e.modalidade || 'entrega') + '"'
       + (arrastavel ? ' draggable="true"' : '') + '>'
       + '<h5>' + esc(e.codigo || ('#' + e.id)) + ' · ' + esc(e.cliente_nome || 'Cliente')
       + (e.atrasada ? ' <span class="pm-ent-badge pm-ent-badge-err">Atrasada</span>' : '') + '</h5>'
-      + '<p>' + seloModalidade(e) + seloViagem(e) + '</p>'
+      + '<p>' + seloModalidade(e) + seloViagem(e) + seloTroco(e) + '</p>'
       + (!retirada && enderecoCurto(e) ? '<p>' + esc(enderecoCurto(e)) + '</p>' : '')
       + receber
       + (linha ? '<p>' + linha + '</p>' : '')
@@ -386,13 +489,37 @@
         return '<option value="' + esc(e.id) + '">' + esc(rotuloEntregador(e)) + '</option>';
       }).join('');
     var modal = abrirModal('Atribuir entregador',
-      '<div class="pm-ent-form"><div><label for="pm-ent-atribuir-entregador">Entregador</label>'
+      '<div class="pm-ent-form">'
+      + '<div class="pm-ent-segmentado" role="group" aria-label="Entregador">'
+      + '<button type="button" class="pm-ent-seg active" data-atribuir-modo="cadastrado">Cadastrado</button>'
+      + '<button type="button" class="pm-ent-seg" data-atribuir-modo="externo">Externo (app)</button></div>'
+      + '<div id="pm-ent-atribuir-cadastrado-wrap"><label for="pm-ent-atribuir-entregador">Entregador</label>'
       + '<select id="pm-ent-atribuir-entregador">' + (opcoes || '<option value="">Nenhum entregador ativo</option>') + '</select></div>'
+      /* Externo: só App + Valor. */
+      + '<div class="pm-ent-grid" id="pm-ent-atribuir-externo-wrap" hidden>'
+      + '<div><label for="pm-ent-atribuir-externo-app">App</label>'
+      + '<select id="pm-ent-atribuir-externo-app"><option value="uber">Uber</option>'
+      + '<option value="99">99</option><option value="ifood">iFood</option>'
+      + '<option value="outro">Outro</option></select></div>'
+      + campoHtml('pm-ent-atribuir-externo-valor', 'Valor (R$)', 'number', 'min="0" step="0.01" inputmode="decimal"')
+      + '</div>'
       + '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="confirmar">Atribuir</button>'
       + '<button type="button" class="pm-ent-btn" data-acao="desatribuir">Voltar p/ fila</button>'
       + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Cancelar</button></div></div>');
-    function atribuir(entregadorId) {
-      post(app.dataset.urlAtribuir, { id: Number(id), entregador_id: entregadorId })
+    var atribuirModo = 'cadastrado';
+    modal.querySelectorAll('[data-atribuir-modo]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        atribuirModo = b.dataset.atribuirModo;
+        modal.querySelectorAll('[data-atribuir-modo]').forEach(function (x) {
+          x.classList.toggle('active', x.dataset.atribuirModo === atribuirModo);
+        });
+        modal.querySelector('#pm-ent-atribuir-cadastrado-wrap').hidden = atribuirModo === 'externo';
+        modal.querySelector('#pm-ent-atribuir-externo-wrap').hidden = atribuirModo !== 'externo';
+      });
+    });
+    function atribuir(entregadorId, extra) {
+      post(app.dataset.urlAtribuir, Object.assign(
+        { id: Number(id), entregador_id: entregadorId }, extra || {}))
         .then(function (data) {
           feedback(entregadorId ? 'Entrega atribuída.' : 'Entrega voltou para a fila.'
             + ((data.avisos || []).length ? ' ' + data.avisos.join(' ') : ''),
@@ -402,6 +529,19 @@
         }).catch(function (e) { feedback(e.message, 'err'); });
     }
     modal.querySelector('[data-acao="confirmar"]').addEventListener('click', function () {
+      if (atribuirModo === 'externo') {
+        if (val('pm-ent-atribuir-externo-valor') === '') {
+          feedback('Informe o valor do app externo.', 'warn'); return;
+        }
+        var valorExt = num(val('pm-ent-atribuir-externo-valor'));
+        atribuir(null, {
+          entregador_tipo: 'externo',
+          externo_app: val('pm-ent-atribuir-externo-app'),
+          plataforma: val('pm-ent-atribuir-externo-app'),
+          externo_valor: valorExt, valor_externo: valorExt, taxa_entrega: valorExt
+        });
+        return;
+      }
       var entregadorId = val('pm-ent-atribuir-entregador');
       if (!entregadorId) { feedback('Selecione um entregador.', 'warn'); return; }
       atribuir(Number(entregadorId));
@@ -489,15 +629,24 @@
   }
   function modalEntregar(id, valorAReceber, modalidade) {
     var retirada = modalidade === 'retirada';
+    var coleta = modalidade === 'coleta';
     var exigeCodigo = !!config.exigir_codigo_confirmacao;
-    var exigeAssinatura = !!config.exigir_assinatura;
+    var assinaturaAtiva = config.assinatura_ativa !== false
+      && config.assinatura_ativa !== 0 && config.assinatura_ativa !== '0';
+    var exigeAssinatura = assinaturaAtiva && !!config.exigir_assinatura;
     var exigeFoto = !!config.exigir_foto;
+    var comprovantes = [];
+    if (exigeCodigo) comprovantes.push('código');
+    if (exigeFoto) comprovantes.push('foto');
+    if (exigeAssinatura) comprovantes.push('assinatura/nome');
+    var notaComprovante = comprovantes.length
+      ? '<p class="pm-ent-muted">Basta um comprovante: ' + comprovantes.join(' ou ') + '.</p>' : '';
     var devido = num(valorAReceber);
-    var modal = abrirModal(retirada ? 'Confirmar retirada' : 'Confirmar entrega',
-      '<div class="pm-ent-form">'
-      + '<div><label for="pm-ent-recebido-por">' + (retirada ? 'Quem retirou' : 'Quem recebeu') + (exigeAssinatura ? ' (obrigatório)' : '') + '</label>'
-      + '<input id="pm-ent-recebido-por" type="text" autocomplete="off" placeholder="' + (retirada ? 'Nome de quem retirou' : 'Nome de quem recebeu') + '" /></div>'
-      + '<div><label for="pm-ent-codigo-confirmacao">Código de confirmação' + (exigeCodigo ? ' (obrigatório)' : ' (opcional)') + '</label>'
+    var modal = abrirModal(retirada ? 'Confirmar retirada' : (coleta ? 'Confirmar coleta' : 'Confirmar entrega'),
+      '<div class="pm-ent-form">' + notaComprovante
+      + '<div><label for="pm-ent-recebido-por">' + (retirada ? 'Quem retirou' : (coleta ? 'Quem entregou' : 'Quem recebeu')) + '</label>'
+      + '<input id="pm-ent-recebido-por" type="text" autocomplete="off" placeholder="' + (retirada ? 'Nome de quem retirou' : (coleta ? 'Nome de quem entregou' : 'Nome de quem recebeu')) + '" /></div>'
+      + '<div><label for="pm-ent-codigo-confirmacao">Código de confirmação</label>'
       + '<input id="pm-ent-codigo-confirmacao" type="text" inputmode="numeric" autocomplete="off" placeholder="Código informado ao cliente" /></div>'
       + '<div class="pm-ent-grid">'
       + '<div><label for="pm-ent-forma-recebimento">Recebimento</label>'
@@ -511,22 +660,28 @@
       + '<div><label for="pm-ent-troco-para">Troco para (R$)</label>'
       + '<input id="pm-ent-troco-para" type="number" min="0" step="0.01" placeholder="Ex.: 100,00" /></div>'
       + '</div>'
-      + '<div><label for="pm-ent-foto">Fotos do comprovante' + (exigeFoto ? ' (obrigatória)' : ' (opcional)') + '</label>'
+      + '<div><label for="pm-ent-foto">Fotos do comprovante</label>'
       + '<input id="pm-ent-foto" type="file" accept="image/*" capture="environment" multiple /></div>'
-      + '<div><label>Assinatura de quem recebeu (desenhe)</label>'
-      + '<canvas id="pm-ent-assinatura" width="520" height="160" class="pm-ent-assinatura"></canvas>'
-      + '<button type="button" class="pm-ent-btn pm-ent-btn-sm" id="pm-ent-assinatura-limpar">Limpar assinatura</button></div>'
-      + '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="confirmar">' + (retirada ? 'Retirado' : 'Confirmar entrega') + '</button>'
+      + (assinaturaAtiva
+        ? '<div><label>Assinatura (desenhe)</label>'
+          + '<canvas id="pm-ent-assinatura" width="520" height="160" class="pm-ent-assinatura"></canvas>'
+          + '<button type="button" class="pm-ent-btn pm-ent-btn-sm" id="pm-ent-assinatura-limpar">Limpar assinatura</button></div>'
+        : '')
+      + '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="confirmar">' + (retirada ? 'Retirado' : (coleta ? 'Coletado' : 'Confirmar entrega')) + '</button>'
       + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Cancelar</button></div></div>');
-    ligarAssinatura('pm-ent-assinatura', 'pm-ent-assinatura-limpar');
+    if (assinaturaAtiva) ligarAssinatura('pm-ent-assinatura', 'pm-ent-assinatura-limpar');
     modal.querySelector('[data-acao="confirmar"]').addEventListener('click', function () {
       var codigo = val('pm-ent-codigo-confirmacao').trim();
       var recebidoPor = val('pm-ent-recebido-por').trim();
-      if (exigeCodigo && !codigo) { feedback('Informe o código de confirmação do cliente.', 'warn'); return; }
-      if (exigeAssinatura && !recebidoPor) { feedback(retirada ? 'Informe o nome de quem retirou.' : 'Informe o nome de quem recebeu.', 'warn'); return; }
       lerFotos(document.getElementById('pm-ent-foto')).then(function (fotosLidas) {
         var foto = fotosLidas[0] || null;
-        if (exigeFoto && !foto) { feedback('Envie a foto do comprovante.', 'warn'); return; }
+        var desenhoPrevio = assinaturaDataUrl('pm-ent-assinatura');
+        var temComprovante = (exigeCodigo && codigo) || (exigeFoto && foto)
+          || (exigeAssinatura && (recebidoPor || desenhoPrevio));
+        if (comprovantes.length && !temComprovante) {
+          feedback('Para concluir, informe pelo menos um: ' + comprovantes.join(' ou ') + '.', 'warn');
+          return;
+        }
         var payload = Object.assign({
           id: Number(id),
           codigo: codigo,
@@ -541,7 +696,7 @@
         if (val('pm-ent-troco-para') !== '') payload.troco_para = num(val('pm-ent-troco-para'));
         post(app.dataset.urlConfirmar, payload).then(function (data) {
           var e = data.entrega || {};
-          feedback(retirada ? 'Retirada confirmada' : 'Entrega confirmada'
+          feedback(retirada ? 'Retirada confirmada' : (coleta ? 'Coleta confirmada' : 'Entrega confirmada')
             + (num(e.troco) > 0 ? ' · troco ' + moeda(e.troco) : '')
                         + ((data.avisos || []).length ? ' ' + data.avisos.join(' ') : ''),
             (data.avisos || []).length ? 'warn' : 'ok');
@@ -585,7 +740,27 @@
     var id = btn.dataset.id;
     if (btn.dataset.acao === 'detalhe') abrirDetalhe(id);
     else if (btn.dataset.acao === 'atribuir') modalAtribuir(id);
-    else if (btn.dataset.acao === 'status') mudarStatus(id, btn.dataset.status, {}).catch(function () {});
+    else if (btn.dataset.acao === 'troco-confirmar') {
+      if (!window.confirm('O entregador saiu com o troco de ' + moeda(btn.dataset.trocoValor) + '?')) return;
+      post(app.dataset.urlTrocoConfirmar, { id: Number(id), valor: num(btn.dataset.trocoValor) })
+        .then(function (data) {
+          feedback((data.avisos || ['Troco confirmado.']).join(' '), 'ok');
+          recarregarAbaAtual();
+        }).catch(function (e) { feedback(e.message, 'err'); });
+    } else if (btn.dataset.acao === 'status') {
+      if (btn.dataset.status === 'a_caminho' && btn.dataset.trocoPendente) {
+        if (!window.confirm('Confirme o troco de ' + moeda(btn.dataset.trocoPendente)
+            + ': o entregador saiu com ele?')) {
+          feedback('Confirme o troco antes de marcar que saiu.', 'warn');
+          return;
+        }
+        post(app.dataset.urlTrocoConfirmar, { id: Number(id), valor: num(btn.dataset.trocoPendente) })
+          .then(function () { return mudarStatus(id, 'a_caminho', {}); })
+          .catch(function (e) { feedback(e.message, 'err'); });
+      } else {
+        mudarStatus(id, btn.dataset.status, {}).catch(function () {});
+      }
+    }
     else if (btn.dataset.acao === 'entregar') modalEntregar(id, btn.dataset.valor, btn.dataset.modalidade);
     else if (btn.dataset.acao === 'nao-entregue') modalNaoEntregue(id);
     else if (btn.dataset.acao === 'whatsapp') abrirWhatsapp(id, btn.dataset.tipo);
@@ -620,10 +795,11 @@
   var listaLimite = LIMITE;
   function linhaEntregaHtml(e) {
     return '<tr><td>' + esc(e.codigo || ('#' + e.id)) + '<br>' + seloModalidade(e) + seloViagem(e) + '</td>'
-      + '<td>' + esc(e.cliente_nome || '—') + (!ehRetirada(e) && e.bairro ? '<br><small>' + esc(e.bairro) + '</small>' : '') + '</td>'
+      + '<td>' + esc(e.cliente_nome || '—') + (!ehRetirada(e) && e.bairro ? '<br><small>' + esc(e.bairro) + '</small>' : '')
+      + (ehColeta(e) ? '<br><small>' + esc(destinoColeta(e)) + '</small>' : '') + seloTroco(e) + '</td>'
       + '<td>' + badgeStatus(e.status) + (e.atrasada ? ' <span class="pm-ent-badge pm-ent-badge-err">Atrasada</span>' : '') + '</td>'
-      + '<td>' + (ehRetirada(e) ? '—' : esc(e.entregador_nome || '—') + seloEntregador(entregadorPorId(e.entregador_id))) + '</td>'
-      + '<td class="pm-ent-num">' + (ehRetirada(e) ? '—' : moeda(e.taxa_entrega)) + '</td>'
+      + '<td>' + (ehRetirada(e) ? '—' : esc(rotuloExterno(e) || e.entregador_nome || '—') + seloEntregador(entregadorPorId(e.entregador_id))) + '</td>'
+      + '<td class="pm-ent-num">' + (ehRetirada(e) ? '—' : moeda(valorExterno(e) != null ? valorExterno(e) : e.taxa_entrega)) + '</td>'
       + '<td class="pm-ent-num">' + (num(e.valor_a_receber) > 0 ? moeda(e.valor_a_receber) : '—') + '</td>'
       + '<td>' + esc(dataBr(e.prazo || e.created_at)) + '</td>'
       + '<td><button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="detalhe" data-id="' + esc(e.id) + '">Abrir</button></td></tr>';
@@ -654,6 +830,29 @@
     carregarLista(false);
   });
 
+  function copiarTexto(texto) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(texto);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = texto;
+      ta.setAttribute('readonly', '');
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); resolve(); } catch (err) { reject(err); }
+      ta.remove();
+    });
+  }
+  function obterResumoExterno(e) {
+    if (e.resumo_externo) return Promise.resolve(String(e.resumo_externo));
+    var url = app.dataset.urlResumoExterno
+      || (app.dataset.urlDetalhe || '').replace(/ajax_detalhe$/, 'ajax_resumo_externo');
+    return get(url + qs({ id: e.id })).then(function (d) {
+      return String(d.resumo_externo || (d.entrega || {}).resumo_externo || '');
+    });
+  }
+
   /* ---------- Detalhe da entrega ---------- */
   function dadoHtml(rotulo, valor) {
     return '<div class="pm-ent-dado"><small>' + esc(rotulo) + '</small>' + esc(valor == null || valor === '' ? '—' : valor) + '</div>';
@@ -674,14 +873,26 @@
           + (e.codigo_confirmado ? ' (confirmado)' : '') + '</span>' : '')
         + '</div>'
         + '<div class="pm-ent-detalhe-grid">'
-        + dadoHtml('Cliente', e.cliente_nome)
+        + dadoHtml(ehColeta(e) ? 'Local da coleta' : 'Cliente', e.cliente_nome)
         + dadoHtml('Telefone', e.cliente_telefone)
-        + (ehRetirada(e) ? '' : dadoHtml('Endereço', e.endereco_completo) + dadoHtml('Referência', e.referencia))
+        + (ehColeta(e) ? dadoHtml('Destino da coleta', destinoColeta(e).replace(/^Destino: /, '')) : '')
+        + (ehRetirada(e) ? '' : dadoHtml(ehColeta(e) ? 'Endereço da coleta' : 'Endereço', e.endereco_completo) + dadoHtml('Referência', e.referencia))
         + dadoHtml('Origem', origem)
         + (e.viagem_codigo ? dadoHtml('Viagem', e.viagem_codigo) : '')
-        + (ehRetirada(e) ? '' : dadoHtml('Entregador', e.entregador_nome)
-          + dadoHtml('Taxa de entrega', moeda(e.taxa_entrega) + (e.taxa_origem ? ' (' + e.taxa_origem + ')' : '')))
+        + (ehRetirada(e) ? '' : (rotuloExterno(e)
+            ? dadoHtml('Entregador externo (app)', rotuloExterno(e))
+            : dadoHtml('Entregador', e.entregador_nome)
+              + dadoHtml(ehColeta(e) ? 'Taxa' : 'Taxa de entrega', moeda(e.taxa_entrega) + (e.taxa_origem ? ' (' + e.taxa_origem + ')' : ''))))
         + dadoHtml('Valor a receber', num(e.valor_a_receber) > 0 ? moeda(e.valor_a_receber) : 'Já pago')
+        + (num(e.troco_a_levar) > 0 ? dadoHtml('Troco a levar', moeda(e.troco_a_levar)
+            + (num(e.troco_para) > 0 ? ' (troco para ' + moeda(e.troco_para) + ')' : '')
+            + ' · ' + (e.troco_status === 'confirmado'
+              ? 'confirmado' + (e.troco_confirmado_em ? ' em ' + dataBr(e.troco_confirmado_em) : '')
+                + (e.troco_confirmado_por ? ' por ' + e.troco_confirmado_por : '')
+              : 'pendente — entregador confirma antes de sair')) : '')
+        + ((e.entregador_maquininha_codigo || e.entregador_maquininha_empresa)
+          ? dadoHtml('Maquininha do entregador',
+              [e.entregador_maquininha_codigo, e.entregador_maquininha_empresa].filter(Boolean).join(' · ')) : '')
         + dadoHtml('Prioridade', e.prioridade)
         + dadoHtml('Prazo', dataBr(e.prazo))
         + dadoHtml('Observações', e.observacoes)
@@ -689,8 +900,8 @@
         + '</div>';
       if (e.status === 'entregue' || e.recebido_por || e.tem_foto) {
         corpo += '<h3>Comprovante</h3><div class="pm-ent-detalhe-grid">'
-          + dadoHtml(ehRetirada(e) ? 'Quem retirou' : 'Quem recebeu', e.recebido_por || e.assinatura_nome)
-          + dadoHtml(ehRetirada(e) ? 'Retirado em' : 'Entregue em', dataBr(e.entregue_em))
+          + dadoHtml(ehRetirada(e) ? 'Quem retirou' : (ehColeta(e) ? 'Quem entregou' : 'Quem recebeu'), e.recebido_por || e.assinatura_nome)
+          + dadoHtml(ehRetirada(e) ? 'Retirado em' : (ehColeta(e) ? 'Coletado em' : 'Entregue em'), dataBr(e.entregue_em))
           + dadoHtml('Recebimento', (e.forma_recebimento || '—')
             + (e.valor_recebido != null ? ' · ' + moeda(e.valor_recebido) : '')
             + (num(e.troco) > 0 ? ' · troco ' + moeda(e.troco) : ''))
@@ -703,9 +914,26 @@
         + (PODE.admin && e.status !== 'entregue' && e.status !== 'cancelada'
           ? '<button type="button" class="pm-ent-btn" data-acao="regerar-codigo" data-id="' + esc(e.id) + '">Regerar código</button>' : '')
         + (PODE.operar && e.status !== 'entregue' && e.status !== 'cancelada'
-          ? '<button type="button" class="pm-ent-btn" data-acao="cancelar-entrega" data-id="' + esc(e.id) + '">' + (ehRetirada(e) ? 'Cancelar retirada' : 'Cancelar entrega') + '</button>' : '')
+          ? '<button type="button" class="pm-ent-btn" data-acao="cancelar-entrega" data-id="' + esc(e.id) + '">' + (ehRetirada(e) ? 'Cancelar retirada' : (ehColeta(e) ? 'Cancelar coleta' : 'Cancelar entrega')) + '</button>' : '')
+        + ((ehColeta(e) || e.resumo_externo)
+          ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="copiar-resumo">Copiar resumo</button>'
+            + (navigator.share ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="compartilhar-resumo">Compartilhar</button>' : '')
+          : '')
         + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Fechar</button></div></div>';
-      var modal = abrirModal((ehRetirada(e) ? 'Retirada ' : 'Entrega ') + (e.codigo || ('#' + e.id)), corpo);
+      var modal = abrirModal((ehRetirada(e) ? 'Retirada ' : (ehColeta(e) ? 'Coleta ' : 'Entrega ')) + (e.codigo || ('#' + e.id)), corpo);
+      var btnCopiarResumo = modal.querySelector('[data-acao="copiar-resumo"]');
+      if (btnCopiarResumo) btnCopiarResumo.addEventListener('click', function () {
+        obterResumoExterno(e).then(function (texto) {
+          if (!texto) { feedback('Resumo indisponível.', 'warn'); return; }
+          return copiarTexto(texto).then(function () { feedback('Resumo copiado.', 'ok'); });
+        }).catch(function (err) { feedback(err.message || 'Não deu p/ copiar.', 'err'); });
+      });
+      var btnCompartilhar = modal.querySelector('[data-acao="compartilhar-resumo"]');
+      if (btnCompartilhar) btnCompartilhar.addEventListener('click', function () {
+        obterResumoExterno(e).then(function (texto) {
+          if (texto && navigator.share) return navigator.share({ text: texto });
+        }).catch(function () { /* usuário cancelou o compartilhar */ });
+      });
       if (e.tem_foto) {
         get(app.dataset.urlComprovante + qs({ id: e.id })).then(function (d) {
           var comp = d.comprovante || {};
@@ -730,7 +958,7 @@
         if (motivo == null) return;
         if (!motivo.trim()) { feedback('Informe o motivo do cancelamento.', 'warn'); return; }
         post(app.dataset.urlCancelar, { id: Number(e.id), motivo: motivo.trim() }).then(function (d) {
-          feedback(ehRetirada(e) ? 'Retirada cancelada.' : 'Entrega cancelada.'
+          feedback(ehRetirada(e) ? 'Retirada cancelada.' : (ehColeta(e) ? 'Coleta cancelada.' : 'Entrega cancelada.')
             + ((d.avisos || []).length ? ' ' + d.avisos.join(' ') : ''),
             (d.avisos || []).length ? 'warn' : 'ok');
           fecharModal();
@@ -753,7 +981,16 @@
       '<div class="pm-ent-form">'
       + '<div class="pm-ent-segmentado" role="group" aria-label="Modalidade">'
       + '<button type="button" class="pm-ent-seg active" data-modalidade="entrega">Entregar</button>'
-      + '<button type="button" class="pm-ent-seg" data-modalidade="retirada">Retirar</button></div>'
+      + '<button type="button" class="pm-ent-seg" data-modalidade="retirada">Retirar</button>'
+      + '<button type="button" class="pm-ent-seg" data-modalidade="coleta">Coleta</button></div>'
+      + '<div id="pm-ent-nova-coleta-wrap" hidden>'
+      + '<div class="pm-ent-segmentado" role="group" aria-label="Destino da coleta">'
+      + '<button type="button" class="pm-ent-seg active" data-coleta-destino="loja">Destino: Loja</button>'
+      + '<button type="button" class="pm-ent-seg" data-coleta-destino="fornecedor">Destino: Fornecedor</button></div>'
+      + '<div class="pm-ent-grid" id="pm-ent-nova-fornecedor-wrap" hidden>'
+      + campoHtml('pm-ent-nova-coleta-destino-nome', 'Fornecedor (nome)')
+      + campoHtml('pm-ent-nova-coleta-destino-endereco', 'Fornecedor (endereço)')
+      + '</div></div>'
       + '<div class="pm-ent-grid"><div><label for="pm-ent-nova-origem">Origem</label>'
       + '<select id="pm-ent-nova-origem"><option value="avulsa">Avulsa (manual)</option>'
       + '<option value="venda">Venda</option><option value="os">Ordem de serviço</option>'
@@ -778,7 +1015,8 @@
       + campoHtml('pm-ent-nova-cep', 'CEP')
       + campoHtml('pm-ent-nova-referencia', 'Ponto de referência')
       + '</div><div class="pm-ent-grid">'
-      + campoHtml('pm-ent-nova-valor-receber', 'Valor a receber (R$)', 'number', 'min="0" step="0.01" placeholder="0,00 = já pago"')
+      + '<div id="pm-ent-nova-valor-wrap">' + campoHtml('pm-ent-nova-valor-receber', 'Valor a receber (R$)', 'number', 'min="0" step="0.01" placeholder="0,00 = já pago"') + '</div>'
+      + '<div id="pm-ent-nova-troco-wrap">' + campoHtml('pm-ent-nova-troco-para', 'Troco para (R$)', 'number', 'min="0" step="0.01" placeholder="Ex.: 100,00 (nota do cliente)"') + '</div>'
       + '<div id="pm-ent-nova-distancia-wrap">' + campoHtml('pm-ent-nova-distancia', 'Distância (km)', 'number', 'min="0" step="0.1"') + '</div>'
       + '<div id="pm-ent-nova-taxa-wrap">' + campoHtml('pm-ent-nova-taxa', 'Taxa de entrega (R$)', 'number', 'min="0" step="0.01" placeholder="Automática pelo bairro/distância"') + '</div>'
       + campoHtml('pm-ent-nova-prazo', 'Prazo', 'datetime-local')
@@ -791,6 +1029,17 @@
       + '<div id="pm-ent-nova-viagem-wrap" hidden><label for="pm-ent-nova-viagem">Viagem (opcional)</label>'
       + '<select id="pm-ent-nova-viagem"><option value="">Sem viagem</option></select></div>'
       + '</div>'
+      + '<div id="pm-ent-nova-externo-wrap">'
+      + '<div class="pm-ent-segmentado" role="group" aria-label="Entregador">'
+      + '<button type="button" class="pm-ent-seg active" data-entregador-modo="cadastrado">Entregador cadastrado</button>'
+      + '<button type="button" class="pm-ent-seg" data-entregador-modo="externo">Externo (app)</button></div>'
+      + '<div class="pm-ent-grid" id="pm-ent-nova-externo-campos" hidden>'
+      + '<div><label for="pm-ent-nova-externo-app">App</label>'
+      + '<select id="pm-ent-nova-externo-app"><option value="uber">Uber</option>'
+      + '<option value="99">99</option><option value="ifood">iFood</option>'
+      + '<option value="outro">Outro</option></select></div>'
+      + campoHtml('pm-ent-nova-externo-valor', 'Valor (R$)', 'number', 'min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 12,00"')
+      + '</div></div>'
       + '<div><label for="pm-ent-nova-observacoes">Observações</label>'
       + '<textarea id="pm-ent-nova-observacoes" placeholder="Ex.: levar maquininha, portaria…"></textarea></div>'
       + '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="criar">Criar entrega</button>'
@@ -798,22 +1047,54 @@
     var clienteSelecionado = null;
     var selOrigem = modal.querySelector('#pm-ent-nova-origem');
     var modalidade = 'entrega';
+    var coletaDestino = 'loja';
+    var entregadorModo = 'cadastrado';
+    function rotuloCampo(idCampo, texto) {
+      var lab = modal.querySelector('label[for="' + idCampo + '"]');
+      if (lab) lab.textContent = texto;
+    }
     function aplicarModalidade() {
       var retirada = modalidade === 'retirada';
-      modal.querySelectorAll('.pm-ent-seg').forEach(function (b) {
+      var coleta = modalidade === 'coleta';
+      var externo = entregadorModo === 'externo' && !retirada;
+      modal.querySelectorAll('[data-modalidade]').forEach(function (b) {
         b.classList.toggle('active', b.dataset.modalidade === modalidade);
       });
-      ['pm-ent-nova-endereco-wrap', 'pm-ent-nova-distancia-wrap',
-       'pm-ent-nova-taxa-wrap', 'pm-ent-nova-entregador-wrap'].forEach(function (idWrap) {
-        modal.querySelector('#' + idWrap).hidden = retirada;
+      modal.querySelectorAll('[data-coleta-destino]').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.coletaDestino === coletaDestino);
       });
+      modal.querySelectorAll('[data-entregador-modo]').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.entregadorModo === entregadorModo);
+      });
+      modal.querySelector('#pm-ent-nova-coleta-wrap').hidden = !coleta;
+      modal.querySelector('#pm-ent-nova-fornecedor-wrap').hidden =
+        !(coleta && coletaDestino === 'fornecedor');
+      modal.querySelector('#pm-ent-nova-externo-wrap').hidden = retirada;
+      modal.querySelector('#pm-ent-nova-externo-campos').hidden = !externo;
+      modal.querySelector('#pm-ent-nova-endereco-wrap').hidden = retirada;
+      modal.querySelector('#pm-ent-nova-entregador-wrap').hidden = retirada || externo;
+      ['pm-ent-nova-distancia-wrap', 'pm-ent-nova-troco-wrap'].forEach(function (idWrap) {
+        modal.querySelector('#' + idWrap).hidden = retirada || coleta;
+      });
+      modal.querySelector('#pm-ent-nova-taxa-wrap').hidden = retirada || coleta || externo;
+      modal.querySelector('#pm-ent-nova-valor-wrap').hidden = coleta;
       var wrapViagem = modal.querySelector('#pm-ent-nova-viagem-wrap');
-      if (retirada) wrapViagem.hidden = true;
+      if (retirada || coleta || externo) wrapViagem.hidden = true;
       else if (wrapViagem.dataset.temViagens) wrapViagem.hidden = false;
-      modal.querySelector('[data-acao="criar"]').textContent = retirada ? 'Criar retirada' : 'Criar entrega';
+      rotuloCampo('pm-ent-nova-cliente', coleta ? 'Local da coleta (nome, obrigatório)' : 'Cliente (obrigatório)');
+      rotuloCampo('pm-ent-nova-telefone', coleta ? 'Telefone do local' : 'Telefone / WhatsApp');
+      rotuloCampo('pm-ent-nova-endereco', coleta ? 'Endereço da coleta (obrigatório)' : 'Endereço (obrigatório)');
+      modal.querySelector('[data-acao="criar"]').textContent =
+        retirada ? 'Criar retirada' : (coleta ? 'Criar coleta' : 'Criar entrega');
     }
-    modal.querySelectorAll('.pm-ent-seg').forEach(function (b) {
+    modal.querySelectorAll('[data-modalidade]').forEach(function (b) {
       b.addEventListener('click', function () { modalidade = b.dataset.modalidade; aplicarModalidade(); });
+    });
+    modal.querySelectorAll('[data-coleta-destino]').forEach(function (b) {
+      b.addEventListener('click', function () { coletaDestino = b.dataset.coletaDestino; aplicarModalidade(); });
+    });
+    modal.querySelectorAll('[data-entregador-modo]').forEach(function (b) {
+      b.addEventListener('click', function () { entregadorModo = b.dataset.entregadorModo; aplicarModalidade(); });
     });
     /* Viagens abertas p/ vincular já na criação (até 10; sem viagens
      * ou rota indisponível, o campo nem aparece). */
@@ -857,7 +1138,7 @@
       Object.keys(preencher).forEach(function (idCampo) {
         if (preencher[idCampo]) document.getElementById(idCampo).value = preencher[idCampo];
       });
-      if (modalidade === 'entrega') preverTaxa(modal);
+      if (modalidade === 'entrega' && entregadorModo !== 'externo') preverTaxa(modal);
     }
     function buscarCliente() {
       var termo = buscaCliente.value.trim();
@@ -939,7 +1220,7 @@
         if (o.valor_a_receber != null) {
           document.getElementById('pm-ent-nova-valor-receber').value = num(o.valor_a_receber).toFixed(2);
         }
-        if (modalidade === 'entrega') preverTaxa(modal);
+        if (modalidade === 'entrega' && entregadorModo !== 'externo') preverTaxa(modal);
       }).catch(function (e) { feedback(e.message, 'warn'); });
     });
     ['pm-ent-nova-bairro', 'pm-ent-nova-distancia', 'pm-ent-nova-valor-receber'].forEach(function (idCampo) {
@@ -957,6 +1238,23 @@
       }
       if (modalidade === 'entrega' && origem === 'avulsa' && !val('pm-ent-nova-endereco').trim()) {
         feedback('Informe o endereço de entrega (obrigatório).', 'warn'); return;
+      }
+      if (modalidade === 'coleta') {
+        if (!val('pm-ent-nova-cliente').trim() && !clienteSelecionado) {
+          feedback('Informe o local da coleta (nome).', 'warn'); return;
+        }
+        if (!val('pm-ent-nova-endereco').trim()) {
+          feedback('Informe o endereço da coleta.', 'warn'); return;
+        }
+        if (coletaDestino === 'fornecedor'
+            && (!val('pm-ent-nova-coleta-destino-nome').trim()
+              || !val('pm-ent-nova-coleta-destino-endereco').trim())) {
+          feedback('Informe nome e endereço do fornecedor.', 'warn'); return;
+        }
+      }
+      var externo = entregadorModo === 'externo' && modalidade !== 'retirada';
+      if (externo && val('pm-ent-nova-externo-valor') === '') {
+        feedback('Informe o valor do app externo.', 'warn'); return;
       }
       var payload = {
         uuid: uuid(),
@@ -984,12 +1282,33 @@
       } else if (origem === 'avulsa' || !origemNumero) {
         payload.valor_a_receber = 0;
       }
+      if (modalidade === 'coleta') {
+        payload.coleta_destino_tipo = coletaDestino;
+        payload.coleta_destino_nome = coletaDestino === 'fornecedor'
+          ? val('pm-ent-nova-coleta-destino-nome').trim() : '';
+        payload.coleta_destino_endereco = coletaDestino === 'fornecedor'
+          ? val('pm-ent-nova-coleta-destino-endereco').trim() : '';
+        payload.valor_a_receber = 0;
+      }
+      if (externo) {
+        /* Externo: só App + Valor. */
+        var valorExt = num(val('pm-ent-nova-externo-valor'));
+        payload.entregador_tipo = 'externo';
+        payload.externo_app = val('pm-ent-nova-externo-app');
+        payload.plataforma = payload.externo_app;
+        payload.externo_valor = valorExt;
+        payload.valor_externo = valorExt;
+        payload.taxa_entrega = valorExt;
+      }
       if (modalidade === 'entrega') {
         if (val('pm-ent-nova-distancia') !== '') payload.distancia_km = num(val('pm-ent-nova-distancia'));
         /* Taxa vazia = automática no Painel; digitada (inclusive 0) manda. */
-        if (val('pm-ent-nova-taxa') !== '') payload.taxa_entrega = num(val('pm-ent-nova-taxa'));
-        if (val('pm-ent-nova-entregador')) payload.entregador_id = Number(val('pm-ent-nova-entregador'));
-        if (val('pm-ent-nova-viagem')) payload.viagem_id = Number(val('pm-ent-nova-viagem'));
+        if (!externo && val('pm-ent-nova-taxa') !== '') payload.taxa_entrega = num(val('pm-ent-nova-taxa'));
+        if (val('pm-ent-nova-troco-para') !== '') payload.troco_para = num(val('pm-ent-nova-troco-para'));
+        if (!externo && val('pm-ent-nova-entregador')) payload.entregador_id = Number(val('pm-ent-nova-entregador'));
+        if (!externo && val('pm-ent-nova-viagem')) payload.viagem_id = Number(val('pm-ent-nova-viagem'));
+      } else if (modalidade === 'coleta') {
+        if (!externo && val('pm-ent-nova-entregador')) payload.entregador_id = Number(val('pm-ent-nova-entregador'));
       } else {
         /* Retirada: sem endereço/taxa/distância/entregador/viagem. */
         ['endereco', 'numero', 'complemento', 'bairro', 'cidade', 'cep', 'referencia']
@@ -998,7 +1317,7 @@
       if (val('pm-ent-nova-prazo')) payload.prazo = val('pm-ent-nova-prazo').replace('T', ' ');
       post(app.dataset.urlCriar, payload).then(function (data) {
         var e = data.entrega || {};
-        feedback((modalidade === 'retirada' ? 'Retirada criada' : 'Entrega criada') + (e.codigo ? ' (' + e.codigo + ')' : '')
+        feedback((modalidade === 'retirada' ? 'Retirada criada' : (modalidade === 'coleta' ? 'Coleta criada' : 'Entrega criada')) + (e.codigo ? ' (' + e.codigo + ')' : '')
           + (e.codigo_confirmacao ? ' · código do cliente: ' + e.codigo_confirmacao : '') + '.'
           + ((data.avisos || []).length ? ' ' + data.avisos.join(' ') : ''),
           (data.avisos || []).length ? 'warn' : 'ok');
@@ -1271,11 +1590,11 @@
 
   /* ---------- Entregadores ---------- */
   function preencherSelectsEntregadores() {
-    ['pm-ent-rota-entregador', 'pm-ent-acerto-entregador', 'pm-ent-pag-entregador'].forEach(function (idSel) {
+    ['pm-ent-rota-entregador'].forEach(function (idSel) {
       var sel = document.getElementById(idSel);
       if (!sel) return;
       var atual = sel.value;
-      sel.innerHTML = '<option value="">' + (idSel === 'pm-ent-pag-entregador' ? 'Todos' : 'Selecione…') + '</option>' + entregadores.map(function (e) {
+      sel.innerHTML = '<option value="">' + 'Selecione…' + '</option>' + entregadores.map(function (e) {
         return '<option value="' + esc(e.id) + '">' + esc(rotuloEntregador(e)) + '</option>';
       }).join('');
       if (atual) sel.value = atual;
@@ -1295,15 +1614,15 @@
     el.innerHTML = entregadores.map(function (e) {
       var disp = DISPONIBILIDADE[e.disponibilidade] || [e.disponibilidade || '—', ''];
       var ativo = e.ativo !== false && Number(e.ativo) !== 0;
-      return '<div class="pm-ent-item"><h4>' + esc(e.nome) + ' '
-        + '<span class="pm-ent-badge' + (disp[1] ? ' pm-ent-badge-' + disp[1] : '') + '">' + esc(disp[0]) + '</span>'
-        + seloEntregador(e)
+      return '<div class="pm-ent-item"><h4>' + esc(e.tipo === 'externo' ? (rotuloExterno(e) || 'Externo') : e.nome) + ' '
+        + (e.tipo === 'externo' ? '' : '<span class="pm-ent-badge' + (disp[1] ? ' pm-ent-badge-' + disp[1] : '') + '">' + esc(disp[0]) + '</span>')
         + (ativo ? '' : ' <span class="pm-ent-badge pm-ent-badge-err">Desativado</span>') + '</h4>'
-        + '<p class="pm-ent-muted">' + esc([e.telefone,
-            e.tipo === 'externo' ? (e.codigo_corrida ? 'Corrida ' + e.codigo_corrida : '') : e.veiculo,
-            e.tipo === 'externo' ? '' : e.placa].filter(Boolean).join(' · ') || '—')
+        + '<p class="pm-ent-muted">' + esc(e.tipo === 'externo'
+            ? 'Entregador externo (app)'
+            : [e.telefone, e.veiculo, e.placa].filter(Boolean).join(' · ') || '—')
         + (e.tipo === 'externo' ? '' : ' · Navegação: ' + esc(APP_NAV[e.app_navegacao] || e.app_navegacao || 'Google Maps'))
         + (e.entregas_hoje_abertas ? ' · ' + esc(e.entregas_hoje_abertas) + ' entrega(s) aberta(s) hoje' : '')
+        + (rotuloMaquininha(e) ? ' · ' + esc(rotuloMaquininha(e)) : '')
         + '</p><div class="pm-ent-acoes">'
         + (PODE.admin ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="editar-entregador" data-id="' + esc(e.id) + '">Editar</button>' : '')
         + '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="disponibilidade" data-id="' + esc(e.id) + '">'
@@ -1350,6 +1669,7 @@
       entregadores = data.entregadores || [];
       renderEntregadores();
       preencherSelectsEntregadores();
+      carregarAlertas();
     }).catch(function (e) { feedback(e.message, 'err'); });
   }
   function salvarEntregador(payload) {
@@ -1369,18 +1689,15 @@
       + '<button type="button" class="pm-ent-seg' + (e.tipo === 'externo' ? '' : ' active') + '" data-tipo="proprio">Próprio</button>'
       + '<button type="button" class="pm-ent-seg' + (e.tipo === 'externo' ? ' active' : '') + '" data-tipo="externo">Externo (Uber/99…)</button></div>'
       + '<div class="pm-ent-grid" id="pm-ent-ent-externo-wrap" hidden>'
-      + '<div><label for="pm-ent-ent-plataforma">Plataforma</label>'
+      + '<div><label for="pm-ent-ent-plataforma">App</label>'
       + '<select id="pm-ent-ent-plataforma"><option value="uber">Uber</option>'
       + '<option value="99">99</option><option value="ifood">iFood</option>'
       + '<option value="outro">Outro</option></select></div>'
-      + '<div><label for="pm-ent-ent-solicitado">Quem pediu</label>'
-      + '<select id="pm-ent-ent-solicitado"><option value="loja">Loja</option>'
-      + '<option value="cliente">Cliente</option></select></div>'
-      + campoHtml('pm-ent-ent-codigo-corrida', 'Código da corrida')
+      + campoHtml('pm-ent-ent-valor', 'Valor (R$)', 'number', 'min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 12,00"')
       + '</div><div class="pm-ent-grid">'
-      + campoHtml('pm-ent-ent-nome', 'Nome (obrigatório)')
-      + campoHtml('pm-ent-ent-telefone', 'Telefone', 'tel')
-      + campoHtml('pm-ent-ent-whatsapp', 'WhatsApp (se diferente)', 'tel')
+      + '<div id="pm-ent-ent-nome-wrap">' + campoHtml('pm-ent-ent-nome', 'Nome (obrigatório)') + '</div>'
+      + '<div id="pm-ent-ent-telefone-wrap">' + campoHtml('pm-ent-ent-telefone', 'Telefone', 'tel') + '</div>'
+      + '<div id="pm-ent-ent-whatsapp-wrap">' + campoHtml('pm-ent-ent-whatsapp', 'WhatsApp (se diferente)', 'tel') + '</div>'
       + '<div id="pm-ent-ent-veiculo-wrap"><label for="pm-ent-ent-veiculo">Veículo</label>'
       + '<select id="pm-ent-ent-veiculo"><option value="Moto">Moto</option>'
       + '<option value="Bicicleta">Bicicleta</option><option value="Carro">Carro</option>'
@@ -1390,14 +1707,18 @@
       + '<select id="pm-ent-ent-app"><option value="google">Google Maps</option>'
       + '<option value="waze">Waze</option><option value="apple">Apple Maps</option>'
       + '<option value="outro">Outro</option></select></div>'
-      + '<div><label for="pm-ent-ent-disponibilidade">Disponibilidade</label>'
+      + '<div id="pm-ent-ent-disponibilidade-wrap"><label for="pm-ent-ent-disponibilidade">Disponibilidade</label>'
       + '<select id="pm-ent-ent-disponibilidade"><option value="disponivel">Disponível</option>'
       + '<option value="em_rota">Em rota</option><option value="indisponivel">Indisponível</option>'
       + '<option value="folga">Folga</option></select></div>'
       + '</div>'
-      + '<div><label for="pm-ent-ent-observacoes">Observações</label>'
+      + '<div class="pm-ent-grid" id="pm-ent-ent-maquininha-wrap">'
+      + campoHtml('pm-ent-ent-maquininha-codigo', 'Código da maquininha')
+      + campoHtml('pm-ent-ent-maquininha-empresa', 'Empresa da maquininha')
+      + '</div>'
+      + '<div id="pm-ent-ent-observacoes-wrap"><label for="pm-ent-ent-observacoes">Observações</label>'
       + '<textarea id="pm-ent-ent-observacoes"></textarea></div>'
-      + '<label class="pm-ent-check"><input id="pm-ent-ent-ativo" type="checkbox" checked /> Cadastro ativo</label>'
+      + '<label class="pm-ent-check" id="pm-ent-ent-ativo-wrap"><input id="pm-ent-ent-ativo" type="checkbox" checked /> Cadastro ativo</label>'
       + '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="salvar">Salvar</button>'
       + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Cancelar</button></div></div>');
     var preencher = {
@@ -1407,9 +1728,10 @@
       'pm-ent-ent-app': e.app_navegacao || config.app_navegacao_padrao || 'google',
       'pm-ent-ent-disponibilidade': e.disponibilidade || 'disponivel',
       'pm-ent-ent-observacoes': e.observacoes,
-      'pm-ent-ent-plataforma': e.plataforma || 'uber',
-      'pm-ent-ent-solicitado': e.solicitado_por || 'loja',
-      'pm-ent-ent-codigo-corrida': e.codigo_corrida
+      'pm-ent-ent-plataforma': e.plataforma || e.externo_app || 'uber',
+      'pm-ent-ent-valor': valorExterno(e) != null ? valorExterno(e).toFixed(2) : '',
+        'pm-ent-ent-maquininha-codigo': e.maquininha_codigo,
+      'pm-ent-ent-maquininha-empresa': e.maquininha_empresa
     };
     Object.keys(preencher).forEach(function (idCampo) {
       if (preencher[idCampo] != null && preencher[idCampo] !== '') {
@@ -1423,7 +1745,13 @@
         b.classList.toggle('active', b.dataset.tipo === tipoEntregador);
       });
       modal.querySelector('#pm-ent-ent-externo-wrap').hidden = !externo;
-      ['pm-ent-ent-veiculo-wrap', 'pm-ent-ent-placa-wrap', 'pm-ent-ent-app-wrap'].forEach(function (idWrap) {
+      /* Externo: só App + Valor (nome/telefone/placa/corrida etc.
+       * não aparecem nem são obrigatórios; valores antigos ficam
+       * guardados nos campos ocultos e não são apagados). */
+      ['pm-ent-ent-nome-wrap', 'pm-ent-ent-telefone-wrap', 'pm-ent-ent-whatsapp-wrap',
+       'pm-ent-ent-veiculo-wrap', 'pm-ent-ent-placa-wrap', 'pm-ent-ent-app-wrap',
+       'pm-ent-ent-disponibilidade-wrap', 'pm-ent-ent-maquininha-wrap',
+       'pm-ent-ent-observacoes-wrap', 'pm-ent-ent-ativo-wrap'].forEach(function (idWrap) {
         modal.querySelector('#' + idWrap).hidden = externo;
       });
     }
@@ -1434,19 +1762,29 @@
     document.getElementById('pm-ent-ent-ativo').checked =
       e.ativo == null || (e.ativo !== false && Number(e.ativo) !== 0);
     modal.querySelector('[data-acao="salvar"]').addEventListener('click', function () {
-      if (!val('pm-ent-ent-nome').trim()) { feedback('Informe o nome do entregador.', 'warn'); return; }
+      var externo = tipoEntregador === 'externo';
+      if (!externo && !val('pm-ent-ent-nome').trim()) { feedback('Informe o nome do entregador.', 'warn'); return; }
+      if (externo && val('pm-ent-ent-valor') === '') { feedback('Informe o valor do app externo.', 'warn'); return; }
+      var valorExt = externo ? num(val('pm-ent-ent-valor')) : null;
       var payload = {
         tipo: tipoEntregador,
-        plataforma: tipoEntregador === 'externo' ? val('pm-ent-ent-plataforma') : '',
-        solicitado_por: tipoEntregador === 'externo' ? val('pm-ent-ent-solicitado') : 'loja',
-        codigo_corrida: tipoEntregador === 'externo' ? val('pm-ent-ent-codigo-corrida').trim() : '',
-        nome: val('pm-ent-ent-nome').trim(),
+        plataforma: externo ? val('pm-ent-ent-plataforma') : '',
+        externo_app: externo ? val('pm-ent-ent-plataforma') : '',
+        valor_padrao: valorExt,
+        valor: valorExt,
+        externo_valor: valorExt,
+        solicitado_por: e.solicitado_por || 'loja',
+        codigo_corrida: e.codigo_corrida || '',
+        nome: val('pm-ent-ent-nome').trim()
+          || (externo ? (PLATAFORMA[val('pm-ent-ent-plataforma')] || 'Externo') : ''),
         telefone: val('pm-ent-ent-telefone').trim(),
         whatsapp: val('pm-ent-ent-whatsapp').trim(),
-        veiculo: val('pm-ent-ent-veiculo'),
-        placa: val('pm-ent-ent-placa').trim(),
+        veiculo: externo ? '' : val('pm-ent-ent-veiculo'),
+        placa: externo ? '' : val('pm-ent-ent-placa').trim(),
         app_navegacao: val('pm-ent-ent-app'),
         disponibilidade: val('pm-ent-ent-disponibilidade'),
+        maquininha_codigo: externo ? '' : val('pm-ent-ent-maquininha-codigo').trim(),
+        maquininha_empresa: externo ? '' : val('pm-ent-ent-maquininha-empresa').trim(),
         observacoes: val('pm-ent-ent-observacoes').trim(),
         ativo: document.getElementById('pm-ent-ent-ativo').checked ? 1 : 0
       };
@@ -1458,7 +1796,9 @@
 
   /* ---------- Rota do dia ---------- */
   var paradasAtuais = [];
+  var sugestaoAtual = null;
   function renderRota(data) {
+    sugestaoAtual = data.sugestao || null;
     paradasAtuais = data.paradas || [];
     var entregador = data.entregador || {};
     var appPref = entregador.app_navegacao || config.app_navegacao_padrao || 'google';
@@ -1486,13 +1826,48 @@
     var pendentes = paradasAtuais.filter(function (p) {
       return p.status === 'atribuida' || p.status === 'a_caminho';
     });
-    el.innerHTML = paradasAtuais.map(function (p, i) {
+    var ordemExibicao = paradasAtuais.slice();
+    if (sugestaoAtual) {
+      ordemExibicao.sort(function (a, b) {
+        var pa = (a.status === 'atribuida' || a.status === 'a_caminho') ? 0 : 1;
+        var pb = (b.status === 'atribuida' || b.status === 'a_caminho') ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return (num(a.rota_sugerida_ordem) || 999) - (num(b.rota_sugerida_ordem) || 999);
+      });
+    }
+    var bannerSugestao = '';
+    if (sugestaoAtual) {
+      var origemTxt = sugestaoAtual.origem_tipo === 'loja' ? 'a partir da loja'
+        : (sugestaoAtual.origem_tipo === 'posicao' ? 'a partir da posição do entregador' : 'a partir da primeira parada');
+      bannerSugestao = '<div class="pm-ent-item"><h4>Ordem sugerida ' + esc(origemTxt)
+        + (sugestaoAtual.distancia_total_km != null
+          ? ' · ~' + esc(num(sugestaoAtual.distancia_total_km).toLocaleString('pt-BR', { maximumFractionDigits: 1 })) + ' km' : '')
+        + '</h4><p>' + (sugestaoAtual.paradas || []).map(function (sp) {
+            return esc(sp.ordem_sugerida) + '. ' + esc(sp.codigo || ('#' + sp.id))
+              + ' ' + esc(sp.cliente_nome || '');
+          }).join(' · ') + '</p>'
+        + ((sugestaoAtual.avisos || []).length
+          ? '<p class="pm-ent-muted">' + esc(sugestaoAtual.avisos.join(' ')) + '</p>' : '')
+        + '<div class="pm-ent-acoes">'
+        + '<button type="button" class="pm-ent-btn pm-ent-btn-sm pm-ent-btn-primary" data-sugestao-decidir="aceitar">Aceitar sugestão</button>'
+        + '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-sugestao-decidir="recusar">Manter ordem atual</button>'
+        + '</div></div>';
+    }
+    var barraSelecao = pendentes.length >= 2
+      ? '<div class="pm-ent-acoes"><button type="button" class="pm-ent-btn pm-ent-btn-sm" id="pm-ent-btn-sugerir-rota">Sugerir ordem das selecionadas</button>'
+        + '<span class="pm-ent-muted">Marque as paradas e gere a ordem pelo mapa.</span></div>'
+      : '';
+    el.innerHTML = bannerSugestao + barraSelecao + ordemExibicao.map(function (p, i) {
       var nav = p.navegacao || {};
       var pendente = p.status === 'atribuida' || p.status === 'a_caminho';
       var indicePendente = pendentes.indexOf(p);
-      return '<div class="pm-ent-parada"><span class="pm-ent-ordem">' + (i + 1) + '</span>'
-        + '<div class="pm-ent-parada-corpo"><h5>' + esc(p.codigo || ('#' + p.id)) + ' · '
-        + esc(p.cliente_nome || 'Cliente') + ' ' + badgeStatus(p.status) + ' ' + seloModalidade(p) + seloViagem(p) + '</h5>'
+      var numeroParada = pendente
+        ? (num(p.rota_sugerida_ordem) || num(p.parada_numero) || (indicePendente + 1)) : (i + 1);
+      return '<div class="pm-ent-parada"><span class="pm-ent-ordem">' + esc(numeroParada) + '</span>'
+        + '<div class="pm-ent-parada-corpo">'
+        + (pendente ? '<label class="pm-ent-rota-selecionar"><input type="checkbox" data-rota-selecionar="' + esc(p.id) + '" /> Parada ' + esc(numeroParada) + ' — incluir na sugestão</label>' : '')
+        + '<h5>' + esc(p.codigo || ('#' + p.id)) + ' · '
+        + esc(p.cliente_nome || 'Cliente') + ' ' + badgeStatus(p.status) + ' ' + seloModalidade(p) + seloViagem(p) + seloTroco(p) + '</h5>'
         + '<p>' + esc(p.endereco_completo || '') + '</p>'
         + (num(p.valor_a_receber) > 0 ? '<p><strong>Receber ' + moeda(p.valor_a_receber) + '</strong></p>' : '')
         + '<div class="pm-ent-acoes">'
@@ -1504,13 +1879,46 @@
           ? '<a class="pm-ent-btn pm-ent-btn-sm" target="_blank" rel="noopener" href="' + esc(nav.google) + '">Google</a>' : '')
         + '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="detalhe" data-id="' + esc(p.id) + '">Abrir</button>'
         + (p.status === 'atribuida'
-          ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="status" data-status="a_caminho" data-id="' + esc(p.id) + '">Saiu p/ entrega</button>' : '')
+          ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="status" data-status="a_caminho" data-id="' + esc(p.id) + '"'
+            + (num(p.troco_a_levar) > 0 && p.troco_status !== 'confirmado'
+              ? ' data-troco-pendente="' + esc(p.troco_a_levar) + '"' : '')
+            + '>Saiu p/ entrega</button>' : '')
         + (pendente
           ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="entregar" data-id="' + esc(p.id) + '" data-valor="' + esc(p.valor_a_receber || 0) + '">Entregue</button>' : '')
-        + (pendente && indicePendente > 0 ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-mover="-1" data-indice="' + indicePendente + '" aria-label="Subir parada">↑</button>' : '')
-        + (pendente && indicePendente < pendentes.length - 1 ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-mover="1" data-indice="' + indicePendente + '" aria-label="Descer parada">↓</button>' : '')
+        + (pendente && !sugestaoAtual && indicePendente > 0 ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-mover="-1" data-indice="' + indicePendente + '" aria-label="Subir parada">↑</button>' : '')
+        + (pendente && !sugestaoAtual && indicePendente < pendentes.length - 1 ? '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-mover="1" data-indice="' + indicePendente + '" aria-label="Descer parada">↓</button>' : '')
         + '</div></div></div>';
     }).join('');
+    var btnSugerir = el.querySelector('#pm-ent-btn-sugerir-rota');
+    if (btnSugerir) btnSugerir.addEventListener('click', function () {
+      var ids = [];
+      el.querySelectorAll('[data-rota-selecionar]:checked').forEach(function (chk) {
+        ids.push(Number(chk.dataset.rotaSelecionar));
+      });
+      if (ids.length < 2) { feedback('Selecione pelo menos 2 paradas p/ sugerir a ordem.', 'warn'); return; }
+      post(app.dataset.urlRotaSugerir, {
+        entregador_id: Number(val('pm-ent-rota-entregador')),
+        data: val('pm-ent-rota-data'), ids: ids
+      }).then(function (d) {
+        feedback('Ordem sugerida gerada: aceite ou mantenha a atual.'
+          + ((d.avisos || []).length ? ' ' + d.avisos.join(' ') : ''),
+          (d.avisos || []).length ? 'warn' : 'ok');
+        carregarRota();
+      }).catch(function (e) { feedback(e.message, 'err'); });
+    });
+    el.querySelectorAll('[data-sugestao-decidir]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!sugestaoAtual) return;
+        post(app.dataset.urlRotaSugestaoDecidir, {
+          sugestao_id: Number(sugestaoAtual.id),
+          entregador_id: Number(val('pm-ent-rota-entregador')),
+          aceitar: btn.dataset.sugestaoDecidir === 'aceitar' ? 1 : 0
+        }).then(function (d) {
+          feedback((d.avisos || ['Pronto.']).join(' '), 'ok');
+          carregarRota();
+        }).catch(function (e) { feedback(e.message, 'err'); });
+      });
+    });
     el.querySelectorAll('[data-mover]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var i = Number(btn.dataset.indice);
@@ -1537,342 +1945,77 @@
   }
   document.getElementById('pm-ent-btn-rota').addEventListener('click', carregarRota);
 
-  /* ---------- Acerto ---------- */
-  var FORMA = {
-    dinheiro: 'Dinheiro', pix: 'Pix', cartao: 'Cartão',
-    crediario: 'Crediário', sem_cobranca: 'Sem cobrança'
-  };
-  function chipsHtml(pares) {
-    return '<div class="pm-ent-chips">' + pares.map(function (par) {
-      return '<span class="pm-ent-chip">' + esc(par[0]) + '<strong>' + esc(par[1]) + '</strong></span>';
-    }).join('') + '</div>';
-  }
-  function acertoFechadoHtml(a) {
-    var porForma = a.por_forma || {};
-    return '<div class="pm-ent-item"><h4>Acerto ' + esc(a.codigo || ('#' + a.id))
-      + ' · ' + esc(dataBr(a.data)) + '</h4>'
-      + '<p class="pm-ent-muted">' + esc(a.entregas_qtd) + ' entrega(s) · esperado em dinheiro '
-      + moeda(a.esperado_dinheiro) + ' · entregue ao caixa ' + moeda(a.valor_entregue)
-      + ' · diferença ' + moeda(a.diferenca) + ' · taxas ' + moeda(a.taxas_total)
-      + (a.financeiro_status ? ' · financeiro: ' + esc(a.financeiro_status) : '') + '</p>'
-      + (Object.keys(porForma).length
-        ? '<p class="pm-ent-muted">' + Object.keys(porForma).map(function (f) {
-            return esc(FORMA[f] || f) + ' ' + moeda(porForma[f]);
-          }).join(' · ') + '</p>' : '')
-      + ((a.itens || []).length
-        ? '<div class="pm-ent-tabela-wrap"><table class="pm-ent-tabela"><thead><tr>'
-          + '<th>Código</th><th>Cliente</th><th>Forma</th><th class="pm-ent-num">Recebido</th><th class="pm-ent-num">Taxa</th>'
-          + '</tr></thead><tbody>' + a.itens.map(function (it) {
-            return '<tr><td>' + esc(it.codigo || '') + '</td><td>' + esc(it.cliente_nome || '—') + '</td>'
-              + '<td>' + esc(FORMA[it.forma_recebimento] || it.forma_recebimento || '—') + '</td>'
-              + '<td class="pm-ent-num">' + moeda(it.valor_recebido) + '</td>'
-              + '<td class="pm-ent-num">' + moeda(it.taxa_entrega) + '</td></tr>';
-          }).join('') + '</tbody></table></div>' : '')
-      + (PODE.admin && a.financeiro_status === 'pendente'
-        ? '<div class="pm-ent-acoes"><button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="acerto-financeiro" data-id="' + esc(a.id) + '">Gerar financeiro</button></div>' : '')
-      + '</div>';
-  }
-  function carregarAcerto() {
-    var entregadorId = val('pm-ent-acerto-entregador');
-    if (!entregadorId) { feedback('Selecione o entregador.', 'warn'); return; }
-    get(app.dataset.urlAcerto + qs({ entregador_id: entregadorId, data: val('pm-ent-acerto-data') }))
-      .then(function (data) {
-        var previa = data.previa || {};
-        var linhas = previa.entregas || [];
-        var fechados = data.acertos_fechados || [];
-        var el = document.getElementById('pm-ent-acerto-resultado');
-        var pares = [
-          ['Entregas a acertar', String(previa.entregas_qtd || 0)],
-          ['Esperado em dinheiro', moeda(previa.esperado_dinheiro)],
-          ['Recebido total', moeda(previa.esperado_total)],
-          ['Taxas', moeda(previa.taxas_total)]
-        ];
-        Object.keys(previa.por_forma || {}).forEach(function (f) {
-          pares.push([FORMA[f] || f, moeda(previa.por_forma[f])]);
-        });
-        el.innerHTML = chipsHtml(pares)
-          + (linhas.length
-            ? '<div class="pm-ent-tabela-wrap"><table class="pm-ent-tabela"><thead><tr>'
-              + '<th>Código</th><th>Cliente</th><th>Forma</th><th class="pm-ent-num">Taxa</th>'
-              + '<th class="pm-ent-num">Recebido</th><th>Entregue em</th></tr></thead><tbody>'
-              + linhas.map(function (l) {
-                return '<tr><td>' + esc(l.codigo || ('#' + l.id)) + '</td><td>' + esc(l.cliente_nome || '—') + '</td>'
-                  + '<td>' + esc(FORMA[l.forma_recebimento] || l.forma_recebimento || '—') + '</td>'
-                  + '<td class="pm-ent-num">' + moeda(l.taxa_entrega) + '</td>'
-                  + '<td class="pm-ent-num">' + moeda(l.valor_recebido) + '</td>'
-                  + '<td>' + esc(dataBr(l.entregue_em)) + '</td></tr>';
-              }).join('') + '</tbody></table></div>'
-            : '<div class="pm-ent-vazia">Nada a acertar neste dia.</div>')
-          + (PODE.admin && linhas.length
-            ? '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" id="pm-ent-btn-acerto-fechar">Fechar acerto do dia</button></div>'
-            : (linhas.length ? '<p class="pm-ent-muted">Só administrador fecha o acerto.</p>' : ''))
-          + (fechados.length ? '<h3>Acertos já fechados neste dia</h3>' + fechados.map(acertoFechadoHtml).join('') : '');
-        el.querySelectorAll('[data-acao="acerto-financeiro"]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            post(app.dataset.urlAcertoFinanceiro, { acerto_id: Number(btn.dataset.id) })
-              .then(function (d) {
-                feedback('Financeiro do acerto gerado.'
-                  + ((d.avisos || []).length ? ' ' + d.avisos.join(' ') : ''),
-                  (d.avisos || []).length ? 'warn' : 'ok');
-                carregarAcerto();
-              }).catch(function (e) { feedback(e.message, 'err'); });
-          });
-        });
-        var btn = document.getElementById('pm-ent-btn-acerto-fechar');
-        if (btn) btn.addEventListener('click', function () {
-          var modal = abrirModal('Fechar acerto',
-            '<div class="pm-ent-form">'
-            + '<p class="pm-ent-muted">Esperado em dinheiro: <strong>' + moeda(previa.esperado_dinheiro) + '</strong> '
-            + '(' + esc(previa.entregas_qtd) + ' entrega(s), taxas ' + moeda(previa.taxas_total) + ').</p>'
-            + '<div><label for="pm-ent-acerto-valor-entregue">Dinheiro entregue ao caixa (R$)</label>'
-            + '<input id="pm-ent-acerto-valor-entregue" type="number" min="0" step="0.01" value="'
-            + esc(num(previa.esperado_dinheiro).toFixed(2)) + '" /></div>'
-            + '<div><label for="pm-ent-acerto-observacoes">Observações (opcional)</label>'
-            + '<textarea id="pm-ent-acerto-observacoes"></textarea></div>'
-            + '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="confirmar">Fechar acerto</button>'
-            + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Cancelar</button></div></div>');
-          modal.querySelector('[data-acao="confirmar"]').addEventListener('click', function () {
-            if (val('pm-ent-acerto-valor-entregue') === '') {
-              feedback('Informe o valor em dinheiro entregue ao caixa.', 'warn'); return;
-            }
-            post(app.dataset.urlAcertoFechar, {
-              uuid: uuid(),
-              entregador_id: Number(entregadorId),
-              data: val('pm-ent-acerto-data'),
-              valor_entregue: num(val('pm-ent-acerto-valor-entregue')),
-              observacoes: val('pm-ent-acerto-observacoes').trim()
-            }).then(function (d) {
-              var a = d.acerto || {};
-              feedback('Acerto ' + (a.codigo || '') + ' fechado · diferença ' + moeda(a.diferenca) + '.'
-                + ((d.avisos || []).length ? ' ' + d.avisos.join(' ') : ''),
-                (d.avisos || []).length ? 'warn' : 'ok');
-              fecharModal();
-              carregarAcerto();
-            }).catch(function (e) { feedback(e.message, 'err'); });
-          });
-        });
-      }).catch(function (e) { feedback(e.message, 'err'); });
-  }
-  document.getElementById('pm-ent-btn-acerto').addEventListener('click', carregarAcerto);
-
-  /* Relatórios: renderizador comum do Core (pm_relatorios_comum). */
-  /* ---------- Pagamento dos entregadores (admin) ---------- */
-  function carregarPagamentos() {
-    preencherSelectsEntregadores();
-    get(app.dataset.urlPagamentoListar + qs({
-      inicio: val('pm-ent-pag-inicio'), fim: val('pm-ent-pag-fim'),
-      entregador_id: val('pm-ent-pag-entregador')
-    })).then(function (data) {
-      var grupos = data.entregadores || [];
-      var el = document.getElementById('pm-ent-pag-lista');
-      el.innerHTML = grupos.length ? grupos.map(function (g) {
-        return '<div class="pm-ent-item"><h4>' + esc(g.entregador_nome) + '</h4>'
-          + '<p class="pm-ent-muted">A pagar: <strong>' + moeda(g.a_pagar_total) + '</strong> ('
-          + esc(g.a_pagar_qtd) + ') · Pagos no período: ' + moeda(g.pagos_total)
-          + ' (' + esc(g.pagos_qtd) + ')</p>'
-          + '<div class="pm-ent-tabela-wrap"><table class="pm-ent-tabela"><thead><tr>'
-          + '<th>Código</th><th>Tipo</th><th>Bairro</th><th>Entregue em</th>'
-          + '<th class="pm-ent-num">Valor</th><th>Origem do valor</th><th>Situação</th>'
-          + '</tr></thead><tbody>'
-          + (g.itens || []).map(function (i) {
-              return '<tr><td>' + esc(i.codigo) + '</td><td>'
-                + esc(i.modalidade === 'retirada' ? 'Retirada' : 'Entrega') + '</td><td>'
-                + esc(i.bairro || '—') + '</td><td>' + esc(dataBr(i.entregue_em)) + '</td>'
-                + '<td class="pm-ent-num">' + moeda(i.valor) + '</td><td>'
-                + esc(i.origem_valor === 'tabela' ? 'Tabela' : (i.origem_valor === 'taxa' ? 'Taxa' : 'Sem tarifa'))
-                + '</td><td>' + (i.externo_cliente ? 'Externo (cliente)'
-                  : (i.pagamento_id ? 'Pago' : 'A pagar')) + '</td></tr>';
-            }).join('')
-          + '</tbody></table></div>'
-          + (g.a_pagar_qtd ? '<div class="pm-ent-acoes">'
-            + '<button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="pag-gerar" data-id="'
-            + esc(g.entregador_id) + '" data-nome="' + esc(g.entregador_nome)
-            + '" data-total="' + esc(g.a_pagar_total) + '" data-qtd="' + esc(g.a_pagar_qtd)
-            + '">Gerar pagamento</button></div>' : '')
-          + '</div>';
-      }).join('') : '<div class="pm-ent-vazia">Nenhuma entrega concluída no período.</div>';
-      el.querySelectorAll('[data-acao="pag-gerar"]').forEach(function (btn) {
-        btn.addEventListener('click', function () { modalGerarPagamento(btn); });
-      });
-    }).catch(function (e) { feedback(e.message, 'err'); });
-    get(app.dataset.urlPagamentos).then(function (data) {
-      var lista = data.pagamentos || [];
-      var el = document.getElementById('pm-ent-pag-gerados');
-      el.innerHTML = lista.length ? lista.map(function (p) {
-        return '<div class="pm-ent-item"><h4>' + esc(p.codigo) + ' · ' + esc(p.entregador_nome)
-          + ' · ' + moeda(p.total) + '</h4>'
-          + '<p class="pm-ent-muted">' + esc(dataBr(p.inicio)) + ' a ' + esc(dataBr(p.fim))
-          + ' · ' + esc(p.entregas_qtd) + ' entrega(s) · ' + esc(p.forma_pagamento)
-          + ' · vencimento ' + esc(dataBr(p.vencimento)) + ' · ' + esc(p.financeiro_status)
-          + (p.lancamento_id ? ' · lançamento #' + esc(p.lancamento_id) : '') + '</p>'
-          + (p.financeiro_status === 'pendente' && !p.lancamento_id
-            ? '<div class="pm-ent-acoes"><button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="pag-financeiro" data-id="'
-              + esc(p.id) + '">Gerar financeiro</button></div>' : '')
-          + '</div>';
-      }).join('') : '<div class="pm-ent-vazia">Nenhum pagamento gerado ainda.</div>';
-      el.querySelectorAll('[data-acao="pag-financeiro"]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          post(app.dataset.urlPagamentoFinanceiro, { pagamento_id: Number(btn.dataset.id) })
-            .then(function (d) {
-              feedback('Financeiro do pagamento gerado.'
-                + ((d.avisos || []).length ? ' ' + d.avisos.join(' ') : ''),
-                (d.avisos || []).length ? 'warn' : 'ok');
-              carregarPagamentos();
-            }).catch(function (e) { feedback(e.message, 'err'); });
-        });
-      });
-    }).catch(function (e) { feedback(e.message, 'err'); });
-  }
-  function modalGerarPagamento(btn) {
-    var modal = abrirModal('Gerar pagamento',
-      '<div class="pm-ent-form"><p class="pm-ent-muted">' + esc(btn.dataset.nome) + ' · '
-      + esc(btn.dataset.qtd) + ' entrega(s) · <strong>' + moeda(btn.dataset.total) + '</strong> · '
-      + esc(dataBr(val('pm-ent-pag-inicio'))) + ' a ' + esc(dataBr(val('pm-ent-pag-fim'))) + '</p>'
-      + '<div class="pm-ent-grid">'
-      + '<div><label for="pm-ent-pag-forma">Forma</label><select id="pm-ent-pag-forma">'
-      + '<option>Pix</option><option>Dinheiro</option><option>Boleto</option>'
-      + '<option>Cartão de Crédito</option><option>Depósito</option></select></div>'
-      + '<div><label for="pm-ent-pag-vencimento">Vencimento</label>'
-      + '<input id="pm-ent-pag-vencimento" type="date" /></div>'
-      + '<div><label><input id="pm-ent-pag-pago" type="checkbox" /> Já pago</label></div>'
-      + '</div><div><label for="pm-ent-pag-obs">Observações (opcional)</label>'
-      + '<textarea id="pm-ent-pag-obs"></textarea></div>'
-      + '<div class="pm-ent-actions"><button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="confirmar">Gerar pagamento</button>'
-      + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Cancelar</button></div></div>');
-    modal.querySelector('[data-acao="confirmar"]').addEventListener('click', function () {
-      post(app.dataset.urlPagamentoGerar, {
-        uuid: uuid(), entregador_id: Number(btn.dataset.id),
-        inicio: val('pm-ent-pag-inicio'), fim: val('pm-ent-pag-fim'),
-        forma_pagamento: val('pm-ent-pag-forma'),
-        vencimento: val('pm-ent-pag-vencimento') || null,
-        pago: document.getElementById('pm-ent-pag-pago').checked,
-        observacoes: val('pm-ent-pag-obs').trim()
-      }).then(function (d) {
-        var p = d.pagamento || {};
-        feedback('Pagamento ' + (p.codigo || '') + ' gerado · ' + moeda(p.total) + '.'
-          + ((d.avisos || []).length ? ' ' + d.avisos.join(' ') : ''),
-          (d.avisos || []).length ? 'warn' : 'ok');
-        fecharModal();
-        carregarPagamentos();
-      }).catch(function (e) { feedback(e.message, 'err'); });
-    });
-  }
-  function modalTabelaPagamento() {
-    get(app.dataset.urlPagamentoTabela).then(function (data) {
-      var tarifas = data.tarifas || [];
-      var modal = abrirModal('Tabela de valores do entregador',
-        '<div class="pm-ent-form">'
-        + '<p class="pm-ent-muted">Regra mais específica vence e substitui a taxa (nunca soma). Sem regra, vale a taxa da entrega; retirada sem regra vale R$ 0,00.</p>'
-        + (tarifas.length ? tarifas.map(function (t) {
-            return '<div class="pm-ent-item"><h4>' + esc(t.nome || 'Regra') + ' · ' + moeda(t.valor)
-              + (t.ativo ? '' : ' <span class="pm-ent-badge pm-ent-badge-err">Inativa</span>') + '</h4>'
-              + '<p class="pm-ent-muted">' + esc([
-                  t.modalidade === 'retirada' ? 'Retirada' : (t.modalidade === 'entrega' ? 'Entrega' : 'Todas'),
-                  t.bairro || '', t.distancia_ate_km != null ? 'até ' + t.distancia_ate_km + ' km' : '',
-                  t.urgencia || ''].filter(Boolean).join(' · ')) + '</p>'
-              + '<div class="pm-ent-acoes">'
-              + '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="tarifa-editar" data-id="' + esc(t.id) + '">Editar</button>'
-              + '<button type="button" class="pm-ent-btn pm-ent-btn-sm" data-acao="tarifa-excluir" data-id="' + esc(t.id) + '">Excluir</button>'
-              + '</div></div>';
-          }).join('') : '<div class="pm-ent-vazia">Nenhuma regra. Vale a taxa de cada entrega.</div>')
-        + '<div class="pm-ent-actions">'
-        + '<button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="tarifa-nova">+ Nova regra</button>'
-        + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Fechar</button></div></div>');
-      modal.querySelector('[data-acao="tarifa-nova"]').addEventListener('click', function () {
-        modalTarifa(null);
-      });
-      modal.querySelectorAll('[data-acao="tarifa-editar"]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          modalTarifa(tarifas.filter(function (t) { return String(t.id) === btn.dataset.id; })[0]);
-        });
-      });
-      modal.querySelectorAll('[data-acao="tarifa-excluir"]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          if (!window.confirm('Excluir esta regra da tabela?')) return;
-          post(app.dataset.urlPagamentoTabelaExcluir, { id: Number(btn.dataset.id) })
-            .then(function () { feedback('Regra excluída.', 'ok'); modalTabelaPagamento(); carregarPagamentos(); })
-            .catch(function (e) { feedback(e.message, 'err'); });
-        });
-      });
-    }).catch(function (e) { feedback(e.message, 'err'); });
-  }
-  function modalTarifa(t) {
-    t = t || {};
-    var modal = abrirModal(t.id ? 'Editar regra' : 'Nova regra',
-      '<div class="pm-ent-form"><div class="pm-ent-grid">'
-      + '<div><label for="pm-ent-tar-nome">Nome</label>'
-      + '<input id="pm-ent-tar-nome" type="text" value="' + esc(t.nome || '') + '" /></div>'
-      + '<div><label for="pm-ent-tar-modalidade">Modalidade</label>'
-      + '<select id="pm-ent-tar-modalidade"><option value="">Todas</option>'
-      + '<option value="entrega">Entrega</option><option value="retirada">Retirada</option></select></div>'
-      + '<div><label for="pm-ent-tar-bairro">Bairro (opcional)</label>'
-      + '<input id="pm-ent-tar-bairro" type="text" value="' + esc(t.bairro || '') + '" /></div>'
-      + '<div><label for="pm-ent-tar-distancia">Distância até (km, opcional)</label>'
-      + '<input id="pm-ent-tar-distancia" type="number" min="0" step="0.1" value="'
-      + esc(t.distancia_ate_km != null ? t.distancia_ate_km : '') + '" /></div>'
-      + '<div><label for="pm-ent-tar-urgencia">Urgência</label>'
-      + '<select id="pm-ent-tar-urgencia"><option value="">Todas</option>'
-      + '<option value="normal">Normal</option><option value="alta">Alta</option>'
-      + '<option value="urgente">Urgente</option></select></div>'
-      + '<div><label for="pm-ent-tar-valor">Valor por entrega (R$)</label>'
-      + '<input id="pm-ent-tar-valor" type="number" min="0" step="0.01" value="'
-      + esc(num(t.valor).toFixed(2)) + '" /></div>'
-      + '<div><label><input id="pm-ent-tar-ativo" type="checkbox"'
-      + (t.ativo === false ? '' : ' checked') + ' /> Ativa</label></div>'
-      + '</div><div class="pm-ent-actions">'
-      + '<button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="confirmar">Salvar regra</button>'
-      + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Cancelar</button></div></div>');
-    document.getElementById('pm-ent-tar-modalidade').value = t.modalidade || '';
-    document.getElementById('pm-ent-tar-urgencia').value = t.urgencia || '';
-    modal.querySelector('[data-acao="confirmar"]').addEventListener('click', function () {
-      post(app.dataset.urlPagamentoTabelaSalvar, {
-        id: t.id || null, nome: val('pm-ent-tar-nome').trim(),
-        modalidade: val('pm-ent-tar-modalidade'), bairro: val('pm-ent-tar-bairro').trim(),
-        distancia_ate_km: val('pm-ent-tar-distancia') === '' ? null : num(val('pm-ent-tar-distancia')),
-        urgencia: val('pm-ent-tar-urgencia'), valor: num(val('pm-ent-tar-valor')),
-        ativo: document.getElementById('pm-ent-tar-ativo').checked
-      }).then(function () {
-        feedback('Regra salva.', 'ok');
-        modalTabelaPagamento();
-        carregarPagamentos();
-      }).catch(function (e) { feedback(e.message, 'err'); });
-    });
-  }
-  var btnPagListar = document.getElementById('pm-ent-btn-pag-listar');
-  if (btnPagListar) btnPagListar.addEventListener('click', carregarPagamentos);
-  var btnPagTabela = document.getElementById('pm-ent-btn-pag-tabela');
-  if (btnPagTabela) btnPagTabela.addEventListener('click', modalTabelaPagamento);
-
   /* ---------- Acesso do entregador ao app (admin) ---------- */
+  /* Código de acesso próprio (aparece só ao gerar) + vínculo
+     opcional com usuário do sistema; login/senha ficam de reserva. */
   function modalAcessoEntregador(e) {
-    get(app.dataset.urlAcessoStatus + qs({ entregador_id: e.id })).then(function (data) {
-      var a = data.acesso || {};
+    Promise.all([
+      get(app.dataset.urlAcessoStatus + qs({ entregador_id: e.id })),
+      get(app.dataset.urlUsuarios).catch(function () { return { usuarios: [] }; })
+    ]).then(function (res) {
+      var a = res[0].acesso || {};
+      var usuarios = res[1].usuarios || [];
       var linkApp = app.dataset.urlAppEntregador || '';
+      var opcoesUsuarios = '<option value="">Sem vínculo</option>' + usuarios.map(function (u) {
+        return '<option value="' + esc(u.id) + '"' + (Number(a.usuario_id) === Number(u.id) ? ' selected' : '') + '>' + esc(u.nome) + '</option>';
+      }).join('');
       var modal = abrirModal('Acesso ao app · ' + e.nome,
         '<div class="pm-ent-form">'
         + '<p class="pm-ent-muted">App do entregador: <strong>' + esc(linkApp) + '</strong>'
-        + (a.tem_acesso ? '<br />Login atual: <strong>' + esc(a.login) + '</strong>'
-          + (a.token_ativo ? ' · sessão ativa' : ' · sem sessão ativa') : '<br />Sem acesso definido.')
+        + '<br />Código de acesso: <strong>' + (a.tem_codigo_acesso ? 'gerado' + (a.codigo_acesso_gerado_em ? ' em ' + esc(dataBr(a.codigo_acesso_gerado_em)) : '') : 'não gerado') + '</strong>'
+        + (a.usuario_id ? '<br />Usuário do sistema: <strong>' + esc(a.usuario_nome || ('#' + a.usuario_id)) + '</strong>' + (a.usuario_ativo === false ? ' (desativado — acesso bloqueado)' : '') : '')
+        + (a.tem_acesso ? '<br />Login reserva: <strong>' + esc(a.login) + '</strong>' : '<br />Sem login reserva.')
+        + (a.token_ativo ? ' · sessão ativa' : ' · sem sessão ativa')
         + '</p>'
+        + '<div id="pm-ent-codigo-novo"></div>'
         + '<div class="pm-ent-grid">'
-        + '<div><label for="pm-ent-acesso-login">Login</label>'
+        + '<div><label for="pm-ent-acesso-usuario">Usuário do sistema vinculado</label>'
+        + '<select id="pm-ent-acesso-usuario">' + opcoesUsuarios + '</select></div>'
+        + '<div><label for="pm-ent-acesso-login">Login reserva</label>'
         + '<input id="pm-ent-acesso-login" type="text" autocapitalize="none" value="' + esc(a.login || '') + '" /></div>'
-        + '<div><label for="pm-ent-acesso-senha">Senha (mín. 6)</label>'
+        + '<div><label for="pm-ent-acesso-senha">Senha reserva (mín. 6)</label>'
         + '<input id="pm-ent-acesso-senha" type="password" autocomplete="new-password" /></div>'
         + '</div>'
         + '<div class="pm-ent-actions">'
-        + '<button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="definir">Definir acesso</button>'
+        + '<button type="button" class="pm-ent-btn pm-ent-btn-primary" data-acao="gerar-codigo">' + (a.tem_codigo_acesso ? 'Regenerar código' : 'Gerar código de acesso') + '</button>'
+        + '<button type="button" class="pm-ent-btn" data-acao="vincular">Salvar vínculo</button>'
+        + '<button type="button" class="pm-ent-btn" data-acao="definir">Definir login reserva</button>'
         + (a.token_ativo ? '<button type="button" class="pm-ent-btn" data-acao="revogar">Revogar sessão</button>' : '')
-        + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Fechar</button></div></div>');
+        + '<button type="button" class="pm-ent-btn" data-acao="fechar-modal">Fechar</button></div>'
+        + '<p class="pm-ent-muted">O código aparece uma única vez, ao gerar. Regenerar ou trocar o vínculo derruba a sessão atual; desativar o usuário vinculado bloqueia o acesso.</p></div>');
+      function usuarioSelecionado() {
+        var v = val('pm-ent-acesso-usuario');
+        return v === '' ? null : Number(v);
+      }
+      modal.querySelector('[data-acao="gerar-codigo"]').addEventListener('click', function () {
+        if (a.tem_codigo_acesso && !window.confirm('Regenerar o código? O código atual e a sessão do entregador deixam de valer.')) return;
+        post(app.dataset.urlAcessoCodigo, {
+          entregador_id: Number(e.id), usuario_vinculo_id: usuarioSelecionado()
+        }).then(function (d) {
+          document.getElementById('pm-ent-codigo-novo').innerHTML =
+            '<p class="pm-ent-muted">Código de acesso (anote agora, não aparece de novo):</p>'
+            + '<p style="font-size:1.6em;font-weight:700;letter-spacing:.08em">' + esc(d.codigo_acesso || '') + '</p>';
+          feedback('Código gerado. Passe ao entregador junto com o app da loja.', 'ok');
+          carregarEntregadores();
+        }).catch(function (err) { feedback(err.message, 'err'); });
+      });
+      modal.querySelector('[data-acao="vincular"]').addEventListener('click', function () {
+        post(app.dataset.urlAcessoVincular, {
+          entregador_id: Number(e.id), usuario_vinculo_id: usuarioSelecionado()
+        }).then(function () {
+          feedback('Vínculo salvo. A sessão anterior foi revogada.', 'ok');
+          fecharModal(); carregarEntregadores();
+        }).catch(function (err) { feedback(err.message, 'err'); });
+      });
       modal.querySelector('[data-acao="definir"]').addEventListener('click', function () {
         post(app.dataset.urlAcessoDefinir, {
           entregador_id: Number(e.id),
           login: val('pm-ent-acesso-login').trim(),
-          senha: val('pm-ent-acesso-senha')
+          senha: val('pm-ent-acesso-senha'),
+          usuario_vinculo_id: usuarioSelecionado()
         }).then(function () {
-          feedback('Acesso definido. Passe o link do app, o login e a senha ao entregador.', 'ok');
-          fecharModal();
-          carregarEntregadores();
+          feedback('Login reserva definido.', 'ok');
+          fecharModal(); carregarEntregadores();
         }).catch(function (err) { feedback(err.message, 'err'); });
       });
       var btnRevogar = modal.querySelector('[data-acao="revogar"]');
@@ -1880,8 +2023,7 @@
         post(app.dataset.urlAcessoRevogar, { entregador_id: Number(e.id) })
           .then(function () {
             feedback('Sessão do entregador revogada.', 'ok');
-            fecharModal();
-            carregarEntregadores();
+            fecharModal(); carregarEntregadores();
           }).catch(function (err) { feedback(err.message, 'err'); });
       });
     }).catch(function (err) { feedback(err.message, 'err'); });
@@ -2012,24 +2154,53 @@
       });
     });
     if (!pontos.length) return '';
-    var projetar = projecaoMapa(pontos, 640, 360, 44);
-    var html = '<svg class="pm-ent-mapa-svg" viewBox="0 0 640 360" role="img" '
-      + 'aria-label="Posição relativa dos entregadores e destinos">';
-    for (var gx = 64; gx < 640; gx += 64) {
-      html += '<line class="pm-ent-mapa-grade" x1="' + gx + '" y1="0" x2="' + gx + '" y2="360" />';
+    // Mapa com ruas: tiles OSM servidos pela própria base.
+    var W = 640, H = 360;
+    var lats = pontos.map(function (p) { return p.latitude; });
+    var lngs = pontos.map(function (p) { return p.longitude; });
+    var latC = (Math.min.apply(null, lats) + Math.max.apply(null, lats)) / 2;
+    var lngC = (Math.min.apply(null, lngs) + Math.max.apply(null, lngs)) / 2;
+    var span = Math.max(Math.max.apply(null, lats) - Math.min.apply(null, lats),
+      Math.max.apply(null, lngs) - Math.min.apply(null, lngs), 0.004);
+    var z = Math.max(12, Math.min(17, Math.floor(Math.log2(360 / span)) - 1));
+    function mundo(lat, lng) {
+      var n = Math.pow(2, z) * 256;
+      var x = (lng + 180) / 360 * n;
+      var rad = lat * Math.PI / 180;
+      var y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n;
+      return [x, y];
     }
-    for (var gy = 60; gy < 360; gy += 60) {
-      html += '<line class="pm-ent-mapa-grade" x1="0" y1="' + gy + '" x2="640" y2="' + gy + '" />';
+    var centro = mundo(latC, lngC);
+    var ox = centro[0] - W / 2, oy = centro[1] - H / 2;
+    function projetar(lat, lng) {
+      var m = mundo(lat, lng);
+      return [m[0] - ox, m[1] - oy];
+    }
+    var html = '<svg class="pm-ent-mapa-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" '
+      + 'aria-label="Mapa com ruas: entregadores e destinos">';
+    var tileUrl = app.dataset.urlMapaTile || '';
+    if (tileUrl) {
+      var tx0 = Math.floor(ox / 256), tx1 = Math.floor((ox + W) / 256);
+      var ty0 = Math.floor(oy / 256), ty1 = Math.floor((oy + H) / 256);
+      for (var tx = tx0; tx <= tx1; tx++) {
+        for (var ty = ty0; ty <= ty1; ty++) {
+          html += '<image href="' + esc(tileUrl + '?z=' + z + '&x=' + tx + '&y=' + ty)
+            + '" x="' + (tx * 256 - ox).toFixed(1) + '" y="' + (ty * 256 - oy).toFixed(1)
+            + '" width="256" height="256" />';
+        }
+      }
     }
     entregadores.forEach(function (e) {
       (e.entregas_ativas || []).forEach(function (d) {
         var cd = coordMapa(d.latitude, d.longitude);
         if (!cd) return;
         var p = projetar(cd.latitude, cd.longitude);
-        html += '<rect class="pm-ent-mapa-destino" x="' + (p[0] - 6).toFixed(1)
-          + '" y="' + (p[1] - 6).toFixed(1) + '" width="12" height="12" rx="3" />'
-          + '<text class="pm-ent-mapa-rotulo" x="' + (p[0] + 10).toFixed(1)
-          + '" y="' + (p[1] + 4).toFixed(1) + '">' + esc(d.codigo || '') + '</text>';
+        html += '<circle class="pm-ent-mapa-destino" cx="' + p[0].toFixed(1)
+          + '" cy="' + p[1].toFixed(1) + '" r="11" />'
+          + '<text class="pm-ent-mapa-parada-numero" x="' + p[0].toFixed(1)
+          + '" y="' + (p[1] + 4.5).toFixed(1) + '">' + esc(d.parada_numero || '') + '</text>'
+          + '<text class="pm-ent-mapa-rotulo" x="' + p[0].toFixed(1)
+          + '" y="' + (p[1] + 26).toFixed(1) + '">' + esc(d.codigo || '') + '</text>';
       });
     });
     entregadores.forEach(function (e) {
@@ -2049,8 +2220,8 @@
         + '" y="' + (p[1] + 30).toFixed(1) + '">' + esc(e.nome || '') + '</text></g>';
     });
     return html + '</svg>'
-      + '<p class="pm-ent-muted">Desenho esquemático (sem ruas): ● entregador, '
-      + '■ destino. Toque num entregador p/ ver entregas e rota.</p>';
+      + '<p class="pm-ent-muted">● entregador (última localização, mesmo sem sinal), '
+      + 'círculo numerado = parada na ordem da rota. Ruas © OpenStreetMap. Toque num entregador p/ ver entregas e rota.</p>';
   }
   var SINAL_MAPA = {
     ok: ['Ao vivo', 'ok'], atrasado: ['Atrasado', 'warn'],
@@ -2084,7 +2255,7 @@
         + '<h4>' + esc(e.nome || 'Entregador') + ' '
         + '<span class="pm-ent-badge pm-ent-badge-' + sinal[1] + '">' + sinal[0] + '</span></h4>'
         + '<p class="pm-ent-muted">'
-        + esc([e.veiculo, e.placa].filter(Boolean).join(' · ') || 'Sem veículo informado')
+        + esc([e.veiculo, e.placa, rotuloMaquininha(e)].filter(Boolean).join(' · ') || 'Sem veículo informado')
         + ' · posição <span data-mapa-idade="' + esc(e.id) + '">'
         + esc(idadeTexto(idadeSegMapa(e))) + '</span>'
         + (detalhes.length ? ' · ' + esc(detalhes.join(' · ')) : '')
@@ -2155,8 +2326,9 @@
       + ' — entregas ativas</h4>';
     html += ativas.length ? ativas.map(function (d) {
       var cd = coordMapa(d.latitude, d.longitude);
-      return '<p>' + esc(d.codigo || ('#' + d.id)) + ' · ' + esc(d.cliente_nome || 'Cliente')
-        + (d.bairro ? ' · ' + esc(d.bairro) : '') + ' ' + badgeStatus(d.status)
+      return '<p><strong>' + esc(d.parada_numero || '') + '.</strong> '
+        + esc(d.codigo || ('#' + d.id)) + ' · ' + esc(d.cliente_nome || 'Cliente')
+        + (d.bairro ? ' · ' + esc(d.bairro) : '') + ' ' + badgeStatus(d.status) + seloTroco(d)
         + (cd ? ' <a target="_blank" rel="noopener" href="' + esc(linkMapsMapa(cd))
           + '">Maps</a>' : '') + '</p>';
     }).join('') : '<p class="pm-ent-muted">Nenhuma entrega ativa.</p>';
@@ -2217,8 +2389,288 @@
     });
   });
 
+
+  /* ---------- Mensagens dos entregadores (lado da loja) ----------
+   * Contador de atenção (mensagem nova + vale pedido) na aba e em
+   * aviso visível em qualquer aba, atualizado de 30 em 30s e ao
+   * voltar p/ a página. Lista por entregador, conversa, responder
+   * (vai p/ o app dele) e marcar lida. Vale solicitado continua
+   * chamando atenção até o Financeiro gerar/cancelar. */
+  var conversasCache = [];
+  var conversaAbertaId = null;
+  var contadorMensagens = { nao_lidas: 0, vales_solicitados: 0, total: 0 };
+  var tituloOriginal = document.title;
+  function aplicarContadorMensagens(c) {
+    if (!c) return;
+    contadorMensagens = {
+      nao_lidas: Number(c.nao_lidas || 0),
+      vales_solicitados: Number(c.vales_solicitados || 0),
+      total: Number(c.total || 0)
+    };
+    ['pm-ent-msg-badge', 'pm-ent-msg-badge-secao'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.hidden = contadorMensagens.total <= 0;
+      el.textContent = contadorMensagens.total > 99 ? '99+' : String(contadorMensagens.total);
+      el.title = contadorMensagens.nao_lidas + ' mensagem(ns) nova(s), '
+        + contadorMensagens.vales_solicitados + ' vale(s) pedido(s)';
+    });
+    document.title = contadorMensagens.total > 0
+      ? '(' + contadorMensagens.total + ') ' + tituloOriginal : tituloOriginal;
+    atualizarAvisoMensagens();
+  }
+  function atualizarAvisoMensagens() {
+    var aviso = document.getElementById('pm-ent-msg-aviso');
+    if (!aviso) return;
+    var mostrar = PODE.operar && contadorMensagens.total > 0 && abaAtual !== 'mensagens';
+    aviso.hidden = !mostrar;
+    if (!mostrar) return;
+    var partes = [];
+    if (contadorMensagens.nao_lidas > 0) {
+      partes.push(contadorMensagens.nao_lidas + ' mensagem(ns) nova(s) de entregador');
+    }
+    if (contadorMensagens.vales_solicitados > 0) {
+      partes.push(contadorMensagens.vales_solicitados
+        + ' vale(s) pedido(s) aguardando o Financeiro');
+    }
+    document.getElementById('pm-ent-msg-aviso-texto').textContent =
+      'Atenção: ' + partes.join(' e ') + '.';
+  }
+  function buscarContadorMensagens() {
+    if (!PODE.operar || !app.dataset.urlMensagensContador) return;
+    get(app.dataset.urlMensagensContador).then(function (data) {
+      var antes = contadorMensagens.total;
+      aplicarContadorMensagens(data.contador);
+      if (abaAtual === 'mensagens' && contadorMensagens.total !== antes) {
+        carregarMensagens();
+      }
+    }).catch(function () { /* contador é acessório: mantém o último */ });
+  }
+  function renderListaMensagens() {
+    var el = document.getElementById('pm-ent-msg-lista');
+    if (!el) return;
+    var busca = val('pm-ent-msg-busca').trim().toLowerCase();
+    var lista = conversasCache.filter(function (c) {
+      return !busca || String(c.entregador_nome || '').toLowerCase().indexOf(busca) >= 0;
+    });
+    if (!lista.length) {
+      el.innerHTML = '<div class="pm-ent-vazia">'
+        + (busca ? 'Nenhum entregador com esse nome.' : 'Nenhum entregador cadastrado.') + '</div>';
+      return;
+    }
+    el.innerHTML = lista.map(function (c) {
+      var ultima = c.ultima
+        ? (c.ultima.autor === 'central' ? 'Você: ' : '') + c.ultima.texto : 'Sem mensagens ainda.';
+      return '<button type="button" class="pm-ent-msg-item'
+        + (Number(c.atencao) > 0 ? ' pm-ent-msg-item-atencao' : '')
+        + (String(conversaAbertaId) === String(c.entregador_id) ? ' pm-ent-msg-item-aberta' : '')
+        + '" data-msg-entregador="' + esc(c.entregador_id) + '">'
+        + '<span class="pm-ent-msg-item-topo"><strong>' + esc(c.entregador_nome) + '</strong>'
+        + (c.ativo ? '' : ' <span class="pm-ent-badge pm-ent-badge-err">Desativado</span>')
+        + (Number(c.nao_lidas) > 0
+          ? ' <span class="pm-ent-badge pm-ent-badge-warn">' + esc(c.nao_lidas) + ' nova(s)</span>' : '')
+        + (Number(c.vales_solicitados) > 0
+          ? ' <span class="pm-ent-badge pm-ent-badge-warn">Vale pedido</span>' : '')
+        + '</span>'
+        + '<span class="pm-ent-msg-item-texto">' + esc(ultima) + '</span>'
+        + (c.ultima ? '<span class="pm-ent-msg-item-data">' + esc(dataBr(c.ultima.criado_em)) + '</span>' : '')
+        + '</button>';
+    }).join('');
+    el.querySelectorAll('[data-msg-entregador]').forEach(function (btn) {
+      btn.addEventListener('click', function () { abrirConversa(btn.dataset.msgEntregador); });
+    });
+  }
+  function carregarMensagens() {
+    if (!app.dataset.urlMensagens) return;
+    get(app.dataset.urlMensagens).then(function (data) {
+      conversasCache = data.conversas || [];
+      aplicarContadorMensagens(data.contador);
+      renderListaMensagens();
+      if (conversaAbertaId) abrirConversa(conversaAbertaId, true);
+    }).catch(function (e) { feedback(e.message, 'err'); });
+  }
+  function valeMensagemHtml(v) {
+    var solicitado = v.status === 'solicitado';
+    var valor = v.solicitado_valor != null ? v.solicitado_valor : v.valor;
+    return '<div class="pm-ent-msg-vale">'
+      + '<strong>' + (solicitado ? 'Vale pedido' : 'Vale gerado') + '</strong> '
+      + esc(v.codigo || '') + (Number(valor) > 0 ? ' · ' + moeda(valor) : ' · valor não informado')
+      + ' · ' + esc(dataBr(v.created_at))
+      + '<p class="pm-ent-muted">' + (solicitado
+        ? 'Aguardando o Financeiro gerar (Faturamento → Entregadores). Responder aqui não gera o vale.'
+        : 'Gerado pelo Financeiro, aguardando o entregador aceitar no app.') + '</p></div>';
+  }
+  function abrirConversa(entregadorId, silencioso) {
+    conversaAbertaId = entregadorId;
+    renderListaMensagens();
+    get(app.dataset.urlMensagens + qs({ entregador_id: entregadorId })).then(function (data) {
+      aplicarContadorMensagens(data.contador);
+      var ent = data.entregador || {};
+      var caixa = document.getElementById('pm-ent-msg-conversa');
+      var msgs = data.mensagens || [];
+      caixa.innerHTML = '<h4 class="pm-ent-msg-conversa-titulo">' + esc(ent.nome || 'Entregador')
+        + (ent.ativo ? '' : ' <span class="pm-ent-badge pm-ent-badge-err">Desativado</span>') + '</h4>'
+        + (data.vales || []).map(valeMensagemHtml).join('')
+        + '<div class="pm-ent-msg-bolhas" id="pm-ent-msg-bolhas">'
+        + (msgs.length ? msgs.map(function (m) {
+            var daLoja = m.autor === 'central';
+            return '<div class="pm-ent-msg-bolha' + (daLoja ? ' pm-ent-msg-bolha-loja' : '')
+              + (m.nao_lida ? ' pm-ent-msg-bolha-nova' : '') + '">'
+              + (m.tipo === 'vale' ? '<span class="pm-ent-badge pm-ent-badge-warn">Vale</span> ' : '')
+              + (m.nao_lida ? '<span class="pm-ent-badge pm-ent-badge-warn">Nova</span> ' : '')
+              + '<p>' + esc(m.texto) + '</p>'
+              + '<span class="pm-ent-msg-bolha-meta">'
+              + esc(daLoja ? (m.enviado_por_nome || 'Loja') : (ent.nome || 'Entregador'))
+              + ' · ' + esc(dataBr(m.criado_em))
+              + (daLoja && m.lida_em ? ' · lida ' + esc(dataBr(m.lida_em)) : '')
+              + (m.nao_lida
+                ? ' <button type="button" class="pm-ent-btn pm-ent-btn-sm" data-msg-lida="'
+                  + esc(m.id) + '">Marcar lida</button>' : '')
+              + '</span></div>';
+          }).join('')
+          : '<div class="pm-ent-vazia">Nenhuma mensagem ainda. Responda abaixo p/ falar com ele no app.</div>')
+        + '</div>';
+      document.getElementById('pm-ent-msg-responder').hidden = false;
+      var bolhas = document.getElementById('pm-ent-msg-bolhas');
+      if (bolhas) bolhas.scrollTop = bolhas.scrollHeight;
+      if (!silencioso && window.innerWidth <= 720) {
+        var col = document.getElementById('pm-ent-msg-conversa-col');
+        if (col && col.scrollIntoView) col.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }).catch(function (e) { feedback(e.message, 'err'); });
+  }
+  function recarregarMensagens() {
+    carregarMensagens();
+  }
+  var btnMsgAvisoAbrir = document.getElementById('pm-ent-msg-aviso-abrir');
+  if (btnMsgAvisoAbrir) btnMsgAvisoAbrir.addEventListener('click', function () {
+    mostrarAba('mensagens');
+    var secao = app.querySelector('[data-secao="mensagens"]');
+    if (secao && secao.scrollIntoView) secao.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  var buscaMsg = document.getElementById('pm-ent-msg-busca');
+  if (buscaMsg) buscaMsg.addEventListener('input', renderListaMensagens);
+  var btnMsgAtualizar = document.getElementById('pm-ent-msg-atualizar');
+  if (btnMsgAtualizar) btnMsgAtualizar.addEventListener('click', recarregarMensagens);
+  var btnMsgLidaTodas = document.getElementById('pm-ent-msg-lida-todas');
+  if (btnMsgLidaTodas) btnMsgLidaTodas.addEventListener('click', function () {
+    btnMsgLidaTodas.disabled = true;
+    post(app.dataset.urlMensagensLida, {}).then(function (data) {
+      aplicarContadorMensagens(data.contador);
+      feedback(data.marcadas > 0
+        ? data.marcadas + ' mensagem(ns) marcada(s) como lida(s).'
+          + (contadorMensagens.vales_solicitados > 0
+            ? ' Vale pedido continua no contador até o Financeiro gerar/cancelar.' : '')
+        : 'Nenhuma mensagem nova p/ marcar.', 'ok');
+      recarregarMensagens();
+    }).catch(function (e) { feedback(e.message, 'err'); })
+      .then(function () { btnMsgLidaTodas.disabled = false; });
+  });
+  var btnMsgLida = document.getElementById('pm-ent-msg-lida');
+  if (btnMsgLida) btnMsgLida.addEventListener('click', function () {
+    if (!conversaAbertaId) return;
+    btnMsgLida.disabled = true;
+    post(app.dataset.urlMensagensLida, { entregador_id: Number(conversaAbertaId) })
+      .then(function (data) {
+        aplicarContadorMensagens(data.contador);
+        feedback(data.marcadas > 0
+          ? 'Mensagens dele marcadas como lidas.' : 'Nenhuma mensagem nova dele.', 'ok');
+        recarregarMensagens();
+      }).catch(function (e) { feedback(e.message, 'err'); })
+      .then(function () { btnMsgLida.disabled = false; });
+  });
+  var caixaConversa = document.getElementById('pm-ent-msg-conversa');
+  if (caixaConversa) caixaConversa.addEventListener('click', function (ev) {
+    var btn = ev.target.closest ? ev.target.closest('[data-msg-lida]') : null;
+    if (!btn) return;
+    btn.disabled = true;
+    post(app.dataset.urlMensagensLida, { id: Number(btn.dataset.msgLida) })
+      .then(function (data) {
+        aplicarContadorMensagens(data.contador);
+        recarregarMensagens();
+      }).catch(function (e) { feedback(e.message, 'err'); btn.disabled = false; });
+  });
+  function enviarRespostaMensagem() {
+    var texto = val('pm-ent-msg-texto').trim();
+    if (!conversaAbertaId) { feedback('Escolha um entregador.', 'warn'); return; }
+    if (!texto) { feedback('Escreva a resposta.', 'warn'); return; }
+    var btn = document.getElementById('pm-ent-msg-enviar');
+    btn.disabled = true;
+    post(app.dataset.urlMensagensResponder,
+      { entregador_id: Number(conversaAbertaId), texto: texto })
+      .then(function (data) {
+        document.getElementById('pm-ent-msg-texto').value = '';
+        aplicarContadorMensagens(data.contador);
+        feedback((data.avisos || []).join(' ') || 'Resposta enviada.', 'ok');
+        recarregarMensagens();
+      }).catch(function (e) { feedback(e.message, 'err'); })
+      .then(function () { btn.disabled = false; });
+  }
+  var btnMsgEnviar = document.getElementById('pm-ent-msg-enviar');
+  if (btnMsgEnviar) btnMsgEnviar.addEventListener('click', enviarRespostaMensagem);
+  var textoMsg = document.getElementById('pm-ent-msg-texto');
+  if (textoMsg) textoMsg.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) enviarRespostaMensagem();
+  });
+  function iniciarMensagens() {
+    buscarContadorMensagens();
+    window.setInterval(function () {
+      if (!document.hidden) buscarContadorMensagens();
+    }, 30000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) buscarContadorMensagens();
+    });
+  }
+
   /* ---------- Início ---------- */
   preencherSelectsEntregadores();
   carregarQuadro();
   carregarLista(true);
+  iniciarMensagens();
+
+  /* ---- Alertas p/ entregador (app confirma/recusa/responde) ---- */
+  var ROTULO_ALERTA = { enviado: 'Enviado', lido: 'Lido',
+    confirmado: 'Confirmado', recusado: 'Recusado', respondido: 'Respondido' };
+  function carregarAlertas() {
+    var sel = document.getElementById('pm-ent-alerta-entregador');
+    if (sel && entregadores.length) {
+      sel.innerHTML = entregadores.filter(function (e) { return e.ativo; })
+        .map(function (e) {
+          return '<option value="' + esc(e.id) + '">' + esc(e.nome) + '</option>';
+        }).join('') || '<option value="">Nenhum entregador ativo</option>';
+    }
+    var caixa = document.getElementById('pm-ent-alertas');
+    if (!caixa || !app.dataset.urlAlertas) return;
+    get(app.dataset.urlAlertas).then(function (data) {
+      var lista = data.alertas || [];
+      caixa.innerHTML = lista.length ? lista.map(function (a) {
+        return '<div class="pm-ent-item"><strong>'
+          + esc(ROTULO_ALERTA[a.status] || a.status) + '</strong> · '
+          + esc(a.entregador_nome || 'Entregador')
+          + (a.origem_ref ? ' · ' + esc(a.origem_ref) : '')
+          + ' · ' + esc(dataBr(a.criado_em))
+          + '<p>' + esc(a.texto) + '</p>'
+          + (a.resposta_texto ? '<p>Resposta: ' + esc(a.resposta_texto) + '</p>' : '')
+          + '</div>';
+      }).join('') : '<div class="pm-ent-vazia">Nenhum alerta enviado ainda.</div>';
+    }).catch(function () { /* status é acessório */ });
+  }
+  var btnAlerta = document.getElementById('pm-ent-btn-alerta');
+  if (btnAlerta) btnAlerta.addEventListener('click', function () {
+    var entregadorId = val('pm-ent-alerta-entregador');
+    var texto = val('pm-ent-alerta-texto').trim();
+    if (!entregadorId) { feedback('Escolha o entregador.', 'warn'); return; }
+    if (!texto) { feedback('Escreva a mensagem do alerta.', 'warn'); return; }
+    btnAlerta.disabled = true;
+    post(app.dataset.urlAlertaEnviar,
+      { entregador_id: Number(entregadorId), texto: texto, origem_tipo: 'entregas' })
+      .then(function (data) {
+        feedback(data.mensagem || 'Alerta enviado.', 'ok');
+        document.getElementById('pm-ent-alerta-texto').value = '';
+        carregarAlertas();
+      }).catch(function (e) { feedback(e.message, 'err'); })
+      .then(function () { btnAlerta.disabled = false; });
+  });
+  var btnAlertasAtualizar = document.getElementById('pm-ent-btn-alertas-atualizar');
+  if (btnAlertasAtualizar) btnAlertasAtualizar.addEventListener('click', carregarAlertas);
 })();

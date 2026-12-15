@@ -72,6 +72,10 @@ p/ fila" ao atribuir) limpa a atribuição no backend. `entregue` e
 | POST | `entregas/rota/ordenar` | `{entregador_id, data, ids[]}` (só paradas pendentes, na ordem) | `{ordenadas, ignoradas[], avisos[]}` |
 | POST | `entregas/acerto/fechar` | `{uuid, entregador_id, data, valor_entregue, observacoes}` (admin) | `{acerto{codigo, diferenca, financeiro_status, itens[], financeiro[]}, avisos[]}` |
 | POST | `entregas/acerto/financeiro_gerar` | `{acerto_id}` (admin) | `{acerto, avisos[]}` |
+| GET | `entregas/mensagens` | `entregador_id?` | sem id: `{conversas[{entregador_id, entregador_nome, ativo, nao_lidas, vales_solicitados, atencao, ultima{autor, tipo, texto, criado_em}}], contador}` (atenção no topo; ativos entram p/ iniciar conversa); com id: `{entregador, mensagens[] (últimas 100, canal central tipo mensagem/vale), vales[] (solicitado/gerado), contador}` — abrir não marca lida |
+| GET | `entregas/mensagens/contador` | — | `{contador{nao_lidas, vales_solicitados, total}}` — selo/aviso da tela (polling 30s); vale solicitado conta mesmo com a mensagem lida, sem duplicar a não lida |
+| POST | `entregas/mensagens/responder` | `{entregador_id, texto}` | `{mensagem, contador, avisos[]}` — vai p/ o app e marca as dele como lidas; inativo = 409 |
+| POST | `entregas/mensagens/lida` | `{id}` \| `{entregador_id}` \| `{}` (todas) | `{marcadas, contador}` idempotente |
 
 Objeto entrega (card/lista/parada/detalhe): `id, codigo, modalidade
 (entrega/retirada), viagem_id, viagem_codigo, viagem_ordem,
@@ -176,3 +180,74 @@ só quando `tem_foto`, para a lista/kanban nunca carregarem a foto.
 - Config (`configSchema`, seção Rastreamento): `rastreio_tempo_real`
   (padrão ligado), `rastreio_intervalo_seg` (20),
   `rastreio_alerta_seg` (120).
+
+## 3.2.21 — APK da loja, código de acesso, pagamento no Financeiro
+
+- Baixar app do entregador (topo e aba Entregadores) baixa pelo
+  Painel com a base desta loja: o APK já vem identificado
+  (Painel/empresa), sem segredo. Exige Painel 1.8.11 e reimplante
+  p/ gravar o `base_id` na config da base.
+- Entregadores → Acesso ao app: gerar/regenerar código de acesso
+  (aparece uma única vez), vincular usuário do sistema (desativar
+  bloqueia o app) e login/senha de reserva.
+- Pagamento e conferência/acerto do entregador não ficam mais
+  nesta tela: Faturamento → Entregadores.
+
+## Rota sugerida, troco a levar e maquininha
+
+- **Rota do dia**: marque 2+ paradas e "Sugerir ordem das
+  selecionadas" — o Painel ordena pelo vizinho mais próximo a partir
+  da loja/posição do entregador (parada sem coordenada fica no fim,
+  com aviso). A ordem sugerida aparece numerada na lista e no mapa
+  ao vivo; "Aceitar sugestão" grava a ordem, "Manter ordem atual"
+  descarta. O entregador também aceita/recusa no app.
+- **Troco a levar**: na nova entrega, "Troco para" é a nota que o
+  cliente vai entregar; a diferença é o troco que o entregador leva.
+  Ele confirma que saiu com o troco (app ou botão "Confirmar troco"
+  na tela, que mostra pendente/confirmado); sem confirmar, "Saiu p/
+  entrega" não marca a saída.
+- **Maquininha**: código e empresa da maquininha que está com o
+  entregador, no cadastro dele (aparece na lista, no mapa, no
+  detalhe da entrega e no perfil do app).
+- **Concluir**: basta um comprovante dos exigidos na configuração
+  (código ou foto ou assinatura).
+
+## Vale do entregador, próxima da fila e WhatsApp
+
+- Aba **Mensagens** (loja): lista por entregador com contador de
+  atenção (mensagem nova + vale pedido) na aba e aviso no topo em
+  qualquer aba, conversa, responder p/ o app e marcar lida (uma,
+  as dele ou todas). Gerar/cancelar vale continua no Financeiro.
+- Entregador pede vale pelas mensagens do app; o Financeiro gera
+  (total ou parcial do saldo em mãos: recebido das entregas + troco
+  com ele); ele aceita no app p/ finalizar — gera lançamento e
+  comprovante, abate do pagamento e do acerto. Recusar devolve o
+  saldo.
+- Cliente só recebe aviso quando a entrega dele for a próxima da
+  fila e já tiver saído. Com o WhatsApp oficial ligado nas
+  Integrações Externas, o aviso sai sozinho; o rastreio ao vivo
+  também só libera na próxima.
+- Entrega que saiu (ou que o entregador inseriu no app) marca a
+  OS/venda vinculada como "Saiu para entrega" no MapOS.
+
+## Privacidade (entregador e cliente)
+
+Texto completo no Painel: `docs/POLITICA-DE-PRIVACIDADE.md`
+(13/12/2026), linguagem direta p/ usuário. Onde aparece:
+
+- **App Android Master Entregas**: tela própria completa (login,
+  cadastro antes do aceite e Perfil). Localização só com o
+  entregador **online** (o tempo todo online, com ou sem corrida;
+  offline nada é enviado); **Meu bolso** (dados pessoais/financeiros
+  do entregador) só no aparelho e no backup Google dele — nunca vai
+  ao Painel; mensagens registradas na loja; pagamentos/Pix sem
+  cartão do cliente, senha de banco ou segredo de provedor no app;
+  o que vai e o que não vai ao Painel; direitos LGPD, contato pela
+  central e exclusão de conta anonimizada.
+- **App web do entregador** (neste módulo): bloco "Política de
+  privacidade" no Perfil. Aqui a posição só é enviada com entrega
+  a caminho e rastreamento ligado — o texto diz isso, sem copiar a
+  regra do app Android.
+- **Rastreio do cliente** (`/rastreio`): rodapé explica posição
+  aproximada, entregador só online, o que não aparece (endereço,
+  valor, telefone, código) e que quem tiver o link vê o andamento.

@@ -2,7 +2,7 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Controller: Entregas — Módulo Entregas e Delivery v1.0.1 (MIT)
+ * Controller: Entregas — Módulo Entregas e Delivery v1.0.2 (MIT)
  * Menu: Extras -> Entregas e Delivery (rota "entregas", sem prefixo)
  *
  * SOMENTE APRESENTAÇÃO: nenhum dado é lido/gravado direto na base
@@ -20,7 +20,7 @@ class Entregas extends MY_Controller
     public $data = [];
     private $painelCfg = null;
     private $painelVersao = null;
-    private const MODULO_VERSAO = '1.0.1';
+    private const MODULO_VERSAO = '1.0.2';
 
     public function __construct()
     {
@@ -164,6 +164,26 @@ class Entregas extends MY_Controller
      * (lista resumida p/ selects/atribuição); cada aba busca o seu
      * dado ao abrir (lista enxuta, detalhe ao abrir).
      */
+    /**
+     * Download do APK já identificado com a loja: pelo Painel
+     * (baixar_apk?base=), que injeta painel_url/base/empresa no
+     * arquivo. Sem config do Painel nesta base, cai no arquivo
+     * estático implantado (genérico).
+     */
+    private function apkUrl(): string
+    {
+        $cfg = is_array($this->painelCfg) ? $this->painelCfg : [];
+        $painelUrl = rtrim(trim((string)($cfg['painel_url'] ?? '')), '/');
+        $baseId = (int)($cfg['base_id'] ?? 0);
+        if ($painelUrl !== '' && $baseId > 0) {
+            return $painelUrl . '/index.php?api=entregador&route=baixar_apk&base=' . $baseId;
+        }
+        if ($painelUrl !== '') {
+            return $painelUrl . '/index.php?api=entregador&route=baixar_apk';
+        }
+        return rtrim((string)base_url(), '/') . '/assets/instalador/Painel-Entregador.apk';
+    }
+
     public function index()
     {
         $cfg = $this->painel('entregas/config', 'GET');
@@ -176,6 +196,7 @@ class Entregas extends MY_Controller
         $this->data['erroPainel'] = !$cfg['ok'] ? $cfg['error']
             : (!$ents['ok'] ? $ents['error'] : null);
         $this->data['usuario'] = $this->usuarioAtual();
+        $this->data['apkUrl'] = $this->apkUrl();
         return $this->renderPage('entregas/entregas');
     }
 
@@ -242,6 +263,12 @@ class Entregas extends MY_Controller
         return $this->repassar('entregas/detalhe', 'GET', null, ['id' => (int)$this->input->get('id')]);
     }
 
+    /** Texto pronto da coleta/entrega p/ app externo (uso discreto). */
+    public function ajax_resumo_externo()
+    {
+        return $this->repassar('entregas/resumo_externo', 'GET', null, ['id' => (int)$this->input->get('id')]);
+    }
+
     public function ajax_entregadores()
     {
         return $this->repassar('entregas/entregadores', 'GET');
@@ -255,13 +282,6 @@ class Entregas extends MY_Controller
         ]);
     }
 
-    public function ajax_acerto()
-    {
-        return $this->repassar('entregas/acerto', 'GET', null, [
-            'entregador_id' => (int)$this->input->get('entregador_id') ?: null,
-            'data' => $this->dataGet('data'),
-        ]);
-    }
 
     public function ajax_relatorios()
     {
@@ -372,16 +392,25 @@ class Entregas extends MY_Controller
         return $this->repassar('entregas/rota/ordenar', 'POST', $this->payload());
     }
 
-    public function ajax_acerto_fechar()
+    /** Ordem sugerida das paradas selecionadas (vizinho mais próximo). */
+    public function ajax_rota_sugerir()
     {
-        return $this->repassar('entregas/acerto/fechar', 'POST', $this->payload());
+        return $this->repassar('entregas/rota/sugerir', 'POST', $this->payload());
     }
 
-    /** (Re)gerar lançamentos financeiros do acerto (admin, sem duplicar). */
-    public function ajax_acerto_financeiro()
+    /** Aceitar a sugestão (grava a ordem) ou manter a ordem atual. */
+    public function ajax_rota_sugestao_decidir()
     {
-        return $this->repassar('entregas/acerto/financeiro_gerar', 'POST', $this->payload());
+        return $this->repassar('entregas/rota/sugestao/decidir', 'POST', $this->payload());
     }
+
+    /** Registrar confirmação do troco a levar (entregador saiu com ele). */
+    public function ajax_troco_confirmar()
+    {
+        return $this->repassar('entregas/troco/confirmar', 'POST', $this->payload());
+    }
+
+
 
     /** CSS do módulo (contexto moto nas telas da base). */
     public function asset_css()
@@ -418,48 +447,15 @@ class Entregas extends MY_Controller
         return $this->repassar('entregas/vincular_origem', 'POST', $this->payload());
     }
 
-    // ---- Pagamento dos entregadores (admin) ----
+    // Pagamento/conferência do entregador: tela no Financeiro
+    // (módulo Faturamento), backend continua no Painel.
 
-    public function ajax_pagamento_tabela()
-    {
-        return $this->repassar('entregas/pagamento/tabela', 'GET');
-    }
 
-    public function ajax_pagamento_tabela_salvar()
-    {
-        return $this->repassar('entregas/pagamento/tabela_salvar', 'POST', $this->payload());
-    }
 
-    public function ajax_pagamento_tabela_excluir()
-    {
-        return $this->repassar('entregas/pagamento/tabela_excluir', 'POST', $this->payload());
-    }
 
-    public function ajax_pagamento_listar()
-    {
-        return $this->repassar('entregas/pagamento/listar', 'GET', null, [
-            'inicio' => $this->dataGet('inicio'),
-            'fim' => $this->dataGet('fim'),
-            'entregador_id' => (int)$this->input->get('entregador_id') ?: null,
-        ]);
-    }
 
-    public function ajax_pagamento_gerar()
-    {
-        return $this->repassar('entregas/pagamento/gerar', 'POST', $this->payload());
-    }
 
-    public function ajax_pagamento_financeiro()
-    {
-        return $this->repassar('entregas/pagamento/financeiro_gerar', 'POST', $this->payload());
-    }
 
-    public function ajax_pagamentos()
-    {
-        return $this->repassar('entregas/pagamentos', 'GET', null, [
-            'entregador_id' => (int)$this->input->get('entregador_id') ?: null,
-        ]);
-    }
 
     // ---- Acesso do entregador ao app (admin) ----
 
@@ -522,12 +518,89 @@ class Entregas extends MY_Controller
         return $this->repassar('entregas/acesso/revogar', 'POST', $this->payload());
     }
 
+    /** Gera/regenera o código de acesso (aparece só na resposta). */
+    public function ajax_acesso_codigo()
+    {
+        return $this->repassar('entregas/acesso/codigo', 'POST', $this->payload());
+    }
+
+    public function ajax_acesso_vincular()
+    {
+        return $this->repassar('entregas/acesso/vincular_usuario', 'POST', $this->payload());
+    }
+
+    /** Usuários ativos do sistema p/ vincular ao entregador. */
+    public function ajax_usuarios()
+    {
+        return $this->repassar('entregas/usuarios', 'GET');
+    }
+
     // ---- Mapa ao vivo (rastreamento em tempo real) ----
 
     /** Entregadores em rota + última posição (Painel decide sinal/alerta). */
     public function ajax_mapa()
     {
         return $this->repassar('entregas/mapa', 'GET');
+    }
+
+    /** Rua do mapa (tile OSM servido pela própria base: a CSP bloqueia fora). */
+    public function ajax_mapa_tile()
+    {
+        $z = max(12, min(17, (int)$this->input->get('z')));
+        $n = 1 << $z;
+        $x = (int)$this->input->get('x'); $y = (int)$this->input->get('y');
+        if ($x < 0 || $y < 0 || $x >= $n || $y >= $n) {
+            return $this->output->set_status_header(404);
+        }
+        $url = "https://tile.openstreetmap.org/{$z}/{$x}/{$y}.png";
+        $ctx = stream_context_create(['http' => ['timeout' => 8,
+            'header' => "User-Agent: PainelMaster-Entregas\r\n"]]);
+        $png = @file_get_contents($url, false, $ctx);
+        if ($png === false || $png === '') {
+            return $this->output->set_status_header(502);
+        }
+        return $this->output->set_content_type('image/png')
+            ->set_header('Cache-Control: public, max-age=86400')
+            ->set_output($png);
+    }
+
+    /** Alerta p/ entregador no app (confirmar/recusar/responder). */
+    public function ajax_alerta_enviar()
+    {
+        return $this->repassar('entregas/alerta_enviar', 'POST', $this->payload());
+    }
+
+    public function ajax_alertas()
+    {
+        return $this->repassar('entregas/alertas', 'GET');
+    }
+
+    // ---- Mensagens dos entregadores (lado da loja) ----
+
+    /** Lista por entregador ou conversa de um (entregador_id). */
+    public function ajax_mensagens()
+    {
+        return $this->repassar('entregas/mensagens', 'GET', null, [
+            'entregador_id' => (int)$this->input->get('entregador_id') ?: null,
+        ]);
+    }
+
+    /** Contador de atenção (mensagem nova + vale pedido). */
+    public function ajax_mensagens_contador()
+    {
+        return $this->repassar('entregas/mensagens/contador', 'GET');
+    }
+
+    /** Responder ao entregador (aparece no app dele). */
+    public function ajax_mensagens_responder()
+    {
+        return $this->repassar('entregas/mensagens/responder', 'POST', $this->payload());
+    }
+
+    /** Marcar lida: {id}, {entregador_id} ou todas. */
+    public function ajax_mensagens_lida()
+    {
+        return $this->repassar('entregas/mensagens/lida', 'POST', $this->payload());
     }
 
     /** Pontos da rota do dia de um entregador (resumo no Painel). */

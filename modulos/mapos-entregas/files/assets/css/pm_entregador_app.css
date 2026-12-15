@@ -1,4 +1,4 @@
-/* App do Entregador v1.0.1 — celular primeiro, tema da base quando
+/* App do Entregador v1.0.2 — celular primeiro, tema da base quando
  * disponível (--mapos-*), sem moldura, alvos grandes p/ rua. */
 #pm-entregador-app {
   --pm-primary: var(--mapos-primary, #F37338);
@@ -47,6 +47,10 @@
 }
 #pm-entregador-app .pm-app-btn-grande { width: 100%; margin: 16px 0 0; font-size: 17px; }
 #pm-entregador-app .pm-app-btn-ghost { min-height: 40px; }
+/* Olhinho mostrar/ocultar valores: largura toda, logo abaixo das abas */
+#pm-entregador-app .pm-app-btn-valores {
+  display: flex; width: 100%; margin: 0 0 12px;
+}
 #pm-entregador-app .pm-app-acoes { display: flex; flex-wrap: wrap; align-items: center; margin: 4px 0 10px; }
 #pm-entregador-app .pm-app-abas {
   display: flex; gap: 6px; overflow-x: auto; padding: 0 0 12px;
@@ -84,6 +88,20 @@
   background: var(--pm-card); color: var(--pm-text); width: 100%; max-width: 640px;
   max-height: 92vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 18px;
 }
+#pm-entregador-app .pm-app-modal-cabecalho {
+  position: sticky; top: 0; z-index: 2; display: flex;
+  align-items: flex-start; justify-content: space-between; gap: 12px;
+  margin: 0 -18px 12px; padding: 2px 18px 10px; background: var(--pm-card);
+  border-bottom: 1px solid var(--pm-border);
+}
+#pm-entregador-app .pm-app-modal-cabecalho h3 { margin: 8px 0 0; }
+#pm-entregador-app .pm-app-modal-x {
+  flex: 0 0 auto; width: 48px; height: 48px; min-height: 48px;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 1px solid var(--pm-border); border-radius: 12px;
+  background: var(--pm-card); color: var(--pm-text);
+  font-size: 28px; line-height: 1; cursor: pointer;
+}
 #pm-entregador-app .pm-app-rodape {
   text-align: center; color: var(--pm-muted); font-size: 13px; padding: 18px 0 0;
 }
@@ -103,3 +121,16 @@
 #pm-entregador-app .pm-app-localizacao-ativa { background: #c9ecd5; color: #136234; border-color: #136234; }
 #pm-entregador-app .pm-app-localizacao-buscando { background: #cde4f6; color: #0a5a86; border-color: #0a5a86; }
 #pm-entregador-app .pm-app-localizacao-desligada { background: #f6e3bf; color: #8a5207; border-color: #8a5207; }
+
+/* Rota: mapa numerado + atual destacada (celular e PC) */
+#pm-entregador-app .pm-app-mapa { width: 100%; height: auto; display: block; border-radius: 14px; }
+#pm-entregador-app .pm-app-mapa-fundo { fill: #dcefe3; }
+#pm-entregador-app .pm-app-mapa-linha { fill: none; stroke: #2563eb; stroke-width: 4; stroke-linejoin: round; }
+#pm-entregador-app .pm-app-mapa-pin { fill: #dc2626; stroke: #fff; stroke-width: 2; }
+#pm-entregador-app .pm-app-mapa-atual { fill: #16a34a; stroke: #fff; stroke-width: 2; }
+#pm-entregador-app .pm-app-mapa-num { fill: #fff; font-size: 16px; font-weight: 700; text-anchor: middle; }
+#pm-entregador-app .pm-app-atual { outline: 3px solid #16a34a; }
+#pm-entregador-app .pm-app-badge-atual { background: #16a34a; color: #fff; }
+@media (prefers-color-scheme: dark) {
+  #pm-entregador-app .pm-app-mapa-fundo { fill: #16202b; }
+}
