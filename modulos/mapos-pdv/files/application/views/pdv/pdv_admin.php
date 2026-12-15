@@ -10,7 +10,7 @@ $dadosJson = json_encode([
     'fim' => $fim ?? '',
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 ?>
-<link rel="stylesheet" href="<?= base_url('assets/css/pm_pdv.css?v=1640') ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/css/pm_pdv.css?v=3230') ?>" />
 <style nonce="<?= function_exists('segurancaNonceAtual') ? e(segurancaNonceAtual()) : '' ?>">
 /* PAINEL Master — Módulo PDV / Frente de Caixa
  * Visual de PDV comercial moderno e colorido (pedido do Edgar):
@@ -1276,10 +1276,47 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
   #pm-pdv-app[data-pagina="caixa"] .pm-pdv-statusbar,
   #pm-pdv-app[data-pagina="caixa"] .pm-pdv-chamar-painel { display:none !important; }
 }
+/* ===== 3.2.4: abertura (caixa automático/malote), leitor de
+   código, linha de atalhos F12 e prévia de OS ===== */
+#pm-pdv-app .pm-pdv-caixa-auto { display:grid; gap:4px; align-content:start; }
+#pm-pdv-app .pm-pdv-caixa-auto-rotulo { font-weight:600; color:var(--pm-muted); font-size:13px; }
+#pm-pdv-app .pm-pdv-caixa-auto strong { font-size:20px; padding:10px 12px; border:1px dashed var(--pm-border);
+  border-radius:12px; background:var(--pm-subtle); overflow-wrap:anywhere; }
+#pm-pdv-app .pm-pdv-leitor-modal { max-width:560px; }
+#pm-pdv-app .pm-pdv-leitor-video { width:100%; max-height:46dvh; border-radius:12px; background:#000; object-fit:cover; }
+#pm-pdv-app .pm-pdv-leitor-video[hidden] { display:none; }
+#pm-pdv-app .pm-pdv-leitor-modal label { display:grid; gap:6px; font-weight:600; margin:10px 0; }
+#pm-pdv-app .pm-pdv-leitor-modal input { font-size:18px; padding:13px 15px !important; border-radius:12px !important; }
+#pm-pdv-app .pm-pdv-import-descricao { margin:8px 0; }
+#pm-pdv-app .pm-pdv-import-descricao > span { color:var(--pm-muted); font-size:13px; font-weight:700; }
+#pm-pdv-app .pm-pdv-import-descricao p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+#pm-pdv-app .pm-pdv-item-garantia-fixa { font-size:12px; color:var(--pm-muted); font-weight:700; }
+/* Linha discreta de atalhos: no fluxo, logo acima do rodapé
+   (empurra a grade flexível; rodapé segue colado embaixo). */
+#pm-pdv-app[data-pagina="caixa"] .pm-pdv-atalhos-linha {
+  flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:5px;
+  margin:4px 0 0; padding:5px 8px; border:1px solid var(--pm-border);
+  border-radius:10px; background:var(--pm-card); font-size:12px; }
+#pm-pdv-app .pm-pdv-atalhos-linha[hidden] { display:none !important; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip { padding:3px 9px !important; border:1px solid var(--pm-border) !important;
+  border-radius:999px !important; background:var(--pm-subtle) !important; color:var(--pm-text) !important;
+  font-size:12px; font-weight:700; cursor:pointer; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip:hover { filter:brightness(1.05); border-color:var(--pm-laranja) !important; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip-emergencia { background:var(--pm-vermelho) !important;
+  border-color:#991b1b !important; color:#fff !important; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip kbd, #pm-pdv-app .pm-pdv-atalhos-dica kbd {
+  font:inherit; font-size:11px; opacity:.85; }
+#pm-pdv-app .pm-pdv-atalhos-dica { color:var(--pm-muted); margin-left:auto; white-space:nowrap; }
+#pm-pdv-app.pm-pdv-caixa-fechado #pm-pdv-leitor-modal { display:none !important; }
+@media (max-width:640px) {
+  #pm-pdv-app .pm-pdv-atalhos-dica { margin-left:0; }
+  #pm-pdv-app .pm-pdv-caixa-auto strong { font-size:17px; }
+}
+@media print { #pm-pdv-app .pm-pdv-atalhos-linha { display:none !important; } }
 </style>
 <link rel="stylesheet" href="<?= base_url('assets/css/pm_ajuda.css') ?>?v=<?= is_file(APPPATH . '../assets/css/pm_ajuda.css') ? (string)filemtime(APPPATH . '../assets/css/pm_ajuda.css') : '1' ?>" />
 <script defer src="<?= base_url('assets/js/pm_ajuda.js') ?>?v=<?= is_file(APPPATH . '../assets/js/pm_ajuda.js') ? (string)filemtime(APPPATH . '../assets/js/pm_ajuda.js') : '1' ?>"></script>
-<script defer src="<?= base_url('assets/js/pm_pdv.js?v=1640') ?>"></script>
+<script defer src="<?= base_url('assets/js/pm_pdv.js?v=3230') ?>"></script>
 <div id="pm-pdv-app" class="pm-pdv-admin" data-pagina="admin"
      data-csrf-name="<?= $h($csrfName) ?>" data-csrf-hash="<?= $h($csrfHash) ?>"
      data-url-qr-comprovante="<?= site_url('pdv/ajax_qr_comprovante') ?>"

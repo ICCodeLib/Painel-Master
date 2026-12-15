@@ -125,7 +125,7 @@ class Pdv extends MY_Controller
     private $painelVersao = null;
     private $relatoriosOcultosCache = null;
     private $ajudaCache = null; // ajuda embutida (botão "?") da Retaguarda
-    private const MODULO_VERSAO = '1.0.1';
+    private const MODULO_VERSAO = '1.0.2';
 
     public function __construct()
     {
@@ -687,7 +687,11 @@ class Pdv extends MY_Controller
         return $this->repassar('pdv/caixa/abrir', 'POST', [
             'caixa_id' => isset($p['caixa_id']) && (int)$p['caixa_id'] > 0 ? (int)$p['caixa_id'] : null,
             'terminal_token' => (string)$this->session->userdata('pm_pdv_terminal_token'),
-            'caixa_nome' => trim((string)($p['caixa_nome'] ?? '')) ?: 'Caixa 1',
+            // Caixa automático das configurações: nome/número só
+            // ecoam o que a tela recebeu; o Painel resolve e recusa troca.
+            'caixa_nome' => trim((string)($p['caixa_nome'] ?? '')),
+            'caixa_numero' => trim((string)($p['caixa_numero'] ?? '')),
+            'malote_numero' => trim((string)($p['malote_numero'] ?? '')) ?: null,
             'fundo_troco_centavos' => $fundo,
             'uuid' => (string)($p['uuid'] ?? ''),
         ]);
@@ -706,6 +710,10 @@ class Pdv extends MY_Controller
             'turno_id' => (int)($p['turno_id'] ?? 0),
             'contado' => $contado,
             'uuid' => (string)($p['uuid'] ?? ''),
+            // Senha de fechamento: só transita p/ conferência no
+            // Painel (operador da sessão ou admin pmPdvAdmin).
+            'senha_confirmacao' => (string)($p['senha_confirmacao'] ?? ''),
+            'identificador_confirmacao' => trim((string)($p['identificador_confirmacao'] ?? '')),
         ]);
     }
 
@@ -1630,7 +1638,7 @@ HTML;
         $js = str_replace(
             ['__PM_PDV_VERSAO__', '__PM_PDV_CAIXA_URL__', '__PM_PDV_JS_URL__', '__PM_PDV_CSS_URL__'],
             [self::MODULO_VERSAO, site_url('pdv/caixa'),
-             base_url('assets/js/pm_pdv.js?v=1640'), base_url('assets/css/pm_pdv.css?v=1640')],
+             base_url('assets/js/pm_pdv.js?v=3230'), base_url('assets/css/pm_pdv.css?v=3230')],
             $js);
         if (!headers_sent()) {
             header('Service-Worker-Allowed: ' . site_url('pdv/'));
@@ -1685,6 +1693,10 @@ HTML;
             'cliente_id' => $this->idOpcional($p, 'cliente_id'),
             'cliente_nome' => mb_substr(trim((string)($p['cliente_nome'] ?? '')), 0, 180),
             'os_id' => $this->idOpcional($p, 'os_id'),
+            'emergencia' => !empty($p['emergencia']),
+            'caixa_numero' => mb_substr(trim((string)($p['caixa_numero'] ?? '')), 0, 20),
+            'turno_id' => $this->idOpcional($p, 'turno_id'),
+            'malote_numero' => mb_substr(trim((string)($p['malote_numero'] ?? '')), 0, 60) ?: null,
         ]);
     }
 

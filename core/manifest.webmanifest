@@ -2,7 +2,7 @@
   "id": "./",
   "name": "PAINEL Master",
   "short_name": "Painel Master",
-  "description": "Painel Master — Módulo Core de gestão das bases e módulos (app distinto do MapOS/MapOS)",
+  "description": "Painel Master — Módulo Core de gestão das bases e módulos (app distinto do MapOS/InteliOS)",
   "lang": "pt-BR",
   "dir": "ltr",
   "start_url": "./",

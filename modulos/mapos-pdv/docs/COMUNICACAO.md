@@ -5,7 +5,14 @@ administrador no caixa. Tudo transita pelo Painel Master (chave do
 módulo PDV gravada no deploy; a chave nunca vai ao navegador) — o
 módulo é só apresentação, como o resto do PDV.
 
-## Chamar (botão 🔔 Chamar / F12 padrão, tecla configurável)
+## Chamar (3.2.4: F10 cliente, F11 supervisor, F12+F12 emergência)
+
+> Atualização 3.2.4: F12 mostra a linha de atalhos acima do rodapé
+> e F12 de novo é emergência direta identificando o PDV
+> (`emergencia=true`, caixa/terminal/turno/malote). Cliente é F10 e
+> o menu do supervisor é F11/Solicitar; a antiga tecla configurável
+> de chamada não vale mais nesta tela. O histórico abaixo fica como
+> registro das versões anteriores.
 
 - Botão na faixa do caixa isolado (`pdv` redireciona para
   `pdv/caixa` standalone) e em tela cheia (mesma tela/JS).

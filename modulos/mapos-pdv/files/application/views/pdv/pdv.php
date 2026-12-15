@@ -9,6 +9,24 @@ $standalone = !empty($standalone);
 // locais no app local, sair) — operação nem pisca antes do JS.
 // Turno local offline (só neste aparelho) o JS revela ao carregar.
 $turnoAbertoServidor = !empty($estado['turno_aberto']);
+// Caixa automático das configurações (3.2.4): número/nome vêm do
+// terminal vinculado ou da configuração — sem campo editável na
+// abertura. Sem vínculo e com vários caixas, quem resolve é o
+// backend (estado.caixa/config); a tela só exibe.
+$terminalEstado = is_array($estado['terminal'] ?? null) ? $estado['terminal'] : [];
+$caixasEstado = is_array($estado['caixas'] ?? null) ? $estado['caixas'] : [];
+$caixaAuto = is_array($estado['caixa'] ?? null) ? $estado['caixa'] : [];
+if (empty($caixaAuto) && !empty($terminalEstado['caixa_id'])) {
+    foreach ($caixasEstado as $cxAuto) {
+        if ((int)($cxAuto['id'] ?? 0) === (int)$terminalEstado['caixa_id']) { $caixaAuto = $cxAuto; break; }
+    }
+}
+if (empty($caixaAuto) && count($caixasEstado) === 1) $caixaAuto = $caixasEstado[0];
+$caixaAutoId = (int)($caixaAuto['id'] ?? $terminalEstado['caixa_id'] ?? 0);
+$caixaAutoNumero = trim((string)($caixaAuto['numero'] ?? $terminalEstado['caixa_numero']
+    ?? $estado['config']['caixa_numero'] ?? $estado['caixa_numero'] ?? ''));
+$caixaAutoNome = trim((string)($caixaAuto['nome'] ?? $terminalEstado['caixa_nome'] ?? ''));
+$turnoEstado = is_array($estado['turno_aberto'] ?? null) ? $estado['turno_aberto'] : [];
 $appLocal = !empty($appLocal);
 $estadoJson = json_encode([
     'estado' => $estado ?? [],
@@ -40,7 +58,7 @@ $estadoJson = json_encode([
 </head>
 <body class="pm-pdv-standalone">
 <?php endif; ?>
-<link rel="stylesheet" href="<?= base_url('assets/css/pm_pdv.css?v=1640') ?>" />
+<link rel="stylesheet" href="<?= base_url('assets/css/pm_pdv.css?v=3230') ?>" />
 <style nonce="<?= function_exists('segurancaNonceAtual') ? e(segurancaNonceAtual()) : '' ?>">
 /* PAINEL Master — Módulo PDV / Frente de Caixa
  * Visual de PDV comercial moderno e colorido (pedido do Edgar):
@@ -1306,8 +1324,45 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
   #pm-pdv-app[data-pagina="caixa"] .pm-pdv-statusbar,
   #pm-pdv-app[data-pagina="caixa"] .pm-pdv-chamar-painel { display:none !important; }
 }
+/* ===== 3.2.4: abertura (caixa automático/malote), leitor de
+   código, linha de atalhos F12 e prévia de OS ===== */
+#pm-pdv-app .pm-pdv-caixa-auto { display:grid; gap:4px; align-content:start; }
+#pm-pdv-app .pm-pdv-caixa-auto-rotulo { font-weight:600; color:var(--pm-muted); font-size:13px; }
+#pm-pdv-app .pm-pdv-caixa-auto strong { font-size:20px; padding:10px 12px; border:1px dashed var(--pm-border);
+  border-radius:12px; background:var(--pm-subtle); overflow-wrap:anywhere; }
+#pm-pdv-app .pm-pdv-leitor-modal { max-width:560px; }
+#pm-pdv-app .pm-pdv-leitor-video { width:100%; max-height:46dvh; border-radius:12px; background:#000; object-fit:cover; }
+#pm-pdv-app .pm-pdv-leitor-video[hidden] { display:none; }
+#pm-pdv-app .pm-pdv-leitor-modal label { display:grid; gap:6px; font-weight:600; margin:10px 0; }
+#pm-pdv-app .pm-pdv-leitor-modal input { font-size:18px; padding:13px 15px !important; border-radius:12px !important; }
+#pm-pdv-app .pm-pdv-import-descricao { margin:8px 0; }
+#pm-pdv-app .pm-pdv-import-descricao > span { color:var(--pm-muted); font-size:13px; font-weight:700; }
+#pm-pdv-app .pm-pdv-import-descricao p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+#pm-pdv-app .pm-pdv-item-garantia-fixa { font-size:12px; color:var(--pm-muted); font-weight:700; }
+/* Linha discreta de atalhos: no fluxo, logo acima do rodapé
+   (empurra a grade flexível; rodapé segue colado embaixo). */
+#pm-pdv-app[data-pagina="caixa"] .pm-pdv-atalhos-linha {
+  flex:0 0 auto; display:flex; flex-wrap:wrap; align-items:center; gap:5px;
+  margin:4px 0 0; padding:5px 8px; border:1px solid var(--pm-border);
+  border-radius:10px; background:var(--pm-card); font-size:12px; }
+#pm-pdv-app .pm-pdv-atalhos-linha[hidden] { display:none !important; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip { padding:3px 9px !important; border:1px solid var(--pm-border) !important;
+  border-radius:999px !important; background:var(--pm-subtle) !important; color:var(--pm-text) !important;
+  font-size:12px; font-weight:700; cursor:pointer; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip:hover { filter:brightness(1.05); border-color:var(--pm-laranja) !important; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip-emergencia { background:var(--pm-vermelho) !important;
+  border-color:#991b1b !important; color:#fff !important; }
+#pm-pdv-app .pm-pdv-atalhos-linha .pm-pdv-chip kbd, #pm-pdv-app .pm-pdv-atalhos-dica kbd {
+  font:inherit; font-size:11px; opacity:.85; }
+#pm-pdv-app .pm-pdv-atalhos-dica { color:var(--pm-muted); margin-left:auto; white-space:nowrap; }
+#pm-pdv-app.pm-pdv-caixa-fechado #pm-pdv-leitor-modal { display:none !important; }
+@media (max-width:640px) {
+  #pm-pdv-app .pm-pdv-atalhos-dica { margin-left:0; }
+  #pm-pdv-app .pm-pdv-caixa-auto strong { font-size:17px; }
+}
+@media print { #pm-pdv-app .pm-pdv-atalhos-linha { display:none !important; } }
 </style>
-<script defer src="<?= base_url('assets/js/pm_pdv.js?v=1640') ?>"></script>
+<script defer src="<?= base_url('assets/js/pm_pdv.js?v=3230') ?>"></script>
 <link rel="stylesheet" href="<?= base_url('assets/css/pm_tutorial.css') ?>?v=<?= is_file(APPPATH . '../assets/css/pm_tutorial.css') ? (string)filemtime(APPPATH . '../assets/css/pm_tutorial.css') : '1' ?>" />
 <script defer src="<?= base_url('assets/js/pm_tutorial.js') ?>?v=<?= is_file(APPPATH . '../assets/js/pm_tutorial.js') ? (string)filemtime(APPPATH . '../assets/js/pm_tutorial.js') : '1' ?>"></script>
 <div id="pm-pdv-app" data-pm-tutorial-tela="pdv-caixa" data-pm-tutorial-url="<?= site_url('tutorial') ?>" class="<?= $turnoAbertoServidor ? '' : 'pm-pdv-caixa-fechado' ?>" data-pagina="caixa" data-standalone="<?= $standalone ? '1' : '0' ?>"
@@ -1396,36 +1451,38 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
     </div>
   </div>
 
-  <!-- Abertura de caixa (sem turno aberto) -->
+  <!-- Abertura do caixa (3.2.4): após o login, sem turno a tela é
+       só abertura/configurações — número do caixa automático das
+       configurações (exibido, sem campo editável), malote opcional
+       e fundo de troco. Atualizar mantém o registrado (estado do
+       servidor + rascunho local); abrir de novo não duplica (UUID). -->
   <section class="pm-pdv-card" id="pm-pdv-abertura"<?= $turnoAbertoServidor ? ' hidden' : '' ?>>
-    <h3>Caixa fechado — abrir caixa</h3>
-    
+    <h3>Abertura do caixa</h3>
     <form class="pm-pdv-form" id="pm-pdv-form-abrir">
       <?php if (!empty($estado['terminal_valido'])): ?>
-      <p class="pm-pdv-muted">Terminal identificado: <strong><?= $h($estado['terminal']['nome'] ?? '') ?></strong>
-        · Caixa: <strong><?= $h($estado['terminal']['caixa_nome'] ?? '') ?></strong></p>
+      <p class="pm-pdv-muted">Terminal: <strong><?= $h($estado['terminal']['nome'] ?? '') ?></strong></p>
       <?php endif; ?>
       <div class="pm-pdv-grid">
-        <?php if (!empty($estado['caixas'])): ?>
-        <label>Caixa
-          <select name="caixa_id">
-            <?php foreach ($estado['caixas'] as $cx): ?>
-            <option value="<?= (int)$cx['id'] ?>" <?= (!empty($estado['terminal']['caixa_id']) && (int)$estado['terminal']['caixa_id'] === (int)$cx['id']) ? 'selected' : '' ?>><?= $h(trim(($cx['numero'] ? $cx['numero'] . ' — ' : '') . $cx['nome'] . ($cx['loja_setor'] ? ' (' . $cx['loja_setor'] . ')' : ''))) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <?php endif; ?>
-        <label>Nome do caixa
-          <input name="caixa_nome" value="<?= $h($estado['terminal']['caixa_nome'] ?? 'Caixa 1') ?>" required autocomplete="off" />
+        <div class="pm-pdv-caixa-auto" id="pm-pdv-caixa-auto"
+             data-caixa-id="<?= $caixaAutoId ?>" data-caixa-numero="<?= $h($caixaAutoNumero) ?>"
+             data-caixa-nome="<?= $h($caixaAutoNome) ?>">
+          <span class="pm-pdv-caixa-auto-rotulo">Caixa (automático das configurações)</span>
+          <strong id="pm-pdv-caixa-auto-texto"><?=
+            $caixaAutoNumero !== '' || $caixaAutoNome !== ''
+              ? $h(trim(($caixaAutoNumero !== '' ? 'Nº ' . $caixaAutoNumero : '') .
+                  ($caixaAutoNome !== '' ? ($caixaAutoNumero !== '' ? ' — ' : '') . $caixaAutoNome : '')))
+              : 'Definido nas configurações ao abrir' ?></strong>
+        </div>
+        <label>Número do malote (opcional)
+          <input name="malote_numero" maxlength="60" autocomplete="off"
+                 placeholder="Ex.: MAL-012" value="<?= $h($turnoEstado['malote_numero'] ?? '') ?>" />
         </label>
         <label>Fundo de troco (R$)
           <input name="fundo_troco" data-pm-moeda inputmode="decimal" pattern="[0-9]*[,.]?[0-9]*" placeholder="0,00" autocomplete="off" />
         </label>
       </div>
       <div class="pm-pdv-actions">
-        <button type="submit" class="pm-pdv-btn pm-pdv-btn-primary">Abrir caixa</button>
-        <?php /* Caixa fechado (v1.6.15): só abrir + configurações
-                 locais (só no app local/instalador) + sair. */ ?>
+        <button type="submit" class="pm-pdv-btn pm-pdv-btn-primary" id="pm-pdv-btn-abrir-caixa">Abrir caixa</button>
         <button type="button" class="pm-pdv-btn" id="pm-pdv-btn-config-locais"<?= $appLocal ? '' : ' hidden' ?>>Configurações locais</button>
         <a class="pm-pdv-btn" id="pm-pdv-btn-sair" href="<?= site_url('pdv_caixa/sair') ?>"
            title="Sair do PDV e voltar ao login do caixa (não derruba a sessão do sistema)">Sair</a>
@@ -1445,6 +1502,8 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
           <div class="pm-pdv-busca-linha">
             <input id="pm-pdv-busca" data-pm-tour="pdv-busca" type="search" autocomplete="off" autofocus
                    placeholder="Código, nome, EAN ou QR de OS/pedido — Enter adiciona/importa (F3 importa)" />
+            <button type="button" class="pm-pdv-btn pm-pdv-btn-buscar" id="pm-pdv-btn-leitor"
+                    title="Ler código de barras/QR pela webcam ou leitor tradicional (F5)">▦ Ler código (F5)</button>
             <button type="button" class="pm-pdv-btn pm-pdv-btn-azul pm-pdv-btn-buscar" id="pm-pdv-btn-buscar">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
               Buscar
@@ -1524,6 +1583,7 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
         <div class="pm-pdv-atalhos">
           <span><kbd>F2</kbd> buscar produto</span>
           <span><kbd>F3</kbd> importar Pedido/OS (modal) · bipar QR/código de OS/pedido na busca importa</span>
+          <span><kbd>F5</kbd> ler código de barras/QR (webcam ou leitor)</span>
           <span><kbd>F4</kbd> abrir cobrança/finalizar no modal</span>
           <span><kbd>F7</kbd> mostrar/identificar cliente</span>
           <span><kbd>↑</kbd><kbd>↓</kbd> navegar nos resultados · <kbd>Enter</kbd> inserir/selecionar</span>
@@ -1533,7 +1593,7 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
           <span><kbd>Enter</kbd> na busca adiciona o item (leitor)</span>
           <span><kbd>F9</kbd> tela cheia do caixa</span>
           <span id="pm-pdv-atalho-minimizar"><kbd>Alt</kbd>+<kbd>M</kbd> minimizar o caixa</span>
-          <span id="pm-pdv-atalho-chamar"><kbd>F12</kbd> menu de chamada · <kbd>F12</kbd> de novo chama o cliente · <kbd>1</kbd>–<kbd>6</kbd> supervisor · <kbd>E</kbd> emergência</span>
+          <span id="pm-pdv-atalho-chamar"><kbd>F12</kbd> atalhos acima do rodapé · <kbd>F12</kbd> de novo = emergência · <kbd>F10</kbd> chamar cliente · <kbd>F11</kbd> supervisor</span>
           <span><kbd>Alt</kbd>+<kbd>C</kbd>/<kbd>R</kbd>/<kbd>X</kbd> confirmar/recusar/fechar mensagem do administrador</span>
         </div>
       </section>
@@ -1638,7 +1698,14 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
       </div>
       <div class="pm-pdv-import-previa" id="pm-pdv-import-previa" hidden>
         <h4>Prévia da importação</h4>
+        <div class="pm-pdv-total-linha"><span>Origem</span><span id="pm-pdv-import-origem">—</span></div>
         <div class="pm-pdv-total-linha"><span>Cliente</span><span id="pm-pdv-import-cliente">—</span></div>
+        <div class="pm-pdv-import-descricao" id="pm-pdv-import-descricao" hidden>
+          <span>Descrição do serviço</span><p id="pm-pdv-import-descricao-texto"></p>
+        </div>
+        <div class="pm-pdv-total-linha" id="pm-pdv-import-garantia-linha" hidden>
+          <span>Garantia (só exibição)</span><span id="pm-pdv-import-garantia">—</span>
+        </div>
         <ul class="pm-pdv-import-itens" id="pm-pdv-import-itens"></ul>
         <div class="pm-pdv-total-linha"><span>Total</span><span id="pm-pdv-import-total">R$ 0,00</span></div>
         <div class="pm-pdv-total-linha"><span>Crédito a aplicar</span><span class="pm-pdv-import-credito" id="pm-pdv-import-credito">R$ 0,00</span></div>
@@ -1650,6 +1717,28 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
     </div>
   </div>
 
+
+  <!-- Leitor de código de barras/QR (3.2.4, F5): webcam
+       (BarcodeDetector/getUserMedia) ou leitor tradicional no campo
+       focado. O código lido entra no mesmo fluxo da busca: OS/pedido
+       importa, produto/EAN/balança adiciona. -->
+  <div class="pm-pdv-modal-overlay" id="pm-pdv-leitor-modal" hidden>
+    <div class="pm-pdv-modal pm-pdv-leitor-modal" role="dialog" aria-modal="true" aria-labelledby="pm-pdv-leitor-titulo">
+      <h3 id="pm-pdv-leitor-titulo">Ler código de barras / QR</h3>
+      <div class="pm-pdv-alert pm-pdv-alert-err" id="pm-pdv-leitor-erro" role="alert" hidden></div>
+      <video class="pm-pdv-leitor-video" id="pm-pdv-leitor-video" playsinline muted hidden></video>
+      <p class="pm-pdv-muted" id="pm-pdv-leitor-info">Aponte a webcam ou bipe com o leitor tradicional.</p>
+      <label>Código lido
+        <input id="pm-pdv-leitor-codigo" autocomplete="off" autocapitalize="none" spellcheck="false"
+               placeholder="Bipe aqui, digite ou cole o código/QR" />
+      </label>
+      <div class="pm-pdv-actions">
+        <button type="button" class="pm-pdv-btn" id="pm-pdv-leitor-camera">📷 Usar webcam</button>
+        <button type="button" class="pm-pdv-btn" data-pm-fechar-leitor>Voltar (Esc)</button>
+        <button type="button" class="pm-pdv-btn pm-pdv-btn-success" id="pm-pdv-leitor-usar">Usar código (Enter)</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Protetor de tela (v1.0.9): overlay dentro do app (aparece em tela
        cheia e no caixa direto); conteúdo montado pelo JS (imagem/vídeo
@@ -1676,14 +1765,14 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
 
   <!-- Solicitação discreta (v1.6.3): painel compacto logo acima da
        barra de status, sem modal; retorno também na barra. -->
-  <!-- Menu de chamada (v1.6.7): F12 abre; F12 de novo chama o
-       CLIENTE (TV de chamada, tela educada); 1-6 supervisor discreto;
-       E emergência com confirmação. Esc cancela. Sem mouse. -->
+  <!-- Menu do supervisor (F11/Solicitar): 1-6 motivos discretos;
+       E emergência com confirmação. Cliente é F10; F12 atalhos e
+       F12 de novo emergência direta. Esc cancela. Sem mouse. -->
   <form class="pm-pdv-chamar-painel" id="pm-pdv-chamar-painel" hidden tabindex="-1"
         aria-label="Menu de chamada do caixa">
     <span class="pm-pdv-chamar-grupo">
       <button type="button" class="pm-pdv-chip pm-pdv-chamar-cliente" id="pm-pdv-btn-chamar-cliente"
-              title="Chamar o cliente na TV de chamada (tecla de chamada de novo)">🔔 Chamar cliente <kbd>F12</kbd></button>
+              title="Chamar o cliente na TV de chamada (F10)">🔔 Chamar cliente <kbd>F10</kbd></button>
     </span>
     <span class="pm-pdv-chamar-rotulo">Supervisor:</span>
     <button type="button" class="pm-pdv-chip" data-motivo-rapido="troco" data-motivo-rotulo="Troco"><kbd>1</kbd> Troco</button>
@@ -1692,7 +1781,7 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
     <button type="button" class="pm-pdv-chip" data-motivo-rapido="gerente" data-motivo-rotulo="Falar com o gerente/supervisor"><kbd>4</kbd> Gerente/supervisor</button>
     <button type="button" class="pm-pdv-chip" data-motivo-rapido="cliente_situacao" data-motivo-rotulo="Situação com cliente"><kbd>5</kbd> Situação com cliente</button>
     <button type="button" class="pm-pdv-chip pm-pdv-chip-emergencia" id="pm-pdv-btn-emergencia"
-            title="Emergência: tela de supervisão + aviso aos caixas/Retaguarda (pede confirmação)"><kbd>E</kbd> 🚨 Emergência</button>
+            title="Emergência: supervisão + aviso aos caixas/Retaguarda (F12 de novo chama direto)"><kbd>E</kbd> 🚨 Emergência</button>
     <input name="motivo" maxlength="255" autocomplete="off" placeholder="6 = outro motivo do supervisor (opcional) — Enter envia" />
     <button type="submit" class="pm-pdv-btn pm-pdv-btn-success" id="pm-pdv-btn-enviar-chamada">Enviar</button>
     <button type="button" class="pm-pdv-btn" id="pm-pdv-chamar-fechar" title="Fechar (Esc)">✕</button>
@@ -1703,6 +1792,25 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
     </span>
     <span class="pm-pdv-chamar-erro" id="pm-pdv-chamar-erro" role="alert"></span>
   </form>
+  <!-- Linha de atalhos (3.2.4): F12 mostra/esconde logo acima do
+       rodapé; Fxx executa; F12 de novo = emergência identificando
+       este PDV. Cliques nos chips fazem o mesmo. -->
+  <div class="pm-pdv-atalhos-linha" id="pm-pdv-atalhos-linha" hidden tabindex="-1"
+       role="toolbar" aria-label="Atalhos do caixa (F12 de novo: emergência)">
+    <button type="button" class="pm-pdv-chip" data-atalho="F2"><kbd>F2</kbd> Buscar</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F3"><kbd>F3</kbd> Importar</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F4"><kbd>F4</kbd> Cobrar</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F5"><kbd>F5</kbd> Ler código</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F6"><kbd>F6</kbd> Desconto</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F7"><kbd>F7</kbd> Cliente</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F8"><kbd>F8</kbd> Cancelar venda</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F9"><kbd>F9</kbd> Tela cheia</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F10"><kbd>F10</kbd> Chamar cliente</button>
+    <button type="button" class="pm-pdv-chip" data-atalho="F11"><kbd>F11</kbd> Supervisor</button>
+    <button type="button" class="pm-pdv-chip pm-pdv-chip-emergencia" data-atalho="F12"
+            title="Emergência: avisa supervisão e caixas/Retaguarda identificando este PDV"><kbd>F12</kbd> 🚨 Emergência</button>
+    <span class="pm-pdv-atalhos-dica"><kbd>Alt</kbd>+<kbd>M</kbd> minimizar · <kbd>Esc</kbd> esconde</span>
+  </div>
   <?php if (!empty($pmInfo)): ?>
   <!-- Barra de status em 2 partes (v1.6.5): fixa (caixa, conexão,
        usuário, turno) + deslizante em looping se não couber (pausa
@@ -1725,7 +1833,7 @@ body.pm-pdv-standalone #pm-pdv-app[data-pagina="caixa"] {
     <span id="pm-pdv-sb-banco-local" class="pm-pdv-sb-item" title="Banco local (produtos, preços, clientes e valores de OS em cache)"></span>
     <span id="pm-pdv-offline-info" class="pm-pdv-sb-item" role="status"></span>
     <button type="button" class="pm-pdv-sb-btn pm-pdv-sb-chamar" id="pm-pdv-btn-chamar" aria-expanded="false" aria-controls="pm-pdv-chamar-painel"
-            title="Menu de chamada: cliente na TV, supervisor discreto ou emergência (tecla configurável, F12 padrão), sem interromper a venda">🔔 Solicitar (F12)</button>
+            title="Supervisor (F11); cliente F10; F12 atalhos, F12 de novo emergência">🔔 Solicitar (F11)</button>
     <span id="pm-pdv-sb-solicitacao" class="pm-pdv-sb-item pm-pdv-sb-solicitacao" role="status"></span>
     <button type="button" class="pm-pdv-sb-btn" id="pm-pdv-btn-fila" title="Ver operações offline aguardando sincronização">Fila offline</button>
     <button type="button" class="pm-pdv-sb-btn" id="pm-pdv-btn-logs" title="Logs locais deste aparelho (exportar)">Logs</button>

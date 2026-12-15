@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS ext_module_keys (
   last_used_at TEXT NULL
 );
 
--- Telemetria anônima com consentimento (1.0.1): só recebe ping se o
+-- Telemetria anônima com consentimento (1.6.24m): só recebe ping se o
 -- módulo privado mapos-uso-painel-privado estiver ativo; sem IP/UA.
 CREATE TABLE IF NOT EXISTS ext_telemetry_installs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -3,7 +3,7 @@
 **Autor/Criador:** Edgar Meireles · Licença MIT · https://github.com/ICCodeLib/-Map-OS---Painel-Extra
 
 Módulo do menu **Extras → Frente de Caixa** (grupo com subitens **Retaguarda** e **PDV** — caixa isolado em nova janela) da base (MapOS, rota
-`pdv`). Versão **1.0.1**, PHP 8.2+, Painel Master 1.0.1+.
+`pdv`). Versão **3.2.13**, PHP 8.2+, Painel Master 1.8.0m+.
 
 **Módulo independente, sem `requiresModules`**: o PDV vende direto no
 balcão (busca o produto, recebe e finaliza) e **não depende do módulo
@@ -100,13 +100,13 @@ Instalar/desinstalar o PDV não exige Pedidos nem Bancada, e vice-versa.
 - **Atalhos (sem mouse)**: `F2` buscar produto · `F4`
   abrir cobrança/finalizar no modal · `F6` desconto no total · `F7` mostrar/
   identificar cliente · `F8` cancelar venda · `F9` tela cheia do
-  caixa · `F12` chamar TV/administrador (tecla configurável) · `Alt+C`/`Alt+R`/`Alt+X`
+  caixa · `F5` ler código · `F12` linha de atalhos (Fxx executa; F12 de novo = emergência) · `F10` chamar cliente · `F11` supervisor · `Alt+M` minimizar · `Alt+C`/`Alt+R`/`Alt+X`
   confirmar/recusar/fechar mensagem do administrador · `Esc` fechar
   resultados/modal/voltar à busca · setas +
   `Enter` nos resultados · `Enter` no pagamento avança até o
   Finalizar (em tela cheia, `Esc`
   sai dela) · `Enter` na busca adiciona o item.
-- **Chamada e mensagens (v1.4.0)**: botão discreto **🔔 Solicitar (F12 padrão, tecla configurável)** na barra de status (painel compacto acima dela, sem modal — v1.6.3)
+- **Chamada e mensagens (v1.4.0)**: botão discreto **🔔 Solicitar (F11)** na barra de status (painel compacto acima dela, sem modal — v1.6.3)
   do caixa (normal, direto e tela cheia) com motivos rápidos ou
   motivo livre opcional (`Enter` envia, `Esc` cancela), identificando
   caixa/terminal/operador, sem travar a venda (anti-spam de 10s com
@@ -167,7 +167,7 @@ obrigatório + auditoria; fila posterior vira ajuste pós-fechamento),
 descartar com motivo), **relatórios do período** (quando não estão só
 na área central) e **mensagens e chamadas** (pendentes p/ você com
 confirmação de ciência, emergência em destaque no topo e explicação
-do fluxo F12 cliente/supervisor/emergência). Atalho discreto p/
+do fluxo F10 cliente/F11 supervisor/F12+F12 emergência). Atalho discreto p/
 **Extras → Configurações do Painel → PDV**, onde mora o uso único.
 
 ### Instalação e configurações (Extras → Configurações do Painel → PDV)

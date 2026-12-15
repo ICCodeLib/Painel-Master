@@ -101,7 +101,7 @@ body{margin:0;font-family:Rubik,-apple-system,system-ui,'Segoe UI',sans-serif;ba
          script-src 'self' SEM nonce p/ script (nonce so no
          style-src) — inline aqui era bloqueado no app e no
          navegador. Sem defer p/ o splash rodar antes do form. */ ?>
-<script src="<?= (string)(parse_url(base_url('assets/js/pm_pdv_entrada.js'), PHP_URL_PATH) ?: base_url('assets/js/pm_pdv_entrada.js')) . '?v=1640' ?>"></script>
+<script src="<?= (string)(parse_url(base_url('assets/js/pm_pdv_entrada.js'), PHP_URL_PATH) ?: base_url('assets/js/pm_pdv_entrada.js')) . '?v=3230' ?>"></script>
 <main class="pm-entrada">
   <div class="pm-entrada-card">
     <h1>PDV / Frente de Caixa</h1>
@@ -173,7 +173,7 @@ body{margin:0;font-family:Rubik,-apple-system,system-ui,'Segoe UI',sans-serif;ba
       ⚙ Configurações locais
     </a>
     <p class="base-info"><?= $h($_SERVER['HTTP_HOST'] ?? '') ?><span id="pm-origem-app"></span></p>
-    <div class="rodape">Integração extra via Painel Master · PDV v1.0.1 · © <?= date('Y') ?> Edgar Meireles · <a href="https://github.com/ICCodeLib/-Map-OS---Painel-Extra" target="_blank" rel="noopener">GitHub</a></div>
+    <div class="rodape">Integração extra via Painel Master · PDV v1.0.2 · © <?= date('Y') ?> Edgar Meireles · <a href="https://github.com/ICCodeLib/-Map-OS---Painel-Extra" target="_blank" rel="noopener">GitHub</a></div>
   </div>
 </main>
 </body>

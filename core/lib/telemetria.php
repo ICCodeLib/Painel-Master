@@ -5,18 +5,18 @@ declare(strict_types=1);
  * PAINEL Master — domínio: telemetria
  * Telemetria anônima com consentimento (constantes, ping, receptor, dashboard).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
 
 
 /* =====================================================================
- * Telemetria anônima com consentimento (Core 1.0.1)
+ * Telemetria anônima com consentimento (Core 1.6.24m)
  *
- * Simplificada a pedido do Edgar (1.0.1): só na instalação, uma
+ * Simplificada a pedido do Edgar (1.7.3m): só na instalação, uma
  * vez. Transparente e DESLIGADA por padrão: nada é enviado sem o
  * admin aceitar. Aceitando, vai UM aviso com: evento de instalação,
  * ID único do Painel (p/ não contar duas vezes), sistema
@@ -405,4 +405,46 @@ function telemetryDashboard(LocalDbAdapter $db, int $recentLimit = 20): array {
         'total' => $total,
         'by_server_os' => $byOs,
     ];
+}
+
+/* =====================================================================
+ * Passos de validação junto à instalação (licenças/aceitação)
+ *
+ * Junto ao aviso único de instalação moram os passos de validação
+ * do Painel Pro: aceitação de contrato dos módulos MIT e estado das
+ * licenças comerciais (lib/licencas.php). Isto NÃO muda a telemetria:
+ * o payload continua o mesmo, nada de módulo/licença entra no aviso
+ * e sem consentimento nada da telemetria é enviado. A revalidação
+ * online de licença é contrato com o emissor (só o token assinado,
+ * no máximo 1x/dia), separada do consentimento da telemetria.
+ * Contrato: docs/LICENCAS-E-VALIDACAO.md.
+ * ===================================================================== */
+
+/** Checklist de validação da instalação p/ tela Licenças/admin. */
+function telemetryPassosValidacao(LocalDbAdapter $db): array {
+    $consent = telemetryConsent($db);
+    $passos = [[
+        'id' => 'telemetria_instalacao',
+        'ok' => $consent !== '',
+        'texto' => $consent === 'accepted'
+            ? 'Aviso de instalação aceito (uma vez só, sem dados da empresa).'
+            : ($consent === 'declined'
+                ? 'Aviso de instalação recusado; nada é enviado.'
+                : 'Aviso de instalação ainda não respondido (opcional).'),
+    ]];
+    if (function_exists('licencaPassosValidacao')) {
+        $passos = array_merge($passos, licencaPassosValidacao($db));
+    }
+    return $passos;
+}
+
+/**
+ * Vale disparar a chamada em segundo plano ao abrir o Painel?
+ * Aviso de instalação devido OU revalidação de licença devida.
+ * Cada um respeita a própria regra (consentimento x contrato).
+ */
+function telemetryValidacaoDevida(LocalDbAdapter $db, array $cfg): bool {
+    if (telemetryDue($db, $cfg)) return true;
+    return function_exists('licencaRevalidacaoDevida')
+        && licencaRevalidacaoDevida($db);
 }

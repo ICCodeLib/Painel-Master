@@ -36,7 +36,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  */
 class Pdv_caixa extends CI_Controller
 {
-    private const VERSAO = '1.0.1';
+    private const VERSAO = '1.0.2';
     public function __construct()
     {
         parent::__construct();

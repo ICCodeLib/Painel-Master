@@ -38,16 +38,37 @@ if ($dados === null) {
     exit;
 }
 
+// Política de privacidade padrão (?privacidade=1, link do rodapé
+// quando a loja não configurou endereço próprio). Não conta visita.
+if (($_GET['privacidade'] ?? '') === '1') {
+    header('Cache-Control: public, max-age=60');
+    echo siteRenderPrivacidade($dados);
+    exit;
+}
+
 // Orçamento enviado pelo formulário da própria página.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    [$status, $respOrc] = siteOrcamentoReceber($db, $linha, $_POST, 'site');
+    $upload = siteAnexosDeUpload($_FILES);
+    if (isset($upload['erro'])) {
+        $status = 422;
+        $respOrc = ['message' => $upload['erro']];
+    } else {
+        [$status, $respOrc] = siteOrcamentoReceber($db, $linha, $_POST,
+            'site', $upload['anexos']);
+    }
     $ok = $status < 400;
     $destino = (string)($_SERVER['REQUEST_URI'] ?? 'site.php');
     $destino = strtok($destino, '#');
+    // Tira orcamento= anterior p/ não acumular na URL.
+    $destino = (string)preg_replace('/([?&])orcamento=[^&]*&?/', '$1', $destino);
+    $destino = rtrim($destino, '?&');
     $sep = str_contains($destino, '?') ? '&' : '?';
+    $avisoPost = $ok
+        ? 'ok' . (!empty($respOrc['protocolo']) ? ':' . (int)$respOrc['protocolo'] : '')
+        : 'erro:' . mb_substr(trim((string)($respOrc['message']
+            ?? 'Não deu pra enviar. Confere nome e telefone, ou chama no WhatsApp.')), 0, 180);
     header('Location: ' . $destino . $sep . 'orcamento='
-        . ($ok ? 'ok' . (!empty($respOrc['protocolo']) ? ':' . (int)$respOrc['protocolo'] : '') : 'erro')
-        . '#orcamento', true, 303);
+        . rawurlencode($avisoPost) . '#orcamento', true, 303);
     exit;
 }
 
@@ -73,5 +94,6 @@ if (($_COOKIE[$cookie] ?? '') !== $dia) {
 
 header('Cache-Control: public, max-age=60');
 $avisoBruto = (string)($_GET['orcamento'] ?? '');
-$aviso = preg_match('/^(ok(:\d+)?|erro)$/', $avisoBruto) ? $avisoBruto : '';
+$aviso = preg_match('/^(ok(:\d+)?|erro(:.{1,180})?)$/su', $avisoBruto)
+    ? $avisoBruto : '';
 echo siteRenderPublico($dados, $aviso);

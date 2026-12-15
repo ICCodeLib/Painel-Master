@@ -155,7 +155,7 @@ CREATE TABLE IF NOT EXISTS `ext_module_keys` (
   KEY `idx_module_keys_installation` (`installation_id`, `module_slug`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Telemetria anônima com consentimento (1.0.1): só recebe ping se o
+-- Telemetria anônima com consentimento (1.6.24m): só recebe ping se o
 -- módulo privado mapos-uso-painel-privado estiver ativo; sem IP/UA.
 CREATE TABLE IF NOT EXISTS `ext_telemetry_installs` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,

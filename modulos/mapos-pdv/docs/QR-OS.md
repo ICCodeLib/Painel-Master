@@ -18,7 +18,7 @@ botão de confirmar (Enter importa, sem mouse).
 PMOS1:os=<número da OS>;base=<identificador da base>
 ```
 
-Exemplo: `PMOS1:os=1234;base=exemplo.com.br`
+Exemplo: `PMOS1:os=1234;base=seu-sistema.exemplo.com.br`
 
 - `os`: número/id da OS na base (inteiro, obrigatório).
 - `base`: identificador da base de origem — host da URL da base
@@ -32,7 +32,7 @@ Exemplo: `PMOS1:os=1234;base=exemplo.com.br`
 
 ## Formatos também aceitos na leitura
 
-- JSON: `{"pm":"os","v":1,"os_id":1234,"base":"exemplo.com.br"}`
+- JSON: `{"pm":"os","v":1,"os_id":1234,"base":"seu-sistema.exemplo.com.br"}`
 - URL com `/os/<número>` ou `?os_id=<número>` (o host vira a base).
 - Número puro da OS (leitor/digitação manual).
 

@@ -5,9 +5,9 @@ declare(strict_types=1);
  * PAINEL Master — domínio: tv
  * TV Corporativa (playlists, layouts, dispositivos, associação, clima, API pública e autenticada).
  *
- * Extraído do lib.php monolítico na geração 1.0.1, sem mudança de
+ * Extraído do lib.php monolítico na geração 1.6.25m, sem mudança de
  * comportamento (blocos movidos inteiros; ver
- * docs/README.md). Carregado pelo lib.php via
+ * docs/INVENTARIO-LIB-1.6.25M.md). Carregado pelo lib.php via
  * require_once — não acessar diretamente nem incluir por fora.
  * Licença: MIT
  */
@@ -112,7 +112,57 @@ function tvConfigPadrao(): array {
         'notificacoes_sistema_som' => 'suave',
         'notificacoes_sistema_volume' => 60,
         'notificacoes_sistema_duracao_segundos' => 30,
+        // Integração com o PDV (1.8.6m): onde cada ação do caixa
+        // mostra o alerta (TV|MapOS|dispositivo, combinável).
+        'pdv_alerta_chamar_cliente' => 'tv',
+        'pdv_alerta_troco' => 'tv',
+        'pdv_alerta_sangria' => 'tv',
+        'pdv_alerta_ajuda' => 'tv',
+        'pdv_alerta_gerente' => 'tv',
+        'pdv_alerta_cliente_situacao' => 'tv',
+        'pdv_alerta_emergencia' => 'tv_dispositivo',
+        'pdv_alerta_outro' => 'tv',
+        // Mensagem padrão da emergência (mostra qual PDV chamou).
+        'emergencia_mensagem_padrao' => 'Comparecer imediatamente.',
+        // Banner nas telas da base: expiração (minutos).
+        'pdv_alerta_mapos_expira_minutos' => 15,
     ];
+}
+
+/**
+ * Integração TV ↔ PDV (1.8.6m): cada ação do caixa mostra o alerta
+ * onde a configuração mandar — TV, telas da base (MapOS) e/ou
+ * dispositivo (caixas/Retaguarda). Valores: tv|mapos|dispositivo|
+ * tv_mapos|tv_dispositivo|mapos_dispositivo|todos|nenhum.
+ * Padrões preservam o comportamento anterior (TV; emergência
+ * também nos caixas/Retaguarda).
+ */
+function tvPdvAlertaAcoes(): array {
+    return [
+        'chamar_cliente' => 'Chamar cliente (próximo)',
+        'troco' => 'Supervisor: troco',
+        'sangria' => 'Supervisor: sangria',
+        'ajuda' => 'Supervisor: ajuda',
+        'gerente' => 'Supervisor: gerente',
+        'cliente_situacao' => 'Supervisor: situação com cliente',
+        'emergencia' => 'Emergência',
+        'outro' => 'Supervisor: outro motivo',
+    ];
+}
+function tvPdvAlertaDestinosValidos(): array {
+    return ['tv', 'mapos', 'dispositivo', 'tv_mapos', 'tv_dispositivo',
+        'mapos_dispositivo', 'todos', 'nenhum'];
+}
+/** Destino configurado da ação -> ['tv'=>bool,'mapos'=>bool,'dispositivo'=>bool]. */
+function tvPdvAlertaDestino(array $config, string $acao): array {
+    $valor = (string)($config['pdv_alerta_' . $acao] ?? '');
+    if (!in_array($valor, tvPdvAlertaDestinosValidos(), true)) {
+        $valor = $acao === 'emergencia' ? 'tv_dispositivo' : 'tv';
+    }
+    return ['valor' => $valor,
+        'tv' => in_array($valor, ['tv', 'tv_mapos', 'tv_dispositivo', 'todos'], true),
+        'mapos' => in_array($valor, ['mapos', 'tv_mapos', 'mapos_dispositivo', 'todos'], true),
+        'dispositivo' => in_array($valor, ['dispositivo', 'tv_dispositivo', 'mapos_dispositivo', 'todos'], true)];
 }
 
 /** Valor combinado do destino da chamada de cliente -> [tipo,id] ou null. */
@@ -159,6 +209,18 @@ function tvConfig(LocalDbAdapter $db, array $inst): array {
     $config['imagem_padrao_url'] = tvUrlValida($config['imagem_padrao_url'] ?? '') ?? '';
     $config['relatorios_ativos'] = !isset($config['relatorios_ativos']) || !empty($config['relatorios_ativos']);
     $config['clima_cidade'] = mb_substr(trim((string)($config['clima_cidade'] ?? '')), 0, 120);
+    // Nome na tela e cidade do clima vazios vêm da empresa da base
+    // (emitente); preenchido manual fica.
+    if ($config['nome_empresa'] === '' || $config['clima_cidade'] === '') {
+        $empresa = pmEmpresaBase($db, (int)($inst['id'] ?? $inst['installation_id'] ?? 0));
+        if ($config['nome_empresa'] === '') {
+            $config['nome_empresa'] = mb_substr((string)$empresa['nome'], 0, 120);
+        }
+        if ($config['clima_cidade'] === '' && (string)$empresa['cidade'] !== '') {
+            $config['clima_cidade'] = mb_substr(trim((string)$empresa['cidade']
+                . ((string)$empresa['uf'] !== '' ? '/' . $empresa['uf'] : '')), 0, 120);
+        }
+    }
     $lat = trim((string)($config['clima_lat'] ?? ''));
     $lon = trim((string)($config['clima_lon'] ?? ''));
     $config['clima_lat'] = ($lat !== '' && is_numeric($lat) && (float)$lat >= -90 && (float)$lat <= 90)
@@ -269,6 +331,17 @@ function tvConfig(LocalDbAdapter $db, array $inst): array {
     $config['notificacoes_sistema_volume'] = max(0, min(100, (int)($config['notificacoes_sistema_volume'] ?? 60)));
     $config['notificacoes_sistema_duracao_segundos'] = max(5, min(3600,
         (int)($config['notificacoes_sistema_duracao_segundos'] ?? 30)));
+    foreach (array_keys(tvPdvAlertaAcoes()) as $acaoAlerta) {
+        $kAlerta = 'pdv_alerta_' . $acaoAlerta;
+        if (!in_array(($config[$kAlerta] ?? ''), tvPdvAlertaDestinosValidos(), true)) {
+            $config[$kAlerta] = $acaoAlerta === 'emergencia' ? 'tv_dispositivo' : 'tv';
+        }
+    }
+    $config['emergencia_mensagem_padrao'] = mb_substr(
+        trim((string)($config['emergencia_mensagem_padrao'] ?? '')), 0, 255)
+        ?: 'Comparecer imediatamente.';
+    $config['pdv_alerta_mapos_expira_minutos'] = max(1, min(1440,
+        (int)($config['pdv_alerta_mapos_expira_minutos'] ?? 15)));
     return $config;
 }
 
@@ -337,6 +410,11 @@ function ensureTvSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_'): void {
       `fundo_imagem_url` VARCHAR(500) NULL,
       `destino_tipo` VARCHAR(16) NULL, `destino_id` INT UNSIGNED NULL,
       `destino_site` TINYINT(1) NOT NULL DEFAULT 0,
+      `promo_produto_id` INT NULL, `promo_produto_nome` VARCHAR(180) NULL,
+      `promo_preco_de` DECIMAL(14,2) NULL, `promo_preco_por` DECIMAL(14,2) NULL,
+      `promo_desconto_pct` DECIMAL(5,2) NULL, `promo_cupom` VARCHAR(60) NULL,
+      `promo_banner_url` VARCHAR(500) NULL, `promo_link` VARCHAR(500) NULL,
+      `promo_cta` VARCHAR(60) NULL,
       `padrao` TINYINT(1) NOT NULL DEFAULT 0,
       `criado_por` INT NULL, `criado_por_nome` VARCHAR(120) NULL,
       `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -480,8 +558,19 @@ function ensureTvSchema(mysqli|PmBaseDb $conn, string $prefix = 'app_'): void {
         // v1.6.4: campanha padrão (base de todos os dispositivos;
         // vínculo direto a ela vale como nível geral, não vence grupo).
         'padrao' => 'TINYINT(1) NOT NULL DEFAULT 0',
-        // Site (1.0.1): campanha também aparece no site público.
+        // Site (1.7.2m): campanha também aparece no site público.
         'destino_site' => 'TINYINT(1) NOT NULL DEFAULT 0',
+        // Promoção p/ o site público (produto/de-por/cupom/CTA);
+        // campanha sem promoção deixa tudo NULL e segue como antes.
+        'promo_produto_id' => 'INT NULL',
+        'promo_produto_nome' => 'VARCHAR(180) NULL',
+        'promo_preco_de' => 'DECIMAL(14,2) NULL',
+        'promo_preco_por' => 'DECIMAL(14,2) NULL',
+        'promo_desconto_pct' => 'DECIMAL(5,2) NULL',
+        'promo_cupom' => 'VARCHAR(60) NULL',
+        'promo_banner_url' => 'VARCHAR(500) NULL',
+        'promo_link' => 'VARCHAR(500) NULL',
+        'promo_cta' => 'VARCHAR(60) NULL',
     ], "{$p}tv_grupos" => [
         'layout_id' => 'INT UNSIGNED NULL',
         // Comunicação: grupo de TVs ou grupo lógico/telas PDV.
@@ -747,6 +836,56 @@ function tvCampanhaItemNormalizar(array $row): array {
     return $item;
 }
 
+/**
+ * Promoção da campanha (p/ site público): normaliza produto, de/por,
+ * desconto %, cupom, banner, link/CTA. De/por/desconto se completam
+ * (por = de - %; % = 1 - por/de); por >= de não é desconto (de some).
+ * Link só http(s)/relativo/tel/mailto — javascript: e afins fora.
+ */
+function tvCampanhaPromocaoNormalizar(array $row): array {
+    $num = static fn($v): ?float => isset($v) && $v !== null && $v !== ''
+        && is_numeric($v) && (float)$v > 0 ? round((float)$v, 2) : null;
+    $de = $num($row['promo_preco_de'] ?? null);
+    $por = $num($row['promo_preco_por'] ?? null);
+    $pct = isset($row['promo_desconto_pct']) && is_numeric($row['promo_desconto_pct'])
+        ? max(0.0, min(100.0, round((float)$row['promo_desconto_pct'], 2))) : null;
+    if ($pct !== null && $pct <= 0) $pct = null;
+    if ($por === null && $de !== null && $pct !== null) {
+        $por = round($de * (1 - $pct / 100), 2);
+    }
+    if ($de !== null && $por !== null && $por >= $de) { $de = null; $pct = null; }
+    if ($pct === null && $de !== null && $por !== null) {
+        $pct = round((1 - $por / $de) * 100, 2);
+    }
+    $cupom = strtoupper(trim((string)($row['promo_cupom'] ?? '')));
+    $cupom = preg_match('/^[A-Z0-9][A-Z0-9_-]{0,59}$/', $cupom) ? $cupom : '';
+    $link = trim((string)($row['promo_link'] ?? ''));
+    if ($link !== '' && (mb_strlen($link) > 500 || preg_match('/[\s<>"\']/', $link)
+        || !preg_match('#^(https?://|tel:\+?[0-9]+|mailto:[^@\s]+@[^@\s]+|[a-z0-9._~/-]+(\?[a-z0-9._~=&%+-]*)?)$#i', $link)
+        || str_contains($link, '..'))) {
+        $link = '';
+    }
+    $banner = trim((string)($row['promo_banner_url'] ?? ''));
+    if ($banner !== '' && (mb_strlen($banner) > 500
+        || preg_match('/[\s<>"\']/', $banner)
+        || !preg_match('#^(https?://|[a-z0-9._~/-]+(\?[a-z0-9._~=&%+-]*)?)$#i', $banner)
+        || str_contains($banner, '..'))) {
+        $banner = '';
+    }
+    $produtoId = isset($row['promo_produto_id']) && (int)$row['promo_produto_id'] > 0
+        ? (int)$row['promo_produto_id'] : null;
+    $produtoNome = mb_substr(trim((string)($row['promo_produto_nome'] ?? '')), 0, 180);
+    return [
+        'produto_id' => $produtoId,
+        'produto_nome' => $produtoNome,
+        'preco_de' => $de, 'preco_por' => $por, 'desconto_pct' => $pct,
+        'cupom' => $cupom, 'banner_url' => $banner, 'link' => $link,
+        'cta' => mb_substr(trim((string)($row['promo_cta'] ?? '')), 0, 60),
+        'tem_promocao' => $produtoId !== null || $produtoNome !== ''
+            || $por !== null || $cupom !== '',
+    ];
+}
+
 function tvCampanhaNormalizar(array $row, ?array $itens = null, array $dispositivoIds = [], array $grupoIds = []): array {
     $hoje = date('Y-m-d');
     $inicio = isset($row['inicio']) && $row['inicio'] !== null ? substr((string)$row['inicio'], 0, 10) : null;
@@ -783,6 +922,7 @@ function tvCampanhaNormalizar(array $row, ?array $itens = null, array $dispositi
             ? (int)$row['layout_id'] : null,
         'padrao' => !empty($row['padrao']),
         'destino_site' => !empty($row['destino_site']),
+        'promocao' => tvCampanhaPromocaoNormalizar($row),
         'criado_por_nome' => isset($row['criado_por_nome']) && $row['criado_por_nome'] !== null
             ? (string)$row['criado_por_nome'] : null,
         'created_at' => $row['created_at'] ?? null,
@@ -2252,7 +2392,7 @@ function tvMidiaConferir(string $url, string $rootReal): array {
  * PDV). Rotas públicas só-TV ficam em moduleApiTvPublica().
  */
 function moduleApiTv(LocalDbAdapter $db, array $cfg, array $ctx, string $route, string $method, array $body, array $query): ?array {
-    // Biblioteca de mídia única (1.0.1): midia/listar é a mesma
+    // Biblioteca de mídia única (1.7.0m): midia/listar é a mesma
     // biblioteca da TV, p/ PDV/etiquetas/entregas só escolherem.
     if ($route === 'midia/listar') $route = 'tv/midia/biblioteca';
     if (!str_starts_with($route, 'tv/')) return null;
@@ -2589,7 +2729,7 @@ function moduleApiTv(LocalDbAdapter $db, array $cfg, array $ctx, string $route, 
         [$erroAgenda, $agendaVals] = tvAgendaValidar($body);
         if ($erroAgenda) return $err($erroAgenda);
         $ativa = $bool($body['ativa'] ?? null, true) ? 1 : 0;
-        // Site (1.0.1): destino_site marca a campanha p/ o site
+        // Site (1.7.2m): destino_site marca a campanha p/ o site
         // público. Campo ausente (tela antiga da TV) PRESERVA o que
         // está gravado — salvar pela TV não desmarca o site.
         if (array_key_exists('destino_site', $body)) {
@@ -2667,10 +2807,52 @@ function moduleApiTv(LocalDbAdapter $db, array $cfg, array $ctx, string $route, 
                      $usuarioNome !== '' ? mb_substr($usuarioNome, 0, 120) : null]);
             }
         }
+        // Promoção (site): aceita aninhado promocao{...} ou promo_*;
+        // campo ausente (tela antiga) PRESERVA o gravado, igual ao
+        // destino_site. Limpar = mandar vazio/null explicitamente.
+        $promoIn = is_array($body['promocao'] ?? null) ? $body['promocao'] : [];
+        $promoMapa = ['produto_id' => 'promo_produto_id',
+            'produto_nome' => 'promo_produto_nome', 'preco_de' => 'promo_preco_de',
+            'preco_por' => 'promo_preco_por', 'desconto_pct' => 'promo_desconto_pct',
+            'cupom' => 'promo_cupom', 'banner_url' => 'promo_banner_url',
+            'link' => 'promo_link', 'cta' => 'promo_cta'];
+        $promoRow = [];
+        $promoTocou = false;
+        foreach ($promoMapa as $curto => $coluna) {
+            if (array_key_exists($curto, $promoIn)) {
+                $promoRow[$coluna] = $promoIn[$curto]; $promoTocou = true;
+            } elseif (array_key_exists($coluna, $body)) {
+                $promoRow[$coluna] = $body[$coluna]; $promoTocou = true;
+            }
+        }
+        if (!$promoTocou && $id > 0) {
+            $promoRow = pdvDbOne($conn, "SELECT promo_produto_id, promo_produto_nome,
+                promo_preco_de, promo_preco_por, promo_desconto_pct, promo_cupom,
+                promo_banner_url, promo_link, promo_cta
+                FROM `{$p}tv_campanhas` WHERE id = ?", [$id]) ?: [];
+        }
+        $promo = tvCampanhaPromocaoNormalizar($promoRow);
+        if (($promoRow['promo_preco_de'] ?? null) !== null
+            && ($promoRow['promo_preco_de'] ?? '') !== ''
+            && !is_numeric($promoRow['promo_preco_de'])) {
+            return $err('Preço "de" da promoção inválido.');
+        }
+        if (($promoRow['promo_preco_por'] ?? null) !== null
+            && ($promoRow['promo_preco_por'] ?? '') !== ''
+            && !is_numeric($promoRow['promo_preco_por'])) {
+            return $err('Preço "por" da promoção inválido.');
+        }
+        $promoVals = [$promo['produto_id'],
+            $promo['produto_nome'] !== '' ? $promo['produto_nome'] : null,
+            $promo['preco_de'], $promo['preco_por'], $promo['desconto_pct'],
+            $promo['cupom'] !== '' ? $promo['cupom'] : null,
+            $promo['banner_url'] !== '' ? $promo['banner_url'] : null,
+            $promo['link'] !== '' ? $promo['link'] : null,
+            $promo['cta'] !== '' ? $promo['cta'] : null];
         $valores = [$nome, $descricao !== '' ? $descricao : null, $ativa, $prioridade,
             $inicio, $fim, $agendaVals[0], $agendaVals[1], $agendaVals[2],
             $fundoVals[0], $fundoVals[1], $fundoVals[2], $fundoVals[3],
-            $destinoTipo, $destinoId, $layoutId, $destinoSite];
+            $destinoTipo, $destinoId, $layoutId, $destinoSite, ...$promoVals];
         if ($id > 0) {
             if (!pdvDbOne($conn, "SELECT id FROM `{$p}tv_campanhas` WHERE id = ?", [$id])) {
                 return $err('Campanha não encontrada.', 404);
@@ -2678,14 +2860,19 @@ function moduleApiTv(LocalDbAdapter $db, array $cfg, array $ctx, string $route, 
             pdvDbExec($conn, "UPDATE `{$p}tv_campanhas` SET nome = ?, descricao = ?, ativa = ?,
                 prioridade = ?, inicio = ?, fim = ?, dias = ?, hora_inicio = ?, hora_fim = ?,
                 fundo_tipo = ?, fundo_cor = ?, fundo_cor2 = ?, fundo_imagem_url = ?,
-                destino_tipo = ?, destino_id = ?, layout_id = ?, destino_site = ?
+                destino_tipo = ?, destino_id = ?, layout_id = ?, destino_site = ?,
+                promo_produto_id = ?, promo_produto_nome = ?, promo_preco_de = ?,
+                promo_preco_por = ?, promo_desconto_pct = ?, promo_cupom = ?,
+                promo_banner_url = ?, promo_link = ?, promo_cta = ?
                 WHERE id = ?", [...$valores, $id]);
         } else {
             $id = pdvDbExec($conn, "INSERT INTO `{$p}tv_campanhas`
                 (nome, descricao, ativa, prioridade, inicio, fim, dias, hora_inicio, hora_fim,
                  fundo_tipo, fundo_cor, fundo_cor2, fundo_imagem_url, destino_tipo, destino_id,
-                 layout_id, destino_site, criado_por, criado_por_nome)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 layout_id, destino_site, promo_produto_id, promo_produto_nome,
+                 promo_preco_de, promo_preco_por, promo_desconto_pct, promo_cupom,
+                 promo_banner_url, promo_link, promo_cta, criado_por, criado_por_nome)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [...$valores, $usuarioId ?: null,
                  $usuarioNome !== '' ? mb_substr($usuarioNome, 0, 120) : null]);
         }
